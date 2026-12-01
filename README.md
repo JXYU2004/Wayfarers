@@ -52,6 +52,8 @@ Drafts are saved in `localStorage` under `wayfarers:travel-profile:v1`, with an 
 
 ## Structure and important files
 
+Wayfarers is being developed as a **modular monolith**: one Next.js application deployed as a unit, with survey UI, validation and server-only database access separated by responsibility. Supabase provides managed PostgreSQL storage. Stage 1 uses the folders below; explicit feature-module interfaces and enforced import rules are planned as the application grows.
+
 ```text
 src/
   app/
