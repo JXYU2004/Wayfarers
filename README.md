@@ -1,0 +1,139 @@
+# WAYFARERS
+
+A calm, minimal travel personalisation interface. This implementation covers **Stage 1 only**: a four-step survey, editable review and anonymous travel-profile storage. There are no AI integrations, recommendation searches, itinerary generation, maps, authentication or booking services.
+
+## Run locally
+
+Use **Node.js 24 LTS** (recommended) or Node.js 22.12+ LTS, with npm. The project’s engine range also accepts Node.js 26+. This covers the requirements of Next.js, the Supabase SDK and the test runner.
+
+```sh
+npm install
+npm run dev
+```
+
+Open [http://localhost:3000](http://localhost:3000). Fonts are served locally; the running interface does not need third-party font or image requests.
+
+## Scenic interface
+
+The app uses the existing, locally stored `public/images/alpine-lake.jpg` as its scenic background. The requested `public/images/wayfarers-background.jpg` was not present; the existing photograph was selected as the alternative. It is not a copy of the missing village/valley reference.
+
+The background covers the viewport without stretching and uses a separate, lightly blurred layer plus a neutral overlay. The centred form panel stays sharp, with a nearly opaque off-white surface, moderate corners and a restrained shadow. Unsupported backdrop blur falls back to an opaque surface. The page scrolls normally without parallax or additional animation. The simple inputs, four steps and submission contract are preserved. Change the image URL and crop in `.scenic-background::before` in `src/app/globals.css` if replacing the photograph later.
+
+The entire form works without Supabase. In that case, a notice on the review screen explains that database saving is unavailable. Submitting a valid profile returns HTTP 503 and explains that **nothing has been saved to a database**. It never displays a simulated success screen. Your draft stays available in the current browser when storage is available.
+
+## Connect Supabase
+
+1. Create a project at [Supabase](https://supabase.com/dashboard).
+2. Open the project’s **SQL Editor** and run the complete contents of `supabase/migrations/20261201000000_create_trip_profiles.sql`. Alternatively, link the project with the Supabase CLI and use `supabase db push`.
+3. Copy `.env.example` to `.env.local` in the project root:
+
+   ```powershell
+   Copy-Item .env.example .env.local
+   ```
+
+4. Set `SUPABASE_URL` to the project URL and `SUPABASE_SECRET_KEY` to the server secret key (`sb_secret_…`). For projects using legacy keys, leave that variable empty and set `SUPABASE_SERVICE_ROLE_KEY` to the `service_role` key instead. A publishable/anon key is insufficient for this endpoint.
+5. Restart `npm run dev`. The preview notice should disappear.
+6. Complete the form and select **Save travel profile**. A successful response shows the saved profile UUID. Confirm that UUID in **Table Editor → trip_profiles**. Submitting the same unchanged request again returns the original profile reference without adding another row.
+
+These variables are server-only. Never prefix either key with `NEXT_PUBLIC_`. `.env.local` is ignored by Git. `src/lib/supabase.ts` imports `server-only`, so Next.js prevents importing that module into client code. See the official [Supabase API-key guide](https://supabase.com/docs/guides/getting-started/api-keys) for key types and permissions.
+
+When deploying, set the same variables in the hosting environment and apply the migration to that environment’s database. `npm run build` and `npm start` run the production application; a Node server is required for the API route.
+
+## Experience
+
+- **The trip:** up to ten destination chips, native date pickers, calculated days/nights, traveller counter, companions, trip endpoints and transport. Enter, comma, the add button or leaving the destination field adds its contents. Return must be after departure; solo trips require one traveller.
+- **Your interests:** eight keyboard-accessible 0–10 sliders with screen-reader descriptions, three favourite interests and five editable personality presets. Selecting a preset fills scores and favourites; both remain independently editable.
+- **Travel style:** pace, adventure, tourist preference, daily schedule, free time and optional notes.
+- **Practical preferences:** budget, accommodation, daily travel time, walking, prior visits, exclusions and additional instructions.
+- **Review:** all answers, all eight interest scores and the three favourites; each section can be edited and returned directly to review.
+- **Submit:** server validation, loading state, disabled controls, clear retryable failures and a success screen only after confirmed database storage.
+
+Drafts are saved in `localStorage` under `wayfarers:travel-profile:v1`, with an anonymous UUID under `wayfarers:anonymous-session`. No account is created. Drafts survive refreshes and navigation on the same browser; they do not sync across devices. If browser storage is unavailable, the interface says so and keeps answers in memory for that visit. A successful save removes the draft, and **Plan another trip** starts an empty profile while retaining the anonymous session. To remove an unfinished draft, clear this site’s browser storage. Notes and preferences are stored as plain application data; only enter information you want included in the profile.
+
+## Structure and important files
+
+```text
+src/
+  app/
+    page.tsx                    Server-rendered entry; passes database configuration status
+    layout.tsx                  Metadata, locally hosted fonts and root document
+    globals.css                 Responsive cream/sage design system and motion preferences
+    icon.svg                    Wayfarers compass favicon
+    api/trips/route.ts          Validated, same-origin JSON submission endpoint
+  components/
+    onboarding/
+      Onboarding.tsx            Wizard state, draft restoration, navigation and submission
+      ProgressIndicator.tsx     Accessible step navigation
+      TripDetails.tsx           Destinations, dates, travellers, route and transport
+      TravelInterests.tsx       Personality presets, scores and top-three selection
+      TravelStyle.tsx           Pace, schedule and style preferences
+      PracticalPreferences.tsx  Budget, accommodation, constraints and notes
+      ProfileSummary.tsx        Complete review with section edit actions
+    ui/
+      FormInput.tsx             Labelled inputs, messages and text areas
+      SelectCard.tsx            Native radio inputs styled as segmented choices
+      Slider.tsx                Native range input and favourite control
+      Icon.tsx                  Shared Lucide icons and brand mark
+  lib/
+    travel-options.ts           Options, defaults, presets and date helpers
+    validation.ts               Shared Zod schemas for drafts, steps and submissions
+    supabase.ts                 Server-only database adapter and idempotent retry handling
+  types/travel.ts               Survey interfaces and response types
+supabase/migrations/            PostgreSQL schema, constraints, index and access controls
+tests/unit/                    Validation, API and database-adapter tests
+tests/e2e/                     Desktop/tablet/mobile browser journeys and responsive checks
+docs/                          Personalisation data dictionary and complete JSON request example
+public/images/                 Locally served scenic background photograph
+```
+
+`package.json` and `package-lock.json` define the npm toolchain. `tsconfig.json`, `next.config.ts`, `eslint.config.mjs` and `postcss.config.mjs` configure strict TypeScript, Next.js, linting and Tailwind 4. `vitest.config.ts` and `playwright.config.ts` configure the two test suites. Next.js generates `AGENTS.md` with instructions for future development; existing `.idea` files are preserved.
+
+Run `npm run format` to consistently format the source, tests and project configuration with Prettier.
+
+## Data and API
+
+See [the personalisation input inventory](docs/personalisation-inputs.md) for every field, default, requirement, allowed value, storage mapping and future AI use. [The complete example request](docs/personalisation-example.json) is checked against the shared submission schema by the unit suite. The current schema already covers every collected profile field; no migration was added for this refinement.
+
+`POST /api/trips` accepts `Content-Type: application/json` with:
+
+```ts
+{
+  profileId: string; // UUID; idempotency key for an unchanged draft
+  sessionId: string; // Anonymous browser UUID, not an authentication credential
+  profile: TravelProfile;
+}
+```
+
+Zod validates every field on the server before insertion, trims text, enforces valid dates, score ranges, unique favourites, enum values and bounded notes. The API accepts payloads up to 32 KiB. It rejects mismatched browser origins and does not return private database errors. Responses are not cached.
+
+| Status          | Meaning                                                                                                                    |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| 201             | Stored successfully, or an unchanged request was already stored for this session; returns `{ profile: { id, createdAt } }` |
+| 400 / 413 / 415 | Invalid JSON, oversized payload or unsupported content type                                                                |
+| 403             | Browser origin does not match the application origin                                                                       |
+| 422             | Invalid profile; includes field errors                                                                                     |
+| 503             | Supabase is not configured; nothing saved                                                                                  |
+| 502             | Database write failed; retry is available                                                                                  |
+
+The `trip_profiles` table stores UUID identifiers, PostgreSQL dates, bounded counts and categorical text values, destination/favourite arrays, JSONB interest scores, optional notes and a `timestamptz` creation time. Duration is derived from the dates. Row Level Security is enabled, direct `anon`/`authenticated` access is revoked, and only the server’s privileged Supabase client inserts and reads confirmation references. There is no public profile-read endpoint. Duplicate primary keys are resolved only for the same anonymous session. Editing an answer generates a fresh profile ID, so retries of an unchanged survey remain idempotent.
+
+The anonymous session ID groups profiles and does not prove ownership. If this MVP is opened to public traffic, add infrastructure-level request throttling to the anonymous write endpoint and establish a retention/deletion policy before collecting real user data.
+
+## Checks
+
+```sh
+npm run lint
+npm run typecheck
+npm test
+npx playwright install chromium
+npm run test:e2e
+npm run build
+```
+
+The browser suite expects Supabase to be unconfigured for its real API failure test. It uses a separate explicit mocked response to verify confirmed-success rendering, retry behaviour, loading and duplicate-click protection without writing to a live database. Unit tests mock the database client to check mapping and retries. Actual Supabase connectivity must be verified using the setup steps above when credentials are available.
+
+Playwright covers all four steps in desktop, tablet and mobile Chromium, required fields, date ordering, interest presets and selection, retained values, refresh restoration, review edits, the exact full submitted profile, unconfigured storage, failure/retry, a simulated successful response and viewport overflow at 320, 768, 1024 and 1440 px. It also checks that the local scenic image loads, its layer covers the viewport and the form panel is not filtered. Browser screenshots/traces are written to ignored `test-results/`.
+
+## Credits
+
+Scenic photograph: [Lago di Braies via Unsplash](https://images.unsplash.com/photo-1501785888041-af3ef285b470), downloaded as a local asset under the [Unsplash License](https://unsplash.com/license). The licence permits copying and distribution as part of this website, including commercial use; it excludes selling the image unchanged or compiling a competing image service. Typography: DM Sans, distributed by Fontsource under its included open font licence. Icons: Lucide.

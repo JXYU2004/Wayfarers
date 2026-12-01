@@ -1,0 +1,295 @@
+import { test, expect, type Page } from "@playwright/test";
+import { profileId, sessionId, validProfile } from "../fixtures";
+
+const DRAFT_KEY = "wayfarers:travel-profile:v1";
+async function start(page: Page) {
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Continue", exact: true })).toBeEnabled();
+}
+async function fillTrip(page: Page) {
+  await page.locator("#destination").fill("Kyoto, Japan");
+  await page.locator("#destination").press("Enter");
+  await page.locator("#destination").fill("Osaka, Japan");
+  await page.getByRole("button", { name: "Add destination", exact: true }).click();
+  await page.locator("#departureDate").fill("2027-04-03");
+  await page.locator("#returnDate").fill("2027-04-10");
+  await page.locator("#startingLocation").fill("Kyoto");
+  await page.locator("#endingLocation").fill("Osaka");
+}
+async function noOverflow(page: Page) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  );
+}
+
+test("local scenic background loads behind a readable sharp form", async ({ page }, testInfo) => {
+  const imageResponse = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === "/images/alpine-lake.jpg",
+  );
+  await start(page);
+  expect((await imageResponse).status()).toBe(200);
+  await expect(page.locator(".app-panel")).toBeVisible();
+  await expect(page.locator(".scenic-background")).toBeVisible();
+  await expect(page.locator(".app-panel")).toHaveCSS("filter", "none");
+  const coversViewport = () =>
+    page.locator(".scenic-background").evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      return (
+        rect.x <= 0 &&
+        rect.y <= 0 &&
+        rect.right >= window.innerWidth &&
+        rect.bottom >= window.innerHeight
+      );
+    });
+  expect(await coversViewport()).toBe(true);
+  await noOverflow(page);
+  await page.screenshot({ path: `test-results/${testInfo.project.name}-scenic.png` });
+  await page.getByRole("button", { name: "Continue", exact: true }).scrollIntoViewIfNeeded();
+  expect(await coversViewport()).toBe(true);
+  await page.screenshot({ path: `test-results/${testInfo.project.name}-scenic-bottom.png` });
+});
+
+test("four steps validate, preserve answers, review, edit and report unconfigured database", async ({
+  page,
+}, testInfo) => {
+  const pageErrors: string[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  await start(page);
+  await page.screenshot({ path: `test-results/${testInfo.project.name}-trip.png`, fullPage: true });
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(page.getByText("Add at least one destination.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Choose a valid date.")).toHaveCount(2);
+  await fillTrip(page);
+  await page.locator("#returnDate").fill("2027-04-02");
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(page.getByText("Your return date must be after your departure date.")).toBeVisible();
+  await page.locator("#returnDate").fill("2027-04-10");
+  await expect(page.getByText("8 days, 7 nights", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "More travellers" }).click();
+  await page.getByText("Friends", { exact: true }).click();
+  await page.getByText("Public transport", { exact: true }).click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Travel interests" })).toBeVisible();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(
+    page.getByText("Choose your three favourite interests using the stars."),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Nature lover", exact: true }).click();
+  await expect(page.getByRole("slider", { name: "Nature & scenery", exact: true })).toHaveValue(
+    "10",
+  );
+  await page.getByRole("slider", { name: "Nature & scenery", exact: true }).press("ArrowLeft");
+  await expect(page.getByRole("slider", { name: "Nature & scenery", exact: true })).toHaveValue(
+    "9",
+  );
+  await page
+    .getByRole("button", {
+      name: "Remove Photography & sightseeing from a top interest",
+      exact: true,
+    })
+    .click();
+  await page
+    .getByRole("button", { name: "Select Food & local experiences as a top interest", exact: true })
+    .click();
+  await expect(page.getByText("3 of 3 selected")).toBeVisible();
+  await noOverflow(page);
+  await page.screenshot({
+    path: `test-results/${testInfo.project.name}-interests.png`,
+    fullPage: true,
+  });
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(page.locator("#travellers")).toHaveValue("3");
+  await expect(
+    page.getByRole("button", { name: "Remove Kyoto, Japan", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(page.getByRole("slider", { name: "Nature & scenery", exact: true })).toHaveValue(
+    "9",
+  );
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Travel style" })).toBeVisible();
+  await page.getByText("Relaxed", { exact: true }).click();
+  await page.getByText("Adventurous", { exact: true }).click();
+  await page.getByText("Local life & hidden gems", { exact: true }).click();
+  await page.getByText("Late mornings", { exact: true }).click();
+  await page.getByText("Spontaneous exploring", { exact: true }).click();
+  await page.locator("#styleNotes").fill("Time for a long lunch, please.");
+  await noOverflow(page);
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Practical preferences" })).toBeVisible();
+  await page.getByText("Premium", { exact: true }).click();
+  await page.getByText("Resorts", { exact: true }).click();
+  await page.locator("#dailyTravelTime").selectOption("2to3");
+  await page.locator("#walking").selectOption("extensive");
+  await page.locator("#visitedPlaces").fill("Tokyo");
+  await page.locator("#avoidActivities").fill("Very crowded attractions");
+  await page.locator("#additionalInstructions").fill("Vegetarian meals");
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  for (const name of [
+    "Relaxed",
+    "Adventurous",
+    "Local life & hidden gems",
+    "Late mornings",
+    "Spontaneous exploring",
+  ])
+    await expect(page.getByRole("radio", { name, exact: true })).toBeChecked();
+  await expect(page.locator("#styleNotes")).toHaveValue("Time for a long lunch, please.");
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(page.getByRole("radio", { name: "Premium", exact: true })).toBeChecked();
+  await expect(page.getByRole("radio", { name: "Resorts", exact: true })).toBeChecked();
+  await expect(page.locator("#dailyTravelTime")).toHaveValue("2to3");
+  await expect(page.locator("#walking")).toHaveValue("extensive");
+  await expect(page.locator("#visitedPlaces")).toHaveValue("Tokyo");
+  await expect(page.locator("#avoidActivities")).toHaveValue("Very crowded attractions");
+  await expect(page.locator("#additionalInstructions")).toHaveValue("Vegetarian meals");
+  await noOverflow(page);
+  await page.getByRole("button", { name: "Review my profile", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Review your trip" })).toBeVisible();
+  for (const name of ["Trip details", "Travel interests", "Travel style", "Practical preferences"])
+    await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+  await expect(page.getByText("Time for a long lunch, please.")).toBeVisible();
+  await expect(page.getByText("Vegetarian meals")).toBeVisible();
+  for (const label of [
+    "Relaxed",
+    "Adventurous",
+    "Late mornings",
+    "Premium",
+    "Resorts",
+    "2–3 hours",
+    "Extensive walking is fine",
+    "Very crowded attractions",
+  ])
+    await expect(page.getByText(label, { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Edit Trip details", exact: true }).click();
+  await page.locator("#startingLocation").fill("Tokyo");
+  await page.getByRole("button", { name: "Save & return to review", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Review your trip" })).toBeVisible();
+  await expect(page.getByText("Draft saved on this device")).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate((key) => JSON.parse(localStorage.getItem(key) || "{}").step, DRAFT_KEY),
+    )
+    .toBe(4);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Review your trip" })).toBeVisible();
+  await noOverflow(page);
+  await page.screenshot({
+    path: `test-results/${testInfo.project.name}-review.png`,
+    fullPage: true,
+  });
+  const submitted = page.waitForRequest(
+    (request) => request.url().endsWith("/api/trips") && request.method() === "POST",
+  );
+  await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
+  expect((await submitted).postDataJSON().profile).toEqual({
+    ...validProfile(),
+    travellers: 3,
+    companions: "friends",
+    startingLocation: "Tokyo",
+    transport: "public",
+    interests: {
+      nature: 9,
+      adventure: 7,
+      culture: 4,
+      food: 5,
+      shopping: 2,
+      photography: 9,
+      relaxation: 7,
+      hiddenGems: 8,
+    },
+    topInterests: ["nature", "hiddenGems", "food"],
+    pace: "relaxed",
+    adventureLevel: "adventurous",
+    touristPreference: "local",
+    dailySchedule: "late",
+    freeTime: "spontaneous",
+    styleNotes: "Time for a long lunch, please.",
+    budget: "premium",
+    accommodation: "resorts",
+    dailyTravelTime: "2to3",
+    walking: "extensive",
+    visitedPlaces: "Tokyo",
+    avoidActivities: "Very crowded attractions",
+    additionalInstructions: "Vegetarian meals",
+  });
+  await expect(page.getByRole("main").getByRole("alert")).toContainText(
+    "has not been saved to a database",
+  );
+  await expect(page.getByRole("heading", { name: "Your travel profile is ready." })).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Save travel profile", exact: true }),
+  ).toBeEnabled();
+  expect(pageErrors).toEqual([]);
+});
+
+test("simulated save failure, retry, loading, duplicate prevention and confirmed success", async ({
+  page,
+}, testInfo) => {
+  await page.addInitScript(({ key, draft }) => localStorage.setItem(key, JSON.stringify(draft)), {
+    key: DRAFT_KEY,
+    draft: { version: 1, profileId, sessionId, profile: validProfile(), step: 4 },
+  });
+  await page.route("**/api/trips", (route) =>
+    route.fulfill({
+      status: 502,
+      contentType: "application/json",
+      body: JSON.stringify({
+        message: "We couldn’t save your profile right now. Please try again.",
+      }),
+    }),
+  );
+  await page.goto("/");
+  await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
+  await expect(page.getByRole("main").getByRole("alert")).toContainText("Please try again");
+  await expect(page.getByRole("heading", { name: "Review your trip" })).toBeVisible();
+  await page.unroute("**/api/trips");
+  let requests = 0;
+  await page.route("**/api/trips", async (route) => {
+    requests++;
+    expect(route.request().postDataJSON()).toEqual({
+      profileId,
+      sessionId,
+      profile: validProfile(),
+    });
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    await route.fulfill({
+      status: 201,
+      contentType: "application/json",
+      body: JSON.stringify({
+        profile: { id: profileId, createdAt: "2026-12-01T01:00:00.123456+00:00" },
+      }),
+    });
+  });
+  await page.getByRole("button", { name: "Save travel profile", exact: true }).dblclick();
+  await expect(page.getByRole("button", { name: "Saving profile…", exact: true })).toBeDisabled();
+  await expect(page.getByRole("heading", { name: "Your travel profile is ready." })).toBeVisible();
+  expect(requests).toBe(1);
+  expect(await page.evaluate((key) => localStorage.getItem(key), DRAFT_KEY)).toBeNull();
+  await noOverflow(page);
+  await page.screenshot({
+    path: `test-results/${testInfo.project.name}-success.png`,
+    fullPage: true,
+  });
+  await page.getByRole("button", { name: "Plan another trip", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Trip details" })).toBeVisible();
+  await expect(page.locator("#startingLocation")).toHaveValue("");
+});
+
+test("responsive layouts, keyboard controls and explanatory dialog", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "Widths are covered once across projects.");
+  await start(page);
+  for (const width of [320, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 1000 });
+    await noOverflow(page);
+    await page.screenshot({ path: `test-results/layout-${width}.png`, fullPage: true });
+  }
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("link", { name: "Skip to your travel profile" })).toBeFocused();
+  await page.getByRole("button", { name: "How it works", exact: true }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).not.toBeVisible();
+  await page.getByText("Solo", { exact: true }).click();
+  await expect(page.locator("#travellers")).toHaveValue("1");
+  await expect(page.getByRole("button", { name: "Fewer travellers" })).toBeDisabled();
+});
