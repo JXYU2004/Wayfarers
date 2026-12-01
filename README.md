@@ -52,40 +52,51 @@ Drafts are saved in `localStorage` under `wayfarers:travel-profile:v1`, with an 
 
 ## Structure and important files
 
-Wayfarers is being developed as a **modular monolith**: one Next.js application deployed as a unit, with survey UI, validation and server-only database access separated by responsibility. Supabase provides managed PostgreSQL storage. Stage 1 uses the folders below; explicit feature-module interfaces and enforced import rules are planned as the application grows.
+Wayfarers is being developed as a **modular monolith**: one Next.js application deployed as a unit, with survey UI, validation and server-only database access separated by responsibility. Supabase provides managed PostgreSQL storage. The target Stage 1 structure below is planned; the file moves, explicit module interfaces and enforced import rules are not yet implemented.
 
 ```text
 src/
-  app/
-    page.tsx                    Server-rendered entry; passes database configuration status
-    layout.tsx                  Metadata, locally hosted fonts and root document
-    globals.css                 Responsive cream/sage design system and motion preferences
-    icon.svg                    Wayfarers compass favicon
-    api/trips/route.ts          Validated, same-origin JSON submission endpoint
-  components/
-    onboarding/
-      Onboarding.tsx            Wizard state, draft restoration, navigation and submission
-      ProgressIndicator.tsx     Accessible step navigation
-      TripDetails.tsx           Destinations, dates, travellers, route and transport
-      TravelInterests.tsx       Personality presets, scores and top-three selection
-      TravelStyle.tsx           Pace, schedule and style preferences
-      PracticalPreferences.tsx  Budget, accommodation, constraints and notes
-      ProfileSummary.tsx        Complete review with section edit actions
-    ui/
-      FormInput.tsx             Labelled inputs, messages and text areas
-      SelectCard.tsx            Native radio inputs styled as segmented choices
-      Slider.tsx                Native range input and favourite control
-      Icon.tsx                  Shared Lucide icons and brand mark
-  lib/
-    travel-options.ts           Options, defaults, presets and date helpers
-    validation.ts               Shared Zod schemas for drafts, steps and submissions
-    supabase.ts                 Server-only database adapter and idempotent retry handling
-  types/travel.ts               Survey interfaces and response types
-supabase/migrations/            PostgreSQL schema, constraints, index and access controls
-tests/unit/                    Validation, API and database-adapter tests
-tests/e2e/                     Desktop/tablet/mobile browser journeys and responsive checks
-docs/                          Personalisation data dictionary and complete JSON request example
-public/images/                 Locally served scenic background photograph
+├── app/                              # Next.js entry points
+│   ├── layout.tsx
+│   ├── page.tsx
+│   ├── globals.css
+│   ├── icon.svg
+│   └── api/
+│       └── trips/
+│           └── route.ts              # HTTP checks and response handling
+├── modules/
+│   └── travel-profile/
+│       ├── contract.ts               # Public types and validation schemas
+│       ├── server.ts                 # Server-only submission interface
+│       ├── storage.ts                # Private Supabase persistence
+│       ├── options.ts                # Defaults, choices and presets
+│       └── ui/
+│           ├── Onboarding.tsx        # Public survey entry point
+│           ├── TripDetails.tsx
+│           ├── TravelInterests.tsx
+│           ├── TravelStyle.tsx
+│           ├── PracticalPreferences.tsx
+│           ├── ProfileSummary.tsx
+│           └── ProgressIndicator.tsx
+└── components/
+    └── ui/                           # Generic reusable UI
+        ├── FormInput.tsx
+        ├── SelectCard.tsx
+        ├── Slider.tsx
+        └── Icon.tsx
+
+supabase/
+└── migrations/                       # Versioned database changes
+tests/
+├── unit/
+│   └── travel-profile/               # Validation and submission behavior
+└── e2e/
+    └── onboarding.spec.ts
+docs/
+├── personalisation-inputs.md
+└── personalisation-example.json
+public/
+└── images/                           # Locally served scenic background
 ```
 
 `package.json` and `package-lock.json` define the npm toolchain. `tsconfig.json`, `next.config.ts`, `eslint.config.mjs` and `postcss.config.mjs` configure strict TypeScript, Next.js, linting and Tailwind 4. `vitest.config.ts` and `playwright.config.ts` configure the two test suites. Next.js generates `AGENTS.md` with instructions for future development; existing `.idea` files are preserved.
