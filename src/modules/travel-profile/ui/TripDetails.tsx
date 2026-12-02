@@ -1,6 +1,6 @@
 import { useState, type KeyboardEvent } from "react";
-import type { StepProps } from "@/types/travel";
-import { companions, transportOptions, tripDuration } from "@/lib/travel-options";
+import type { StepProps } from "../types";
+import { companions, transportOptions, tripDuration } from "../travel-options";
 import { Field, FormInput } from "@/components/ui/FormInput";
 import { ChoiceGroup } from "@/components/ui/SelectCard";
 import { Icon } from "@/components/ui/Icon";

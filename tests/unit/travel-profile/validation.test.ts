@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import example from "../../docs/personalisation-example.json";
+import example from "../../../docs/personalisation-example.json";
 import {
   draftProfileSchema,
   interestsSchema,
@@ -9,9 +9,9 @@ import {
   savedProfileSchema,
   submissionSchema,
   tripDetailsSchema,
-} from "@/lib/validation";
-import { defaultProfile, formatDate, tripDuration } from "@/lib/travel-options";
-import { profileId, sessionId, validProfile } from "../fixtures";
+} from "@/modules/travel-profile/contract";
+import { defaultProfile, formatDate, tripDuration } from "@/modules/travel-profile/travel-options";
+import { profileId, sessionId, validProfile } from "../../fixtures";
 
 describe("travel profile validation", () => {
   it("keeps the documented complete request valid and its Markdown example in sync", () => {

@@ -15,8 +15,8 @@ import {
   travelTimeOptions,
   tripDuration,
   walkingOptions,
-} from "@/lib/travel-options";
-import type { TravelProfile } from "@/types/travel";
+} from "../travel-options";
+import type { TravelProfile } from "../types";
 import { Icon } from "@/components/ui/Icon";
 
 function Section({

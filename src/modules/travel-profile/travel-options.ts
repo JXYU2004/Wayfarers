@@ -1,4 +1,4 @@
-import type { InterestKey, TravelProfile } from "@/types/travel";
+import type { InterestKey, TravelProfile } from "./types";
 
 export const steps = [
   { title: "Trip" },

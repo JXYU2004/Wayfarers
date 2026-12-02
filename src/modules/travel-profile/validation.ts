@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { FieldErrors } from "@/types/travel";
+import type { FieldErrors } from "./types";
 
 const location = z.string().trim().max(120, "Keep this under 120 characters.");
 const notes = z.string().trim().max(2000, "Please keep this under 2,000 characters.");

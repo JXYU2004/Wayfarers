@@ -35,7 +35,7 @@ The entire form works without Supabase. In that case, a notice on the review scr
 5. Restart `npm run dev`. The preview notice should disappear.
 6. Complete the form and select **Save travel profile**. A successful response shows the saved profile UUID. Confirm that UUID in **Table Editor → trip_profiles**. Submitting the same unchanged request again returns the original profile reference without adding another row.
 
-These variables are server-only. Never prefix either key with `NEXT_PUBLIC_`. `.env.local` is ignored by Git. `src/lib/supabase.ts` imports `server-only`, so Next.js prevents importing that module into client code. See the official [Supabase API-key guide](https://supabase.com/docs/guides/getting-started/api-keys) for key types and permissions.
+These variables are server-only. Never prefix either key with `NEXT_PUBLIC_`. `.env.local` is ignored by Git. The travel-profile module's `server.ts` and `storage.ts` import `server-only`, so Next.js prevents importing them into client code. See the official [Supabase API-key guide](https://supabase.com/docs/guides/getting-started/api-keys) for key types and permissions.
 
 When deploying, set the same variables in the hosting environment and apply the migration to that environment’s database. `npm run build` and `npm start` run the production application; a Node server is required for the API route.
 
@@ -52,7 +52,7 @@ Drafts are saved in `localStorage` under `wayfarers:travel-profile:v1`, with an 
 
 ## Structure and important files
 
-Wayfarers is being developed as a **modular monolith**: one Next.js application deployed as a unit, with survey UI, validation and server-only database access separated by responsibility. Supabase provides managed PostgreSQL storage. The target Stage 1 structure below is planned; the file moves, explicit module interfaces and enforced import rules are not yet implemented.
+Wayfarers is being developed as a **modular monolith**: one Next.js application deployed as a unit. The travel-profile module groups survey UI, types, validation, defaults, choices and server submission. Supabase provides managed PostgreSQL storage through the module's private storage implementation. ESLint enforces access through the module's public entry points.
 
 ```text
 src/
@@ -67,11 +67,14 @@ src/
 ├── modules/
 │   └── travel-profile/
 │       ├── contract.ts               # Public types and validation schemas
-│       ├── server.ts                 # Server-only submission interface
+│       ├── server.ts                 # Public server-only submission interface
 │       ├── storage.ts                # Private Supabase persistence
-│       ├── options.ts                # Defaults, choices and presets
+│       ├── types.ts                  # Profile and internal survey types
+│       ├── validation.ts             # Validation implementation
+│       ├── travel-options.ts         # Defaults, choices, presets and helpers
 │       └── ui/
-│           ├── Onboarding.tsx        # Public survey entry point
+│           ├── index.ts              # Public survey entry point
+│           ├── Onboarding.tsx        # Survey state, drafts and submission
 │           ├── TripDetails.tsx
 │           ├── TravelInterests.tsx
 │           ├── TravelStyle.tsx
@@ -88,8 +91,12 @@ src/
 supabase/
 └── migrations/                       # Versioned database changes
 tests/
+├── fixtures.ts
 ├── unit/
-│   └── travel-profile/               # Validation and submission behavior
+│   ├── api.test.ts
+│   └── travel-profile/
+│       ├── server.test.ts
+│       └── validation.test.ts
 └── e2e/
     └── onboarding.spec.ts
 docs/
@@ -98,6 +105,20 @@ docs/
 public/
 └── images/                           # Locally served scenic background
 ```
+
+Application code uses these public entry points:
+
+| Entry point                         | Callers                 | Exposes                                      |
+| ----------------------------------- | ----------------------- | -------------------------------------------- |
+| `@/modules/travel-profile/contract` | Browser and server code | Profile types and validation schemas         |
+| `@/modules/travel-profile/ui`       | The home page           | Survey component                             |
+| `@/modules/travel-profile/server`   | Server code             | Submission operation and configuration check |
+
+The dependency flow is `survey → /api/trips → server.ts → storage.ts → Supabase`. The contract stays independent of server and storage code. Both server and storage import `server-only`, so Next.js rejects their use in browser code. Generic UI stays shared under `src/components/ui`.
+
+The `architecture/public-travel-profile-imports` rule in `eslint.config.mjs` rejects imports of private implementation files from outside the module. It resolves `@/` aliases and relative paths before checking the destination, including imports, re-exports, literal dynamic imports and TypeScript import types. Public entry points are also accessible through equivalent relative paths and explicit file extensions. Files inside the module may import each other. The only test exceptions allow `tests/fixtures.ts` and `tests/unit/travel-profile/validation.test.ts` to import `travel-options.ts`; they do not allow access to storage or other private files. Run `npm run lint` to check these rules. This uses ESLint's [custom rule support](https://eslint.org/docs/latest/extend/custom-rules).
+
+The endpoint handles HTTP checks and formatting, then calls `submitTravelProfile(body)`. The server interface validates the complete submission, checks database configuration and coordinates persistence. It returns a saved reference or an `invalid`, `unavailable` or `storage-failed` result without HTTP response objects or private database errors. The endpoint maps these results to the existing HTTP responses. The server-rendered home page uses `isDatabaseConfigured()` from the same public server interface. Storage maps fields to PostgreSQL columns and resolves duplicate retries using both profile and session IDs.
 
 `package.json` and `package-lock.json` define the npm toolchain. `tsconfig.json`, `next.config.ts`, `eslint.config.mjs` and `postcss.config.mjs` configure strict TypeScript, Next.js, linting and Tailwind 4. `vitest.config.ts` and `playwright.config.ts` configure the two test suites. Next.js generates `AGENTS.md` with instructions for future development; existing `.idea` files are preserved.
 
@@ -144,6 +165,8 @@ npm run build
 ```
 
 The browser suite expects Supabase to be unconfigured for its real API failure test. It uses a separate explicit mocked response to verify confirmed-success rendering, retry behaviour, loading and duplicate-click protection without writing to a live database. Unit tests mock the database client to check mapping and retries. Actual Supabase connectivity must be verified using the setup steps above when credentials are available.
+
+Issue #3 verification (2 December 2026): the storage column mapping matches the existing SQL migration, which is unchanged. Live Supabase connectivity was not checked because this workspace has no configured Supabase URL and server key. No database records or schema were changed.
 
 Playwright covers all four steps in desktop, tablet and mobile Chromium, required fields, date ordering, interest presets and selection, retained values, refresh restoration, review edits, the exact full submitted profile, unconfigured storage, failure/retry, a simulated successful response and viewport overflow at 320, 768, 1024 and 1440 px. It also checks that the local scenic image loads, its layer covers the viewport and the form panel is not filtered. Browser screenshots/traces are written to ignored `test-results/`.
 

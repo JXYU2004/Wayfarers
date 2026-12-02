@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { interests, personalities } from "@/lib/travel-options";
-import type { StepProps, TravelProfile } from "@/types/travel";
+import { interests, personalities } from "../travel-options";
+import type { StepProps, TravelProfile } from "../types";
 import { Slider } from "@/components/ui/Slider";
 
 export function TravelInterests({ profile, update, errors }: StepProps) {

@@ -4,8 +4,8 @@ import {
   paceOptions,
   scheduleOptions,
   touristOptions,
-} from "@/lib/travel-options";
-import type { StepProps } from "@/types/travel";
+} from "../travel-options";
+import type { StepProps } from "../types";
 import { ChoiceGroup } from "@/components/ui/SelectCard";
 import { TextArea } from "@/components/ui/FormInput";
 

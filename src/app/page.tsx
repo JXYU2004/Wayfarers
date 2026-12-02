@@ -1,5 +1,5 @@
-import { Onboarding } from "@/components/onboarding/Onboarding";
-import { isDatabaseConfigured } from "@/lib/supabase";
+import { Onboarding } from "@/modules/travel-profile/ui";
+import { isDatabaseConfigured } from "@/modules/travel-profile/server";
 
 export const dynamic = "force-dynamic";
 
