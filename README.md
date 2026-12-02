@@ -35,7 +35,7 @@ The entire form works without Supabase. In that case, a notice on the review scr
 5. Restart `npm run dev`. The preview notice should disappear.
 6. Complete the form and select **Save travel profile**. A successful response shows the saved profile UUID. Confirm that UUID in **Table Editor → trip_profiles**. Submitting the same unchanged request again returns the original profile reference without adding another row.
 
-These variables are server-only. Never prefix either key with `NEXT_PUBLIC_`. `.env.local` is ignored by Git. `src/lib/supabase.ts` imports `server-only`, so Next.js prevents importing that module into client code. See the official [Supabase API-key guide](https://supabase.com/docs/guides/getting-started/api-keys) for key types and permissions.
+These variables are server-only. Never prefix either key with `NEXT_PUBLIC_`. `.env.local` is ignored by Git. The travel-profile module's `server.ts` and `storage.ts` import `server-only`, so Next.js prevents importing them into client code. See the official [Supabase API-key guide](https://supabase.com/docs/guides/getting-started/api-keys) for key types and permissions.
 
 When deploying, set the same variables in the hosting environment and apply the migration to that environment’s database. `npm run build` and `npm start` run the production application; a Node server is required for the API route.
 
@@ -52,7 +52,7 @@ Drafts are saved in `localStorage` under `wayfarers:travel-profile:v1`, with an 
 
 ## Structure and important files
 
-Wayfarers is being developed as a **modular monolith**: one Next.js application deployed as a unit. The travel-profile module groups survey UI, types, validation, defaults and choices. Supabase provides managed PostgreSQL storage through the existing server-only database helper. The structure below reflects the current implementation; a public server submission interface, private module storage and enforced import rules are planned for the next two refactor issues.
+Wayfarers is being developed as a **modular monolith**: one Next.js application deployed as a unit. The travel-profile module groups survey UI, types, validation, defaults, choices and server submission. Supabase provides managed PostgreSQL storage through the module's private storage implementation. The structure below reflects the current implementation; enforced import rules are planned for the next refactor issue.
 
 ```text
 src/
@@ -67,6 +67,8 @@ src/
 ├── modules/
 │   └── travel-profile/
 │       ├── contract.ts               # Public types and validation schemas
+│       ├── server.ts                 # Public server-only submission interface
+│       ├── storage.ts                # Private Supabase persistence
 │       ├── types.ts                  # Profile and internal survey types
 │       ├── validation.ts             # Validation implementation
 │       ├── travel-options.ts         # Defaults, choices, presets and helpers
@@ -79,14 +81,12 @@ src/
 │           ├── PracticalPreferences.tsx
 │           ├── ProfileSummary.tsx
 │           └── ProgressIndicator.tsx
-├── components/
-│   └── ui/                           # Generic reusable UI
-│       ├── FormInput.tsx
-│       ├── SelectCard.tsx
-│       ├── Slider.tsx
-│       └── Icon.tsx
-└── lib/
-    └── supabase.ts                   # Existing server-only persistence
+└── components/
+    └── ui/                           # Generic reusable UI
+        ├── FormInput.tsx
+        ├── SelectCard.tsx
+        ├── Slider.tsx
+        └── Icon.tsx
 
 supabase/
 └── migrations/                       # Versioned database changes
@@ -95,7 +95,8 @@ tests/
 ├── unit/
 │   ├── validation.test.ts
 │   ├── api.test.ts
-│   └── supabase.test.ts
+│   └── travel-profile/
+│       └── server.test.ts
 └── e2e/
     └── onboarding.spec.ts
 docs/
@@ -105,7 +106,9 @@ public/
 └── images/                           # Locally served scenic background
 ```
 
-Application code imports browser-safe profile types and schemas from `@/modules/travel-profile/contract`, and the survey from `@/modules/travel-profile/ui`. Individual screens and options remain module implementation details, with direct access in existing tests and fixtures where needed. The home page and API endpoint still use `src/lib/supabase.ts` until the server submission interface is introduced.
+Application code imports browser-safe profile types and schemas from `@/modules/travel-profile/contract`, the survey from `@/modules/travel-profile/ui`, and server submission from `@/modules/travel-profile/server`. Individual screens, options and storage remain module implementation details, with direct access to options in existing tests and fixtures where needed.
+
+The endpoint handles HTTP checks and formatting, then calls `submitTravelProfile(body)`. The server interface validates the complete submission, checks database configuration and coordinates persistence. It returns a saved reference or an `invalid`, `unavailable` or `storage-failed` result without HTTP response objects or private database errors. The endpoint maps these results to the existing HTTP responses. The server-rendered home page uses `isDatabaseConfigured()` from the same public server interface. Storage maps fields to PostgreSQL columns and resolves duplicate retries using both profile and session IDs.
 
 `package.json` and `package-lock.json` define the npm toolchain. `tsconfig.json`, `next.config.ts`, `eslint.config.mjs` and `postcss.config.mjs` configure strict TypeScript, Next.js, linting and Tailwind 4. `vitest.config.ts` and `playwright.config.ts` configure the two test suites. Next.js generates `AGENTS.md` with instructions for future development; existing `.idea` files are preserved.
 

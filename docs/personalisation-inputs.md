@@ -11,7 +11,8 @@ Implementation inspected on 1 December 2026. This document describes the current
 | Shared frontend and API validation                    | [`src/modules/travel-profile/contract.ts`](../src/modules/travel-profile/contract.ts)                                           |
 | Four steps, draft state, review navigation and submit | [`src/modules/travel-profile/ui/Onboarding.tsx`](../src/modules/travel-profile/ui/Onboarding.tsx) and sibling step components   |
 | Request validation and response codes                 | [`src/app/api/trips/route.ts`](../src/app/api/trips/route.ts)                                                                   |
-| Exact frontend-to-column mapping                      | [`src/lib/supabase.ts`](../src/lib/supabase.ts)                                                                                 |
+| Server submission validation and coordination         | [`src/modules/travel-profile/server.ts`](../src/modules/travel-profile/server.ts)                                               |
+| Exact frontend-to-column mapping                      | [`src/modules/travel-profile/storage.ts`](../src/modules/travel-profile/storage.ts)                                             |
 | Intended database schema and access controls          | [`supabase/migrations/20261201000000_create_trip_profiles.sql`](../supabase/migrations/20261201000000_create_trip_profiles.sql) |
 | Copyable, complete request example                    | [`personalisation-example.json`](./personalisation-example.json)                                                                |
 

@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { isDatabaseConfigured, saveTripProfile } from "@/lib/supabase";
-import { submissionSchema, validationErrors } from "@/modules/travel-profile/contract";
+import { submitTravelProfile } from "@/modules/travel-profile/server";
 
 export const runtime = "nodejs";
 const headers = { "Cache-Control": "no-store" };
@@ -47,37 +46,34 @@ export async function POST(request: NextRequest) {
       { status: 400, headers },
     );
   }
-  const result = submissionSchema.safeParse(body);
-  if (!result.success) {
-    return NextResponse.json(
-      {
-        message: "Please check the highlighted details before continuing.",
-        errors: validationErrors(result.error, "profile"),
-      },
-      { status: 422, headers },
-    );
-  }
-  if (!isDatabaseConfigured()) {
-    return NextResponse.json(
-      {
-        code: "DATABASE_NOT_CONFIGURED",
-        message:
-          "Development preview: Supabase is not configured. Your profile has not been saved to a database. Your draft is still available in this browser.",
-      },
-      { status: 503, headers },
-    );
-  }
-  try {
-    const { profileId, sessionId, profile } = result.data;
-    const saved = await saveTripProfile(profileId, sessionId, profile);
-    return NextResponse.json({ profile: saved }, { status: 201, headers });
-  } catch {
-    return NextResponse.json(
-      {
-        message:
-          "We couldn’t save your profile right now. Your draft is safe in this browser. Please try again in a moment.",
-      },
-      { status: 502, headers },
-    );
+  const result = await submitTravelProfile(body);
+  switch (result.kind) {
+    case "invalid":
+      return NextResponse.json(
+        {
+          message: "Please check the highlighted details before continuing.",
+          errors: result.errors,
+        },
+        { status: 422, headers },
+      );
+    case "unavailable":
+      return NextResponse.json(
+        {
+          code: "DATABASE_NOT_CONFIGURED",
+          message:
+            "Development preview: Supabase is not configured. Your profile has not been saved to a database. Your draft is still available in this browser.",
+        },
+        { status: 503, headers },
+      );
+    case "saved":
+      return NextResponse.json({ profile: result.profile }, { status: 201, headers });
+    case "storage-failed":
+      return NextResponse.json(
+        {
+          message:
+            "We couldn’t save your profile right now. Your draft is safe in this browser. Please try again in a moment.",
+        },
+        { status: 502, headers },
+      );
   }
 }
