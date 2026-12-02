@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isDatabaseConfigured, saveTripProfile } from "@/lib/supabase";
-import { submissionSchema, validationErrors } from "@/lib/validation";
+import { submissionSchema, validationErrors } from "@/modules/travel-profile/contract";
 
 export const runtime = "nodejs";
 const headers = { "Cache-Control": "no-store" };

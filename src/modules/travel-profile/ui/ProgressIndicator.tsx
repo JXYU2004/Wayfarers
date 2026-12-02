@@ -1,4 +1,4 @@
-import { steps } from "@/lib/travel-options";
+import { steps } from "../travel-options";
 import { Icon } from "@/components/ui/Icon";
 
 export function ProgressIndicator({

@@ -3,8 +3,8 @@ import {
   budgetOptions,
   travelTimeOptions,
   walkingOptions,
-} from "@/lib/travel-options";
-import type { StepProps } from "@/types/travel";
+} from "../travel-options";
+import type { StepProps } from "../types";
 import { ChoiceGroup } from "@/components/ui/SelectCard";
 import { Field, TextArea } from "@/components/ui/FormInput";
 

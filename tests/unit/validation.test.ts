@@ -9,8 +9,8 @@ import {
   savedProfileSchema,
   submissionSchema,
   tripDetailsSchema,
-} from "@/lib/validation";
-import { defaultProfile, formatDate, tripDuration } from "@/lib/travel-options";
+} from "@/modules/travel-profile/contract";
+import { defaultProfile, formatDate, tripDuration } from "@/modules/travel-profile/travel-options";
 import { profileId, sessionId, validProfile } from "../fixtures";
 
 describe("travel profile validation", () => {

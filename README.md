@@ -52,7 +52,7 @@ Drafts are saved in `localStorage` under `wayfarers:travel-profile:v1`, with an 
 
 ## Structure and important files
 
-Wayfarers is being developed as a **modular monolith**: one Next.js application deployed as a unit, with survey UI, validation and server-only database access separated by responsibility. Supabase provides managed PostgreSQL storage. The target Stage 1 structure below is planned; the file moves, explicit module interfaces and enforced import rules are not yet implemented.
+Wayfarers is being developed as a **modular monolith**: one Next.js application deployed as a unit. The travel-profile module groups survey UI, types, validation, defaults and choices. Supabase provides managed PostgreSQL storage through the existing server-only database helper. The structure below reflects the current implementation; a public server submission interface, private module storage and enforced import rules are planned for the next two refactor issues.
 
 ```text
 src/
@@ -67,29 +67,35 @@ src/
 ├── modules/
 │   └── travel-profile/
 │       ├── contract.ts               # Public types and validation schemas
-│       ├── server.ts                 # Server-only submission interface
-│       ├── storage.ts                # Private Supabase persistence
-│       ├── options.ts                # Defaults, choices and presets
+│       ├── types.ts                  # Profile and internal survey types
+│       ├── validation.ts             # Validation implementation
+│       ├── travel-options.ts         # Defaults, choices, presets and helpers
 │       └── ui/
-│           ├── Onboarding.tsx        # Public survey entry point
+│           ├── index.ts              # Public survey entry point
+│           ├── Onboarding.tsx        # Survey state, drafts and submission
 │           ├── TripDetails.tsx
 │           ├── TravelInterests.tsx
 │           ├── TravelStyle.tsx
 │           ├── PracticalPreferences.tsx
 │           ├── ProfileSummary.tsx
 │           └── ProgressIndicator.tsx
-└── components/
-    └── ui/                           # Generic reusable UI
-        ├── FormInput.tsx
-        ├── SelectCard.tsx
-        ├── Slider.tsx
-        └── Icon.tsx
+├── components/
+│   └── ui/                           # Generic reusable UI
+│       ├── FormInput.tsx
+│       ├── SelectCard.tsx
+│       ├── Slider.tsx
+│       └── Icon.tsx
+└── lib/
+    └── supabase.ts                   # Existing server-only persistence
 
 supabase/
 └── migrations/                       # Versioned database changes
 tests/
+├── fixtures.ts
 ├── unit/
-│   └── travel-profile/               # Validation and submission behavior
+│   ├── validation.test.ts
+│   ├── api.test.ts
+│   └── supabase.test.ts
 └── e2e/
     └── onboarding.spec.ts
 docs/
@@ -98,6 +104,8 @@ docs/
 public/
 └── images/                           # Locally served scenic background
 ```
+
+Application code imports browser-safe profile types and schemas from `@/modules/travel-profile/contract`, and the survey from `@/modules/travel-profile/ui`. Individual screens and options remain module implementation details, with direct access in existing tests and fixtures where needed. The home page and API endpoint still use `src/lib/supabase.ts` until the server submission interface is introduced.
 
 `package.json` and `package-lock.json` define the npm toolchain. `tsconfig.json`, `next.config.ts`, `eslint.config.mjs` and `postcss.config.mjs` configure strict TypeScript, Next.js, linting and Tailwind 4. `vitest.config.ts` and `playwright.config.ts` configure the two test suites. Next.js generates `AGENTS.md` with instructions for future development; existing `.idea` files are preserved.
 

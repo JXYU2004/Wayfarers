@@ -3,15 +3,15 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { z } from "zod";
-import { defaultProfile, steps } from "@/lib/travel-options";
+import { defaultProfile, steps } from "../travel-options";
 import {
   persistedDraftSchema,
   profileSchema,
   savedProfileSchema,
   stepSchemas,
   validationErrors,
-} from "@/lib/validation";
-import type { FieldErrors, SavedProfile, TravelProfile } from "@/types/travel";
+} from "../contract";
+import type { FieldErrors, SavedProfile, TravelProfile } from "../contract";
 import { BrandMark, Icon } from "@/components/ui/Icon";
 import { ProgressIndicator } from "./ProgressIndicator";
 import { TripDetails } from "./TripDetails";

@@ -1,5 +1,5 @@
-import { defaultProfile } from "../src/lib/travel-options";
-import type { TravelProfile } from "../src/types/travel";
+import { defaultProfile } from "../src/modules/travel-profile/travel-options";
+import type { TravelProfile } from "../src/modules/travel-profile/contract";
 
 export function validProfile(): TravelProfile {
   return {

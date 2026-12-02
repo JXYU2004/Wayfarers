@@ -1,6 +1,6 @@
 import "server-only";
 import { createClient } from "@supabase/supabase-js";
-import type { SavedProfile, TravelProfile } from "@/types/travel";
+import type { SavedProfile, TravelProfile } from "@/modules/travel-profile/contract";
 
 export function isDatabaseConfigured() {
   const url = process.env.SUPABASE_URL;

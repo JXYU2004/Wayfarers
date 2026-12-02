@@ -6,10 +6,10 @@ Implementation inspected on 1 December 2026. This document describes the current
 
 | Concern                                               | Implementation                                                                                                                  |
 | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Profile keys and TypeScript types                     | [`src/types/travel.ts`](../src/types/travel.ts)                                                                                 |
-| Defaults, option labels, presets and date helpers     | [`src/lib/travel-options.ts`](../src/lib/travel-options.ts)                                                                     |
-| Shared frontend and API validation                    | [`src/lib/validation.ts`](../src/lib/validation.ts)                                                                             |
-| Four steps, draft state, review navigation and submit | [`src/components/onboarding/Onboarding.tsx`](../src/components/onboarding/Onboarding.tsx) and sibling step components           |
+| Profile keys and TypeScript types                     | [`src/modules/travel-profile/types.ts`](../src/modules/travel-profile/types.ts)                                                 |
+| Defaults, option labels, presets and date helpers     | [`src/modules/travel-profile/travel-options.ts`](../src/modules/travel-profile/travel-options.ts)                               |
+| Shared frontend and API validation                    | [`src/modules/travel-profile/contract.ts`](../src/modules/travel-profile/contract.ts)                                           |
+| Four steps, draft state, review navigation and submit | [`src/modules/travel-profile/ui/Onboarding.tsx`](../src/modules/travel-profile/ui/Onboarding.tsx) and sibling step components   |
 | Request validation and response codes                 | [`src/app/api/trips/route.ts`](../src/app/api/trips/route.ts)                                                                   |
 | Exact frontend-to-column mapping                      | [`src/lib/supabase.ts`](../src/lib/supabase.ts)                                                                                 |
 | Intended database schema and access controls          | [`supabase/migrations/20261201000000_create_trip_profiles.sql`](../supabase/migrations/20261201000000_create_trip_profiles.sql) |
