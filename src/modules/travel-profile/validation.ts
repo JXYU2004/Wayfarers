@@ -118,13 +118,14 @@ export const profileSchema = tripDetailsSchema
   .and(styleSchema)
   .and(practicalSchema);
 export const submissionSchema = z.object({
-  profileId: z.uuid(),
   profile: profileSchema,
 });
 // PostgreSQL timestamps include a UTC offset and may have microsecond precision.
 export const savedProfileSchema = z.object({
   id: z.uuid(),
   createdAt: z.iso.datetime({ offset: true }),
+  updatedAt: z.iso.datetime({ offset: true }),
+  answers: profileSchema,
 });
 export const persistedDraftSchema = z.object({
   version: z.literal(1),

@@ -1,7 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { isDeepStrictEqual } from "node:util";
 import { getSupabaseConfig } from "@/lib/supabase/config";
+import { savedProfileSchema } from "./contract";
 import type { SavedProfile, TravelProfile } from "./contract";
 
 export function isDatabaseConfigured() {
@@ -10,13 +10,9 @@ export function isDatabaseConfigured() {
 
 export async function saveTripProfile(
   supabase: SupabaseClient,
-  profileId: string,
-  userId: string,
   p: TravelProfile,
-): Promise<{ kind: "saved"; profile: SavedProfile } | { kind: "conflict" }> {
+): Promise<SavedProfile> {
   const row = {
-    id: profileId,
-    user_id: userId,
     destinations: p.destinations,
     departure_date: p.departureDate,
     return_date: p.returnDate,
@@ -41,29 +37,40 @@ export async function saveTripProfile(
     activities_to_avoid: p.avoidActivities,
     additional_instructions: p.additionalInstructions,
   };
+  // The invoker-scoped database function derives auth.uid() and performs one
+  // atomic INSERT ... ON CONFLICT(user_id) DO UPDATE of answer columns only.
   const { data, error } = await supabase
-    .from("trip_profiles")
-    .insert(row)
-    .select("id, created_at")
-    .single();
-  if (!error && data)
-    return { kind: "saved", profile: { id: data.id, createdAt: data.created_at } };
-  // A retry after an interrupted response must not create another profile.
-  if (error?.code === "23505") {
-    const { data: existing, error: lookupError } = await supabase
-      .from("trip_profiles")
-      .select("*")
-      .eq("id", profileId)
-      .eq("user_id", userId)
-      .single();
-    if (!lookupError && existing) {
-      const identical = Object.entries(row).every(([key, value]) =>
-        isDeepStrictEqual(existing[key], value),
-      );
-      if (identical)
-        return { kind: "saved", profile: { id: existing.id, createdAt: existing.created_at } };
-      return { kind: "conflict" };
-    }
-  }
-  throw new Error("Profile storage failed", { cause: error });
+    .rpc("save_my_trip_profile", { p_answers: row })
+    .single<Record<string, unknown>>();
+  if (error || !data) throw new Error("Profile storage failed", { cause: error });
+  return savedProfileSchema.parse({
+    id: data.id,
+    createdAt: data.created_at,
+    updatedAt: data.updated_at,
+    answers: {
+      destinations: data.destinations,
+      departureDate: data.departure_date,
+      returnDate: data.return_date,
+      travellers: data.travellers,
+      companions: data.companions,
+      startingLocation: data.starting_location,
+      endingLocation: data.ending_location,
+      transport: data.transport,
+      interests: data.interest_scores,
+      topInterests: data.top_interests,
+      pace: data.travel_pace,
+      adventureLevel: data.adventure_level,
+      touristPreference: data.tourist_preference,
+      dailySchedule: data.daily_schedule,
+      freeTime: data.free_time_preference,
+      styleNotes: data.style_notes,
+      budget: data.budget,
+      accommodation: data.accommodation,
+      dailyTravelTime: data.max_daily_travel_time,
+      walking: data.walking,
+      visitedPlaces: data.visited_places,
+      avoidActivities: data.activities_to_avoid,
+      additionalInstructions: data.additional_instructions,
+    },
+  });
 }

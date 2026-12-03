@@ -53,6 +53,7 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
   const [submitError, setSubmitError] = useState("");
   const [sessionLost, setSessionLost] = useState(false);
   const [saved, setSaved] = useState<SavedProfile | null>(null);
+  const [dirty, setDirty] = useState(true);
   const [draftStatus, setDraftStatus] = useState("Preparing your draft…");
   const [storageAvailable, setStorageAvailable] = useState(true);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -95,7 +96,7 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
   }, []);
 
   useEffect(() => {
-    if (!survey.ready || saved) return;
+    if (!survey.ready || !dirty) return;
     const timer = window.setTimeout(() => {
       try {
         localStorage.setItem(
@@ -116,14 +117,14 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
       }
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [survey, saved]);
+  }, [survey, dirty]);
 
   function update<K extends keyof TravelProfile>(key: K, value: TravelProfile[K]) {
     setSurvey((current) => ({
       ...current,
       profile: { ...current.profile, [key]: value },
-      profileId: crypto.randomUUID(),
     }));
+    setDirty(true);
     setErrors((current) => ({ ...current, [key]: undefined }));
     setSubmitError("");
     setDraftStatus("Saving your draft…");
@@ -166,13 +167,11 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
     setSubmitError("");
     try {
       if (databaseConfigured) await ensureAnonymousSession(startFresh);
-      const submissionProfileId = startFresh ? crypto.randomUUID() : survey.profileId;
-      if (startFresh) setSurvey((current) => ({ ...current, profileId: submissionProfileId }));
+      if (startFresh) setSaved(null);
       const response = await fetch("/api/trips", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          profileId: submissionProfileId,
           profile: result.data,
         }),
         signal: AbortSignal.timeout(20_000),
@@ -185,6 +184,13 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
       if (!confirmed.success)
         throw new Error("We couldn’t confirm that your profile was saved. Please try again.");
       setSaved(confirmed.data);
+      setSurvey((current) => ({
+        ...current,
+        profile: confirmed.data.answers,
+        profileId: confirmed.data.id,
+      }));
+      setDirty(false);
+      setDraftStatus("Saved to your profile");
       setSessionLost(false);
       try {
         localStorage.removeItem(DRAFT_KEY);
@@ -218,14 +224,15 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
     }
   }
 
-  function startAnother() {
+  function resetAnswers() {
+    if (requestInFlight.current) return;
     setSurvey((current) => ({
       ...current,
       profile: structuredClone(defaultProfile),
-      profileId: crypto.randomUUID(),
       step: 0,
     }));
-    setSaved(null);
+    setDirty(true);
+    setDraftStatus("Saving your draft…");
     setErrors({});
     setEditing(false);
     setSubmitError("");
@@ -257,15 +264,14 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
           <div className="page-intro">
             <h1>Plan your trip</h1>
           </div>
-          {saved ? (
+          {saved && (
             <section className="success-card">
               <Icon name="check" size={24} />
-              <h2 ref={headingRef} tabIndex={-1}>
-                Your travel profile is ready.
-              </h2>
+              <h2>{dirty ? "Unsaved changes" : "Your travel profile is ready."}</h2>
               <p>
-                Your preferences for <strong>{profile.destinations.join(" & ")}</strong> have been
-                saved.
+                {dirty
+                  ? "Save again to replace your saved answers with these changes."
+                  : "Your answers are saved. You can keep editing below and save again."}
               </p>
               <div className="saved-reference">
                 <div>
@@ -276,131 +282,141 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
                 This is your travel profile. No itinerary or recommendations have been generated.
               </p>
               <p className="success-footnote">
-                Keep this browser’s session to access your saved profiles. Clearing site data or
-                losing the session removes access. Profiles do not automatically appear on another
-                device.
+                Keep this browser’s session to access your saved profile. Clearing site data or
+                losing the session removes access. Your profile does not automatically appear on
+                another device.
               </p>
-              <button type="button" className="button-primary" onClick={startAnother}>
-                Plan another trip
-                <Icon name="arrowRight" size={17} />
+              <p className="success-footnote">
+                Resetting clears this form. Your saved answers change only when you save again.
+              </p>
+              <button
+                type="button"
+                className="button-back"
+                disabled={submitting}
+                onClick={resetAnswers}
+              >
+                Reset answers
               </button>
             </section>
-          ) : (
-            <>
-              <div className="progress-line">
-                <ProgressIndicator current={step} onNavigate={(target) => navigate(target)} />
-              </div>
-              <div className="form-workspace" id="journey-start">
-                <section className="profile-form" aria-labelledby="step-heading">
-                  <div className="form-heading">
-                    <h2 id="step-heading" ref={headingRef} tabIndex={-1}>
-                      {headings[step]}
-                    </h2>
-                    <span className="step-count">
-                      {step === 4 ? "4 steps complete" : `Step ${step + 1} of ${steps.length}`}
-                    </span>
-                  </div>
-                  <form noValidate onSubmit={handleNext} aria-busy={submitting}>
-                    <fieldset
-                      className="form-content-fieldset"
-                      disabled={submitting || !survey.ready}
-                    >
-                      <div key={step} className="step-transition">
-                        {step === 0 && (
-                          <TripDetails profile={profile} update={update} errors={errors} />
-                        )}
-                        {step === 1 && (
-                          <TravelInterests profile={profile} update={update} errors={errors} />
-                        )}
-                        {step === 2 && (
-                          <TravelStyle profile={profile} update={update} errors={errors} />
-                        )}
-                        {step === 3 && (
-                          <PracticalPreferences profile={profile} update={update} errors={errors} />
-                        )}
-                        {step === 4 && (
-                          <ProfileSummary
-                            profile={profile}
-                            onEdit={(target) => {
-                              setEditing(true);
-                              navigate(target);
-                            }}
-                          />
-                        )}
-                      </div>
-                      {!databaseConfigured && step === 4 && (
-                        <div className="development-note">
-                          <Icon name="info" size={16} />
-                          <p>
-                            Database saving is unavailable in this preview. You can keep editing
-                            your draft.
-                          </p>
-                        </div>
-                      )}
-                      {submitError && (
-                        <div className="submission-error" ref={errorRef} tabIndex={-1} role="alert">
-                          <Icon name="info" size={18} />
-                          <p>{submitError}</p>
-                          {sessionLost && (
-                            <button
-                              className="button-back"
-                              type="button"
-                              onClick={() => void submitProfile(true)}
-                            >
-                              Start a new session and save this draft
-                            </button>
-                          )}
-                        </div>
-                      )}
-                      <div className="form-actions">
-                        <div>
-                          {step > 0 ? (
-                            <button
-                              className="button-back"
-                              type="button"
-                              onClick={() => navigate(step - 1)}
-                            >
-                              <Icon name="arrowLeft" size={16} />
-                              Back
-                            </button>
-                          ) : (
-                            <span className="required-note">
-                              <span className="required">*</span> Required fields
-                            </span>
-                          )}
-                        </div>
-                        <button className="button-primary" type="submit">
-                          {submitting ? (
-                            <>
-                              <Icon name="loader" size={17} className="spin" />
-                              Saving profile…
-                            </>
-                          ) : (
-                            <>
-                              {step === 4
-                                ? "Save travel profile"
-                                : editing
-                                  ? "Save & return to review"
-                                  : step === 3
-                                    ? "Review my profile"
-                                    : "Continue"}
-                              <Icon name={step === 4 ? "check" : "arrowRight"} size={17} />
-                            </>
-                          )}
-                        </button>
-                      </div>
-                    </fieldset>
-                  </form>
-                  <div className="draft-status" aria-live="polite">
-                    <Icon name={storageAvailable ? "check" : "info"} size={13} />
-                    {storageAvailable
-                      ? draftStatus
-                      : "Browser storage is unavailable. Keep this tab open to retain your draft."}
-                  </div>
-                </section>
-              </div>
-            </>
           )}
+          <>
+            <div className="progress-line">
+              <ProgressIndicator current={step} onNavigate={(target) => navigate(target)} />
+            </div>
+            <div className="form-workspace" id="journey-start">
+              <section className="profile-form" aria-labelledby="step-heading">
+                <div className="form-heading">
+                  <h2 id="step-heading" ref={headingRef} tabIndex={-1}>
+                    {headings[step]}
+                  </h2>
+                  <span className="step-count">
+                    {step === 4 ? "4 steps complete" : `Step ${step + 1} of ${steps.length}`}
+                  </span>
+                </div>
+                <form noValidate onSubmit={handleNext} aria-busy={submitting}>
+                  <fieldset
+                    className="form-content-fieldset"
+                    disabled={submitting || !survey.ready}
+                  >
+                    <div key={step} className="step-transition">
+                      {step === 0 && (
+                        <TripDetails profile={profile} update={update} errors={errors} />
+                      )}
+                      {step === 1 && (
+                        <TravelInterests profile={profile} update={update} errors={errors} />
+                      )}
+                      {step === 2 && (
+                        <TravelStyle profile={profile} update={update} errors={errors} />
+                      )}
+                      {step === 3 && (
+                        <PracticalPreferences profile={profile} update={update} errors={errors} />
+                      )}
+                      {step === 4 && (
+                        <ProfileSummary
+                          profile={profile}
+                          onEdit={(target) => {
+                            setEditing(true);
+                            navigate(target);
+                          }}
+                        />
+                      )}
+                    </div>
+                    {!databaseConfigured && step === 4 && (
+                      <div className="development-note">
+                        <Icon name="info" size={16} />
+                        <p>
+                          Database saving is unavailable in this preview. You can keep editing your
+                          draft.
+                        </p>
+                      </div>
+                    )}
+                    {submitError && (
+                      <div className="submission-error" ref={errorRef} tabIndex={-1} role="alert">
+                        <Icon name="info" size={18} />
+                        <p>{submitError}</p>
+                        {sessionLost && (
+                          <button
+                            className="button-back"
+                            type="button"
+                            onClick={() => void submitProfile(true)}
+                          >
+                            Start a new session and save this draft
+                          </button>
+                        )}
+                      </div>
+                    )}
+                    <div className="form-actions">
+                      <div>
+                        {step > 0 ? (
+                          <button
+                            className="button-back"
+                            type="button"
+                            onClick={() => navigate(step - 1)}
+                          >
+                            <Icon name="arrowLeft" size={16} />
+                            Back
+                          </button>
+                        ) : (
+                          <span className="required-note">
+                            <span className="required">*</span> Required fields
+                          </span>
+                        )}
+                      </div>
+                      <button className="button-primary" type="submit">
+                        {submitting ? (
+                          <>
+                            <Icon name="loader" size={17} className="spin" />
+                            Saving profile…
+                          </>
+                        ) : (
+                          <>
+                            {step === 4
+                              ? "Save travel profile"
+                              : editing
+                                ? "Save & return to review"
+                                : step === 3
+                                  ? "Review my profile"
+                                  : "Continue"}
+                            <Icon name={step === 4 ? "check" : "arrowRight"} size={17} />
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </fieldset>
+                </form>
+                <div className="draft-status" aria-live="polite">
+                  <Icon name={storageAvailable ? "check" : "info"} size={13} />
+                  {submitting
+                    ? "Saving profile…"
+                    : storageAvailable
+                      ? !dirty && saved
+                        ? "Saved to your profile"
+                        : draftStatus
+                      : "Browser storage is unavailable. Keep this tab open to retain your draft."}
+                </div>
+              </section>
+            </div>
+          </>
         </main>
       </div>
       <dialog ref={aboutRef} className="about-dialog">

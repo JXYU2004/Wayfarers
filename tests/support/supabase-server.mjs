@@ -90,7 +90,7 @@ const server = http.createServer(async (request, response) => {
   }
   if (url.pathname === "/__test/state") return send(200, { profiles, users, attempts, refreshes });
   if (url.pathname === "/__test/failure") {
-    signupFailure = body.signup;
+    if (body.signup !== undefined) signupFailure = body.signup;
     return send(200, {});
   }
   if (url.pathname.endsWith("/.well-known/jwks.json")) return send(200, { keys: [jwk] });
@@ -123,23 +123,22 @@ const server = http.createServer(async (request, response) => {
     const user = users.find((u) => u.id === identity(request));
     return user ? send(200, user) : send(401, { code: "bad_jwt", msg: "Invalid token" });
   }
-  if (url.pathname === "/rest/v1/trip_profiles") {
+  if (url.pathname === "/rest/v1/rpc/save_my_trip_profile") {
     const userId = identity(request);
     if (!userId) return send(401, { code: "42501" });
-    if (request.method === "POST") {
-      if (body.user_id !== userId) return send(403, { code: "42501" });
-      if (profiles.some((p) => p.id === body.id)) return send(409, { code: "23505" });
-      const row = { ...body, created_at: new Date().toISOString() };
+    let row = profiles.find((profile) => profile.user_id === userId);
+    const metadata = {
+      id: row?.id || randomUUID(),
+      user_id: userId,
+      created_at: row?.created_at || new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    };
+    if (row) Object.assign(row, body.p_answers, metadata);
+    else {
+      row = { ...body.p_answers, ...metadata };
       profiles.push(row);
-      return send(201, { id: row.id, created_at: row.created_at });
     }
-    const row = profiles.find(
-      (p) =>
-        p.id === url.searchParams.get("id")?.slice(3) &&
-        p.user_id === userId &&
-        p.user_id === url.searchParams.get("user_id")?.slice(3),
-    );
-    return row ? send(200, row) : send(406, { code: "PGRST116" });
+    return send(200, row);
   }
   return send(404, { message: "Unknown fixture endpoint" });
 });

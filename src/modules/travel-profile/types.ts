@@ -45,4 +45,6 @@ export interface StepProps {
 export interface SavedProfile {
   id: string;
   createdAt: string;
+  updatedAt: string;
+  answers: TravelProfile;
 }

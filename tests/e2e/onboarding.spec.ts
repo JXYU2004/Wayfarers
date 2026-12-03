@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { profileId, sessionId, validProfile } from "../fixtures";
+import { confirmedProfile, profileId, sessionId, validProfile } from "../fixtures";
 
 const DRAFT_KEY = "wayfarers:travel-profile:v1";
 async function start(page: Page) {
@@ -247,15 +247,14 @@ test("simulated save failure, retry, loading, duplicate prevention and confirmed
   await page.route("**/api/trips", async (route) => {
     requests++;
     expect(route.request().postDataJSON()).toEqual({
-      profileId,
       profile: validProfile(),
     });
     await new Promise((resolve) => setTimeout(resolve, 700));
     await route.fulfill({
-      status: 201,
+      status: 200,
       contentType: "application/json",
       body: JSON.stringify({
-        profile: { id: profileId, createdAt: "2026-12-01T01:00:00.123456+00:00" },
+        profile: confirmedProfile(),
       }),
     });
   });
@@ -269,7 +268,7 @@ test("simulated save failure, retry, loading, duplicate prevention and confirmed
     path: `test-results/${testInfo.project.name}-success.png`,
     fullPage: true,
   });
-  await page.getByRole("button", { name: "Plan another trip", exact: true }).click();
+  await page.getByRole("button", { name: "Reset answers", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Trip details" })).toBeVisible();
   await expect(page.locator("#startingLocation")).toHaveValue("");
 });

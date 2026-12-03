@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { profileId, sessionId, userId, validProfile } from "../../fixtures";
+import { confirmedProfile, profileId, sessionId, userId, validProfile } from "../../fixtures";
 
 const mocks = vi.hoisted(() => ({
   createServerClient: vi.fn(),
   cookies: vi.fn(),
   getClaims: vi.fn(),
-  from: vi.fn(),
+  rpc: vi.fn(),
 }));
 vi.mock("@supabase/ssr", () => ({ createServerClient: mocks.createServerClient }));
 vi.mock("next/headers", () => ({ cookies: mocks.cookies }));
@@ -18,7 +18,7 @@ beforeEach(() => {
   mocks.getClaims.mockResolvedValue({ data: null, error: null });
   mocks.createServerClient.mockReturnValue({
     auth: { getClaims: mocks.getClaims },
-    from: mocks.from,
+    rpc: mocks.rpc,
   });
 });
 afterEach(() => {
@@ -31,7 +31,7 @@ describe("authenticated profile saving", () => {
     expect(await submitTravelProfile({ profileId, profile: validProfile() })).toEqual({
       kind: "unauthenticated",
     });
-    expect(mocks.from).not.toHaveBeenCalled();
+    expect(mocks.rpc).not.toHaveBeenCalled();
   });
   it("validates answers before authenticating, including when configuration is missing", async () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
@@ -65,125 +65,109 @@ describe("authenticated profile saving", () => {
   ])("classifies auth failures without writing: $kind", async ({ error, kind }) => {
     mocks.getClaims.mockResolvedValue({ data: null, error });
     expect(await submitTravelProfile({ profileId, profile: validProfile() })).toEqual({ kind });
-    expect(mocks.from).not.toHaveBeenCalled();
+    expect(mocks.rpc).not.toHaveBeenCalled();
   });
   it("returns a retryable auth failure when signature-key fetching throws", async () => {
     mocks.getClaims.mockRejectedValue(new Error("private signing-key endpoint details"));
     expect(await submitTravelProfile({ profileId, profile: validProfile() })).toEqual({
       kind: "auth-unavailable",
     });
-    expect(mocks.from).not.toHaveBeenCalled();
+    expect(mocks.rpc).not.toHaveBeenCalled();
   });
 });
 
-function database(
-  insertError: { code: string } | null = null,
-  existing: Record<string, unknown> | null = null,
-  lookupError: object | null = null,
-) {
+const answerRow = {
+  destinations: ["Kyoto, Japan", "Osaka, Japan"],
+  departure_date: "2027-04-03",
+  return_date: "2027-04-10",
+  travellers: 2,
+  companions: "partner",
+  starting_location: "Kyoto",
+  ending_location: "Osaka",
+  transport: "undecided",
+  interest_scores: validProfile().interests,
+  top_interests: ["nature", "culture", "food"],
+  travel_pace: "balanced",
+  adventure_level: "moderate",
+  tourist_preference: "mixture",
+  daily_schedule: "flexible",
+  free_time_preference: "some",
+  style_notes: "",
+  budget: "midrange",
+  accommodation: "hotels",
+  max_daily_travel_time: "1to2",
+  walking: "moderate",
+  visited_places: "",
+  activities_to_avoid: "",
+  additional_instructions: "",
+};
+const savedRow = {
+  ...answerRow,
+  id: profileId,
+  user_id: userId,
+  created_at: "2026-12-03T01:00:00Z",
+  updated_at: "2026-12-03T02:00:00Z",
+};
+function database(data: object | null = savedRow, error: object | null = null) {
   mocks.getClaims.mockResolvedValue({ data: { claims: { sub: userId } }, error: null });
-  const single = vi.fn().mockResolvedValue({ data: existing, error: lookupError });
-  const eq = vi.fn();
-  eq.mockReturnValue({ eq, single });
-  const insert = vi.fn().mockReturnValue({
-    select: () => ({
-      single: async () => ({
-        data: insertError ? null : { id: profileId, created_at: "2026-12-03T01:00:00Z" },
-        error: insertError,
-      }),
-    }),
-  });
-  mocks.from.mockReturnValue({ insert, select: () => ({ eq }) });
-  return { insert, eq };
+  mocks.rpc.mockReturnValue({ single: async () => ({ data, error }) });
 }
 
-describe("owned profile persistence", () => {
-  it("maps every answer and derives ownership only from verified claims", async () => {
-    const { insert } = database();
+describe("single owner profile saving", () => {
+  it("saves by verified owner without requiring a browser profile ID", async () => {
+    database();
+    expect(await submitTravelProfile({ profile: validProfile() })).toEqual({
+      kind: "saved",
+      profile: confirmedProfile(),
+    });
+    expect(mocks.rpc).toHaveBeenCalledWith("save_my_trip_profile", { p_answers: answerRow });
+  });
+  it("maps every answer and excludes submitted identity and metadata", async () => {
+    database();
     const result = await submitTravelProfile({
-      profileId,
+      profileId: sessionId,
       sessionId,
       user_id: sessionId,
-      userId: sessionId,
+      created_at: "2000-01-01",
       profile: { ...validProfile(), startingLocation: " Kyoto " },
     });
-    expect(result).toEqual({
-      kind: "saved",
-      profile: { id: profileId, createdAt: "2026-12-03T01:00:00Z" },
-    });
-    expect(insert).toHaveBeenCalledWith({
-      id: profileId,
-      user_id: userId,
-      destinations: ["Kyoto, Japan", "Osaka, Japan"],
-      departure_date: "2027-04-03",
-      return_date: "2027-04-10",
-      travellers: 2,
-      companions: "partner",
-      starting_location: "Kyoto",
-      ending_location: "Osaka",
-      transport: "undecided",
-      interest_scores: validProfile().interests,
-      top_interests: ["nature", "culture", "food"],
-      travel_pace: "balanced",
-      adventure_level: "moderate",
-      tourist_preference: "mixture",
-      daily_schedule: "flexible",
-      free_time_preference: "some",
-      style_notes: "",
-      budget: "midrange",
-      accommodation: "hotels",
-      max_daily_travel_time: "1to2",
-      walking: "moderate",
-      visited_places: "",
-      activities_to_avoid: "",
-      additional_instructions: "",
-    });
+    expect(result).toEqual({ kind: "saved", profile: confirmedProfile() });
+    expect(mocks.rpc).toHaveBeenCalledWith("save_my_trip_profile", { p_answers: answerRow });
     expect(mocks.createServerClient).toHaveBeenCalledWith(
       "https://example.supabase.co",
       "sb_publishable_test",
       expect.any(Object),
     );
   });
-  it("reuses the saved reference only when the owned row has identical answers", async () => {
-    const { insert } = database();
-    await submitTravelProfile({ profileId, profile: validProfile() });
-    const row = insert.mock.calls[0][0];
-    const { eq } = database(
-      { code: "23505" },
-      {
-        ...row,
-        created_at: "2026-12-03T01:00:00Z",
-        updated_at: "2026-12-03T01:00:00Z",
-        interest_scores: Object.fromEntries(Object.entries(row.interest_scores).reverse()),
-      },
-    );
-    expect(await submitTravelProfile({ profileId, profile: validProfile() })).toEqual({
+  it("returns updated canonical answers under the same ID instead of a creation conflict", async () => {
+    database();
+    const first = await submitTravelProfile({ profile: validProfile() });
+    database({ ...savedRow, budget: "luxury", updated_at: "2026-12-03T03:00:00Z" });
+    const second = await submitTravelProfile({ profile: { ...validProfile(), budget: "luxury" } });
+    expect(first).toEqual({ kind: "saved", profile: confirmedProfile() });
+    expect(second).toEqual({
       kind: "saved",
-      profile: { id: profileId, createdAt: "2026-12-03T01:00:00Z" },
-    });
-    expect(eq).toHaveBeenCalledWith("user_id", userId);
-    expect(eq).toHaveBeenCalledWith("id", profileId);
-  });
-  it("does not claim success for an existing ID with different answers", async () => {
-    const { insert } = database();
-    await submitTravelProfile({ profileId, profile: validProfile() });
-    database({ code: "23505" }, { ...insert.mock.calls[0][0], budget: "luxury" });
-    expect(await submitTravelProfile({ profileId, profile: validProfile() })).toEqual({
-      kind: "conflict",
+      profile: {
+        ...confirmedProfile(),
+        updatedAt: "2026-12-03T03:00:00Z",
+        answers: { ...validProfile(), budget: "luxury" },
+      },
     });
   });
-  it.each([null, { message: "private lookup error" }])(
-    "exposes no data when a duplicate is not visible or cannot be read",
-    async (error) => {
-      database({ code: "23505" }, null, error);
-      expect(await submitTravelProfile({ profileId, profile: validProfile() })).toEqual({
-        kind: "storage-failed",
-      });
-    },
-  );
-  it("returns a safe failure for a rejected insert", async () => {
-    database({ code: "42501" });
-    expect(await submitTravelProfile({ profileId, profile: validProfile() })).toEqual({
+  it("allows repeated saves without asking the browser to choose a row", async () => {
+    database();
+    const first = await submitTravelProfile({ profile: validProfile() });
+    expect(await submitTravelProfile({ profile: validProfile() })).toEqual(first);
+    expect(mocks.rpc).toHaveBeenCalledTimes(2);
+  });
+  it.each([
+    { data: null, error: { code: "42501", message: "private database details" } },
+    { data: null, error: null },
+    { data: { ...savedRow, destinations: [] }, error: null },
+    { data: { ...savedRow, updated_at: null }, error: null },
+  ])("does not report success for rejected or invalid saved data", async ({ data, error }) => {
+    database(data, error);
+    expect(await submitTravelProfile({ profile: validProfile() })).toEqual({
       kind: "storage-failed",
     });
   });

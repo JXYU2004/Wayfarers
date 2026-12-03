@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import type { SubmissionResult } from "@/modules/travel-profile/server";
-import { profileId, sessionId, validProfile } from "../fixtures";
+import { confirmedProfile, profileId, sessionId, validProfile } from "../fixtures";
 
 const submission = vi.hoisted(() => ({
   submitTravelProfile: vi.fn<(body: unknown) => Promise<SubmissionResult>>(),
@@ -50,10 +50,10 @@ describe("POST /api/trips", () => {
     });
   });
   it("maps confirmed module success to the existing saved-reference response", async () => {
-    const saved = { id: profileId, createdAt: "2026-12-01T01:00:00.000Z" };
+    const saved = confirmedProfile();
     submission.submitTravelProfile.mockResolvedValue({ kind: "saved", profile: saved });
     const response = await POST(request());
-    expect(response.status).toBe(201);
+    expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ profile: saved });
     expect(submission.submitTravelProfile).toHaveBeenCalledExactlyOnceWith({
       profileId,
@@ -74,7 +74,6 @@ describe("POST /api/trips", () => {
   it.each([
     { kind: "unauthenticated" as const, status: 401, code: "AUTH_REQUIRED" },
     { kind: "auth-unavailable" as const, status: 503, code: "AUTH_UNAVAILABLE" },
-    { kind: "conflict" as const, status: 409, code: "PROFILE_CONFLICT" },
   ])("maps $kind to a safe uncached response", async ({ kind, status, code }) => {
     submission.submitTravelProfile.mockResolvedValue({ kind });
     const response = await POST(request());

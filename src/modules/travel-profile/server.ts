@@ -13,7 +13,6 @@ export type SubmissionResult =
   | { kind: "unavailable" }
   | { kind: "unauthenticated" }
   | { kind: "auth-unavailable" }
-  | { kind: "conflict" }
   | { kind: "storage-failed" };
 
 export async function submitTravelProfile(body: unknown): Promise<SubmissionResult> {
@@ -35,8 +34,8 @@ export async function submitTravelProfile(body: unknown): Promise<SubmissionResu
     return { kind: "auth-unavailable" };
   }
   try {
-    const { profileId, profile } = result.data;
-    return await saveTripProfile(client, profileId, userId, profile);
+    const profile = await saveTripProfile(client, result.data.profile);
+    return { kind: "saved", profile };
   } catch {
     return { kind: "storage-failed" };
   }

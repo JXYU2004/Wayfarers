@@ -50,6 +50,7 @@ alter table public.trip_profiles add constraint trip_profiles_require_owner
 
 set local role anon;
 select pg_temp.expect_denied('select * from public.trip_profiles');
+select pg_temp.expect_denied($q$select public.save_my_trip_profile('{}')$q$);
 select pg_temp.expect_denied($q$select pg_temp.add_profile('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', '11111111-1111-4111-8111-111111111111')$q$);
 
 set local role authenticated;
@@ -77,6 +78,32 @@ select pg_temp.assert_true(
 );
 
 reset role;
+set local role authenticated;
+set local request.jwt.claim.sub = '11111111-1111-4111-8111-111111111111';
+create temporary table before_save as
+  select * from public.trip_profiles where id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+select pg_temp.assert_true(
+  (select id from public.save_my_trip_profile(
+    (select to_jsonb(before_save) from before_save) ||
+    '{"id":"cccccccc-cccc-4ccc-8ccc-cccccccccccc","user_id":"22222222-2222-4222-8222-222222222222","created_at":"2000-01-01","budget":"premium"}'
+  )) = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+  'save updates the existing row and ignores submitted identity'
+);
+select pg_temp.assert_true(
+  (select p.budget = 'premium' and p.created_at = b.created_at
+   from public.trip_profiles p join before_save b using (id)),
+  'changed answers are saved while creation time stays unchanged'
+);
+select pg_temp.expect_denied($q$select pg_temp.add_profile('cccccccc-cccc-4ccc-8ccc-cccccccccccc', '11111111-1111-4111-8111-111111111111')$q$, '23505');
+set local request.jwt.claim.sub = '22222222-2222-4222-8222-222222222222';
+select pg_temp.assert_true(
+  (select user_id = '22222222-2222-4222-8222-222222222222' and id <> 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+   from public.save_my_trip_profile((select to_jsonb(before_save) from before_save))),
+  'another user saves their own row even when submitting the first owner metadata'
+);
+reset role;
+select pg_temp.expect_denied($q$update public.trip_profiles set id = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc' where id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'$q$);
+select pg_temp.expect_denied($q$update public.trip_profiles set created_at = '2000-01-01' where id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'$q$);
 select pg_temp.assert_true(
   (select user_id from public.trip_profiles where id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb') = '11111111-1111-4111-8111-111111111111',
   'denied ownership transfer left the original owner intact'

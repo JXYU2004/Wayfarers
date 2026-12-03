@@ -24,7 +24,7 @@ The entire form works without Supabase. In that case, a notice on the review scr
 ## Connect Supabase
 
 1. Create a Supabase project and enable **Anonymous Sign-Ins** in Authentication settings.
-2. Apply both migrations in order: `20261201000000_create_trip_profiles.sql`, then `20261203000000_own_trip_profiles.sql` (SQL Editor or linked `supabase db push`).
+2. Apply all migrations in order: `20261201000000_create_trip_profiles.sql`, `20261203000000_own_trip_profiles.sql`, then `20261203010000_single_owned_profile.sql` (SQL Editor or linked `supabase db push`).
 3. Copy `.env.example` to `.env.local` and set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` using the project's publishable key (`sb_publishable_…`). Secret/service-role keys are not used for normal profile operations and must never be exposed as public variables.
 4. Restart the development server. Save a survey and confirm its returned UUID and verified `user_id` in Supabase.
 
@@ -39,7 +39,7 @@ Follow the [anonymous authentication guide](docs/anonymous-auth.md) for deployme
 - **Review:** all answers, all eight interest scores and the three favourites; each section can be edited and returned directly to review.
 - **Submit:** server validation, loading state, disabled controls, clear retryable failures and a success screen only after confirmed database storage.
 
-Drafts are saved in `localStorage` under `wayfarers:travel-profile:v1`, with a legacy draft UUID under `wayfarers:anonymous-session` that is never used as proof of ownership. Saving establishes a Supabase anonymous user, remembered through authentication cookies. Drafts survive refreshes and navigation on the same browser; they do not sync across devices. If browser storage is unavailable, the interface says so and keeps answers in memory for that visit. A successful save removes the draft, and **Plan another trip** starts an empty profile while retaining the authenticated anonymous identity. Clearing cookies/site data or losing that session removes access to saved profiles; profiles do not automatically appear on other devices. Session errors preserve drafts and do not silently replace the identity. To remove an unfinished draft, clear this site’s browser storage. Notes and preferences are stored as plain application data; only enter information you want included in the profile.
+Drafts are saved in `localStorage` under `wayfarers:travel-profile:v1`, with a legacy draft UUID under `wayfarers:anonymous-session` that is never used as proof of ownership. Saving establishes a Supabase anonymous user, remembered through authentication cookies. Drafts survive refreshes and navigation on the same browser; they do not sync across devices. If browser storage is unavailable, the interface says so and keeps answers in memory for that visit. A successful save removes the draft, and **Reset answers** clears the form while retaining the authenticated identity and saved profile. The database answers change only after another successful Save. Clearing cookies/site data or losing that session removes access to saved profiles; profiles do not automatically appear on other devices. Session errors preserve drafts and do not silently replace the identity. To remove an unfinished draft, clear this site’s browser storage. Notes and preferences are stored as plain application data; only enter information you want included in the profile.
 
 ## Structure and important files
 
@@ -111,7 +111,7 @@ The dependency flow is `survey → /api/trips → server.ts → storage.ts → S
 
 The `architecture/public-travel-profile-imports` rule in `eslint.config.mjs` rejects imports of private implementation files from outside the module. It resolves `@/` aliases and relative paths before checking the destination, including imports, re-exports, literal dynamic imports and TypeScript import types. Public entry points are also accessible through equivalent relative paths and explicit file extensions. Files inside the module may import each other. The only test exceptions allow `tests/fixtures.ts` and `tests/unit/travel-profile/validation.test.ts` to import `travel-options.ts`; they do not allow access to storage or other private files. Run `npm run lint` to check these rules. This uses ESLint's [custom rule support](https://eslint.org/docs/latest/extend/custom-rules).
 
-The endpoint handles HTTP checks and formatting, then calls `submitTravelProfile(body)`. The server interface validates the complete submission, checks configuration, verifies cookie authentication and coordinates owner-scoped persistence. It returns a saved reference or an `invalid`, `unavailable`, `unauthenticated`, `auth-unavailable`, `conflict` or `storage-failed` result without HTTP response objects or private database errors. The endpoint maps these results to the existing HTTP responses. The server-rendered home page uses `isDatabaseConfigured()` from the same public server interface. Storage maps fields to PostgreSQL columns and confirms duplicate retries only when ID, verified owner and all answers match.
+The endpoint handles HTTP checks and formatting, then calls `submitTravelProfile(body)`. The server interface validates the complete submission, checks configuration, verifies cookie authentication and coordinates owner-scoped persistence. It returns a saved reference or an `invalid`, `unavailable`, `unauthenticated`, `auth-unavailable` or `storage-failed` result without HTTP response objects or private database errors. The endpoint maps these results to the existing HTTP responses. The server-rendered home page uses `isDatabaseConfigured()` from the same public server interface. Storage maps fields to PostgreSQL columns and atomically creates or updates one row per verified owner while retaining its ID and creation time. The last successful save wins, including retries of older answers.
 
 `package.json` and `package-lock.json` define the npm toolchain. `tsconfig.json`, `next.config.ts`, `eslint.config.mjs` and `postcss.config.mjs` configure strict TypeScript, Next.js, linting and Tailwind 4. `vitest.config.ts` and `playwright.config.ts` configure the two test suites. Next.js generates `AGENTS.md` with instructions for future development; existing `.idea` files are preserved.
 
@@ -125,7 +125,6 @@ See [the personalisation input inventory](docs/personalisation-inputs.md) for ev
 
 ```ts
 {
-  profileId: string; // UUID; idempotency key for an unchanged draft
   profile: TravelProfile;
 }
 ```
@@ -134,16 +133,15 @@ Zod validates every field on the server before insertion, trims text, enforces v
 
 | Status          | Meaning                                                                                                                    |
 | --------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| 201             | Stored successfully, or an unchanged request was already stored for this verified owner with identical answers; returns `{ profile: { id, createdAt } }` |
+| 200 | Profile created or updated; returns `{ profile: { id, createdAt, updatedAt, answers } }` |
 | 400 / 413 / 415 | Invalid JSON, oversized payload or unsupported content type                                                                |
 | 403             | Browser origin does not match the application origin                                                                       |
 | 401 | Missing or invalid authentication; draft retained |
-| 409 | Existing creation ID contains different saved answers; changes were not saved |
 | 422             | Invalid profile; includes field errors                                                                                     |
 | 503             | Supabase is not configured or authentication is temporarily unavailable; retry is available                                                                                  |
 | 502             | Database write failed; retry is available                                                                                  |
 
-The table stores complete validated answers, a stable creation ID, verified Supabase user ownership, creation time and a database-maintained update time. Owner-only RLS allows authenticated select/insert; old unowned rows remain inaccessible. Ordinary saves use a user-scoped publishable-key client. See the [authentication guide](docs/anonymous-auth.md) for the migration and retry rules. Loading saved profiles, updating them, abuse controls and retention policy remain follow-up issues #8–#11.
+The table stores complete validated answers, a stable creation ID, verified Supabase user ownership, creation time and a database-maintained update time. Owner-only RLS allows authenticated select/insert and updates to answer columns; old unowned rows remain inaccessible. Ordinary saves use a user-scoped publishable-key client. See the [authentication guide](docs/anonymous-auth.md) for the migration and retry rules. One Save operation now creates or updates the profile, and the survey stays editable after saving. Loading on return (#8), owner-aware draft recovery (#10), and abuse/retention controls (#11) remain follow-ups.
 
 ## Checks
 

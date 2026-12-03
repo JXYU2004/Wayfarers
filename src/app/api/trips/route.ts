@@ -66,7 +66,7 @@ export async function POST(request: NextRequest) {
         { status: 503, headers },
       );
     case "saved":
-      return NextResponse.json({ profile: result.profile }, { status: 201, headers });
+      return NextResponse.json({ profile: result.profile }, { status: 200, headers });
     case "unauthenticated":
       return NextResponse.json(
         {
@@ -83,15 +83,6 @@ export async function POST(request: NextRequest) {
             "We couldn’t verify your session right now. Your draft is still here. Please try again.",
         },
         { status: 503, headers },
-      );
-    case "conflict":
-      return NextResponse.json(
-        {
-          code: "PROFILE_CONFLICT",
-          message:
-            "This profile reference was already saved with different answers. Your changes have not been saved. Edit an answer to create a new profile, then try again.",
-        },
-        { status: 409, headers },
       );
     case "storage-failed":
       return NextResponse.json(

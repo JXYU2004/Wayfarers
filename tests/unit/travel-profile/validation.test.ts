@@ -11,7 +11,7 @@ import {
   tripDetailsSchema,
 } from "@/modules/travel-profile/contract";
 import { defaultProfile, formatDate, tripDuration } from "@/modules/travel-profile/travel-options";
-import { profileId, sessionId, validProfile } from "../../fixtures";
+import { confirmedProfile, profileId, sessionId, validProfile } from "../../fixtures";
 
 describe("travel profile validation", () => {
   it("keeps the documented complete request valid and its Markdown example in sync", () => {
@@ -28,7 +28,10 @@ describe("travel profile validation", () => {
   it.each(["2026-12-01T01:00:00.000Z", "2026-12-01T01:00:00.123456+00:00"])(
     "accepts saved timestamps in database and UTC formats: %s",
     (createdAt) => {
-      expect(savedProfileSchema.safeParse({ id: profileId, createdAt }).success).toBe(true);
+      expect(
+        savedProfileSchema.safeParse({ ...confirmedProfile(), createdAt, updatedAt: createdAt })
+          .success,
+      ).toBe(true);
     },
   );
   it("accepts a complete profile and trims free text", () => {
