@@ -78,6 +78,14 @@ These files live in `src/components/ui/` and provide controls used by the travel
 
 ## Database and reference documents
 
+The [Form schema guide](form-schema.md) describes the issue #12 cutover, its
+Supabase-owner/current-form diagram and complete field mappings. The source
+application below still uses the historical schema until #13/#14 integrate.
+The new migration, `supabase/migrations/20261204000000_form_schema.sql`, must be
+deployed with those follow-ups in a coordinated write-maintenance window.
+`supabase/reference/stage-1-database.original.sql` preserves the original proposal;
+`tests/database/form-schema.test.mjs` verifies the cutover with `npm run test:db`.
+
 | File | Purpose |
 | --- | --- |
 | [supabase/migrations/20261201000000_create_trip_profiles.sql](../supabase/migrations/20261201000000_create_trip_profiles.sql) | Defines the `trip_profiles` table, database constraints and access restrictions. Applied to Supabase separately from running the application. |

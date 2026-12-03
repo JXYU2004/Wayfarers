@@ -23,8 +23,17 @@ The entire form works without Supabase. In that case, a notice on the review scr
 
 ## Connect Supabase
 
+The new [Form schema migration (#12)](docs/form-schema.md) is a coordinated release
+boundary. It retires the current write RPC and requires the factory/application
+follow-ups (#13/#14) before writes can resume. Do not apply that fourth migration
+to the unchanged application. The steps below describe the current three-migration
+application; `supabase db push` on this branch also includes the Form cutover.
+
+Run `npm run test:db` to verify fresh/upgrade migrations, data preservation,
+owner isolation, denied direct writes, cascades and rollback in PostgreSQL/WASM.
+
 1. Create a Supabase project and enable **Anonymous Sign-Ins** in Authentication settings.
-2. Apply all migrations in order: `20261201000000_create_trip_profiles.sql`, `20261203000000_own_trip_profiles.sql`, then `20261203010000_single_owned_profile.sql` (SQL Editor or linked `supabase db push`).
+2. For the current application, apply migrations through `20261203010000_single_owned_profile.sql` in order (create-table, ownership, singleton). Apply the later Form cutover only with its coordinated follow-ups, as described above.
 3. Copy `.env.example` to `.env.local` and set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` using the project's publishable key (`sb_publishable_…`). Secret/service-role keys are not used for normal profile operations and must never be exposed as public variables.
 4. Restart the development server. Save a survey and confirm its returned UUID and verified `user_id` in Supabase.
 
