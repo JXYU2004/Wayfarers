@@ -134,7 +134,7 @@ Adventure **interest** measures how much a user likes the category; adventure **
 | Duration                                           | Calculated from date difference; `{ "nights": 7, "days": 8 }`         | Not submitted or stored. UTC date arithmetic avoids daylight-saving drift; days = nights + 1.                               | Calculate when needed; do not collect duration separately.                                                                                                                                                                              |
 | Score-ranked strongest interests                   | Potential calculation, e.g. `food`, `culture`, `hiddenGems`           | **Not implemented**; distinct from manually starred `topInterests`.                                                         | Derive from scores in a consumer. Define deterministic tie handling, such as canonical interest order, and retain equal-score information; an all-5 profile is not evidence of three uniquely strong interests. No extra column needed. |
 | `profileId` → `id`                                 | App-generated UUID, e.g. `ae342f08-5af8-4c45-a4b9-632aa5e2a06d`       | Required UUID in request/draft. Row primary key; SQL also has `gen_random_uuid()` default. A field edit generates a new ID. | Keep for submission identity and idempotent retry.                                                                                                                                                                                      |
-| `sessionId` → `session_id`                         | App-generated anonymous UUID                                          | Required UUID; browser storage plus non-null SQL UUID.                                                                      | Groups profiles from one browser. It is **not authentication** or proof of ownership.                                                                                                                                                   |
+| `sessionId` → `session_id`                         | App-generated anonymous UUID                                          | Legacy browser draft UUID; omitted from new API requests. SQL column is nullable.                                           | Retained for old drafts only; it is **not authentication** or proof of ownership. Verified ownership comes from Supabase Auth.                                                                                                          |
 | `createdAt` ← `created_at`                         | Database-generated timestamp, e.g. `2026-12-01T01:00:00.123456+00:00` | Non-null `timestamptz`, SQL default `now()`. Returned in success response; frontend accepts ISO with offset/microseconds.   | Record creation time; never ask users to enter it.                                                                                                                                                                                      |
 | Draft `version` / `step`                           | App state: literal `1` and integer `0..4`                             | Browser-only envelope; 0–3 are steps, 4 is review.                                                                          | Restores the survey, not a personalisation input.                                                                                                                                                                                       |
 | Persona, suitability, semantic place/activity tags | Possible later AI inferences                                          | **No AI calls, inferred profile attributes, destination lookup or itinerary generation exist in Stage 1.**                  | Future AI may interpret explicit answers, with uncertainty and provenance; never overwrite original answers with an inference.                                                                                                          |
@@ -145,7 +145,7 @@ Adventure **interest** measures how much a user likes the category; adventure **
 2. After hydration, drafts are validated against `persistedDraftSchema` and restored from `localStorage["wayfarers:travel-profile:v1"]`. Incomplete drafts cannot restore beyond their first invalid step. Saves are debounced by 250 ms. `wayfarers:anonymous-session` stores the session UUID separately. Storage failures retain current in-memory values and show a notice; drafts do not sync across devices.
 3. Continue validates the current step. Review submission validates the complete profile. The frontend uses parsed, trimmed values for the API request; local drafts can retain pre-trim text. Review therefore shows entered text, while saved text is trimmed.
 4. The browser sends `POST /api/trips` with `Content-Type: application/json` and the envelope below. The API checks browser origin when present, JSON content type, a 32,768-byte UTF-8 body limit, UUIDs and the full shared profile schema before accessing the database.
-5. The server-only Supabase adapter maps all 23 profile keys to the columns listed below and inserts into `public.trip_profiles`. A duplicate primary-key retry retrieves confirmation only for that same profile/session pair. The server key never enters the browser bundle.
+5. Before submission, the browser reuses or establishes a Supabase anonymous session in cookies. The server verifies its token and the server-only adapter maps all 23 profile keys to the columns below, adding the verified user ID. A duplicate primary-key retry returns confirmation only for an identical row owned by that user. Conflicting answers return 409. Ordinary access uses a publishable key and owner-scoped RLS; no privileged key is used.
 6. A valid response returns `{ "profile": { "id": "…", "createdAt": "…" } }`. Only after response validation does the browser show success and remove the draft. Failures retain answers and allow retry. The frontend guards against duplicate in-flight requests and uses a 20-second timeout.
 7. A future AI consumer could read authorised stored profiles, derive duration and rankings, and combine constraints with weighted interests. No such consumer is added by this work.
 
@@ -154,7 +154,6 @@ The complete JSON below is also available as [`personalisation-example.json`](./
 ```json
 {
   "profileId": "ae342f08-5af8-4c45-a4b9-632aa5e2a06d",
-  "sessionId": "bf552f08-5af8-4c45-a4b9-632aa5e2a06d",
   "profile": {
     "destinations": ["Kyoto, Japan", "Osaka, Japan"],
     "departureDate": "2027-04-03",
@@ -207,42 +206,44 @@ For 422 responses, the API returns field errors, but the current frontend submis
 
 ## Recommended database structure
 
-**Retain the supplied `trip_profiles` structure for this Stage 1 refinement.** It already represents every collected profile value, and a migration is not needed for the visual changes. The names below are both the existing adapter mapping and the recommended immediate database names. Keep the existing camelCase API contract; map explicitly at the storage boundary rather than renaming active clients.
+**Retain the survey-answer columns in `trip_profiles`.** They represent every collected profile value. The ownership migration separately adds verified user ownership and update timestamps and makes the legacy session ID optional. The names below describe the resulting adapter mapping and database columns. Keep the existing camelCase API contract; map explicitly at the storage boundary rather than renaming active clients.
 
-All current columns are `NOT NULL`. This is the verified implementation, not full agreement with the intended optionality for fields 5–8. Optional user text is represented by the empty string, which matches the existing API and UI. No nullability changes are needed to preserve the current complete-profile contract. To support the newly specified optional fields, a separately coordinated API/schema update is recommended below. Draft incompleteness belongs in browser drafts, not incomplete database rows. The adapter sends every field, so frontend defaults do not need to be duplicated as SQL defaults unless other writers are introduced.
+All answer columns are `NOT NULL`. The legacy `session_id` is nullable; `user_id` may be null only on pre-migration legacy rows, with a non-null check enforced for new and changed rows. This is the verified implementation, not full agreement with the intended optionality for fields 5–8. Optional user text is represented by the empty string, which matches the existing API and UI. No nullability changes are needed to preserve the current complete-profile contract. To support the newly specified optional fields, a separately coordinated API/schema update is recommended below. Draft incompleteness belongs in browser drafts, not incomplete database rows. The adapter sends every field, so frontend defaults do not need to be duplicated as SQL defaults unless other writers are introduced.
 
-| Column                    | PostgreSQL type    | Nullability / SQL default     | Source and constraint                              |
-| ------------------------- | ------------------ | ----------------------------- | -------------------------------------------------- |
-| `id`                      | `uuid` primary key | NOT NULL; `gen_random_uuid()` | Request `profileId`; client normally supplies it   |
-| `session_id`              | `uuid`             | NOT NULL; no default          | Request `sessionId`; indexed                       |
-| `destinations`            | `text[]`           | NOT NULL; no default          | `destinations`; cardinality 1–10                   |
-| `departure_date`          | `date`             | NOT NULL; no default          | `departureDate`                                    |
-| `return_date`             | `date`             | NOT NULL; no default          | `returnDate`; strictly after departure             |
-| `travellers`              | `smallint`         | NOT NULL; no default          | `travellers`; 1–50; solo requires 1                |
-| `companions`              | `text`             | NOT NULL; no default          | `companions`; checked enum                         |
-| `starting_location`       | `text`             | NOT NULL; no default          | `startingLocation`; trimmed length 1–120           |
-| `ending_location`         | `text`             | NOT NULL; no default          | `endingLocation`; trimmed length 1–120             |
-| `transport`               | `text`             | NOT NULL; no default          | `transport`; checked enum                          |
-| `interest_scores`         | `jsonb`            | NOT NULL; no default          | `interests`; SQL currently checks only object type |
-| `top_interests`           | `text[]`           | NOT NULL; no default          | `topInterests`; 3 distinct allowed categories      |
-| `travel_pace`             | `text`             | NOT NULL; no default          | `pace`; checked enum                               |
-| `adventure_level`         | `text`             | NOT NULL; no default          | `adventureLevel`; checked enum                     |
-| `tourist_preference`      | `text`             | NOT NULL; no default          | `touristPreference`; checked enum                  |
-| `daily_schedule`          | `text`             | NOT NULL; no default          | `dailySchedule`; checked enum                      |
-| `free_time_preference`    | `text`             | NOT NULL; no default          | `freeTime`; checked enum                           |
-| `style_notes`             | `text`             | NOT NULL; `''`                | `styleNotes`; ≤2,000 characters                    |
-| `budget`                  | `text`             | NOT NULL; no default          | `budget`; checked enum                             |
-| `accommodation`           | `text`             | NOT NULL; no default          | `accommodation`; checked enum                      |
-| `max_daily_travel_time`   | `text`             | NOT NULL; no default          | `dailyTravelTime`; checked enum                    |
-| `walking`                 | `text`             | NOT NULL; no default          | `walking`; checked enum                            |
-| `visited_places`          | `text`             | NOT NULL; `''`                | `visitedPlaces`; ≤2,000 characters                 |
-| `activities_to_avoid`     | `text`             | NOT NULL; `''`                | `avoidActivities`; ≤2,000 characters               |
-| `additional_instructions` | `text`             | NOT NULL; `''`                | `additionalInstructions`; ≤2,000 characters        |
-| `created_at`              | `timestamptz`      | NOT NULL; `now()`             | Database-generated creation timestamp              |
+| Column                    | PostgreSQL type    | Nullability / SQL default     | Source and constraint                               |
+| ------------------------- | ------------------ | ----------------------------- | --------------------------------------------------- |
+| `id`                      | `uuid` primary key | NOT NULL; `gen_random_uuid()` | Request `profileId`; client normally supplies it    |
+| `session_id`              | `uuid`             | Nullable; no default          | Legacy draft grouping; new requests omit it         |
+| `user_id`                 | `uuid`             | Required on new/changed rows  | Verified Supabase Auth owner; foreign key and index |
+| `updated_at`              | `timestamptz`      | NOT NULL; `now()`             | Database-maintained timestamp on update             |
+| `destinations`            | `text[]`           | NOT NULL; no default          | `destinations`; cardinality 1–10                    |
+| `departure_date`          | `date`             | NOT NULL; no default          | `departureDate`                                     |
+| `return_date`             | `date`             | NOT NULL; no default          | `returnDate`; strictly after departure              |
+| `travellers`              | `smallint`         | NOT NULL; no default          | `travellers`; 1–50; solo requires 1                 |
+| `companions`              | `text`             | NOT NULL; no default          | `companions`; checked enum                          |
+| `starting_location`       | `text`             | NOT NULL; no default          | `startingLocation`; trimmed length 1–120            |
+| `ending_location`         | `text`             | NOT NULL; no default          | `endingLocation`; trimmed length 1–120              |
+| `transport`               | `text`             | NOT NULL; no default          | `transport`; checked enum                           |
+| `interest_scores`         | `jsonb`            | NOT NULL; no default          | `interests`; SQL currently checks only object type  |
+| `top_interests`           | `text[]`           | NOT NULL; no default          | `topInterests`; 3 distinct allowed categories       |
+| `travel_pace`             | `text`             | NOT NULL; no default          | `pace`; checked enum                                |
+| `adventure_level`         | `text`             | NOT NULL; no default          | `adventureLevel`; checked enum                      |
+| `tourist_preference`      | `text`             | NOT NULL; no default          | `touristPreference`; checked enum                   |
+| `daily_schedule`          | `text`             | NOT NULL; no default          | `dailySchedule`; checked enum                       |
+| `free_time_preference`    | `text`             | NOT NULL; no default          | `freeTime`; checked enum                            |
+| `style_notes`             | `text`             | NOT NULL; `''`                | `styleNotes`; ≤2,000 characters                     |
+| `budget`                  | `text`             | NOT NULL; no default          | `budget`; checked enum                              |
+| `accommodation`           | `text`             | NOT NULL; no default          | `accommodation`; checked enum                       |
+| `max_daily_travel_time`   | `text`             | NOT NULL; no default          | `dailyTravelTime`; checked enum                     |
+| `walking`                 | `text`             | NOT NULL; no default          | `walking`; checked enum                             |
+| `visited_places`          | `text`             | NOT NULL; `''`                | `visitedPlaces`; ≤2,000 characters                  |
+| `activities_to_avoid`     | `text`             | NOT NULL; `''`                | `avoidActivities`; ≤2,000 characters                |
+| `additional_instructions` | `text`             | NOT NULL; `''`                | `additionalInstructions`; ≤2,000 characters         |
+| `created_at`              | `timestamptz`      | NOT NULL; `now()`             | Database-generated creation timestamp               |
 
 Use ordinary relational columns for dates, counts and categories because those support filtering and database constraints. `text[]` fits ordered destination strings and the fixed-size favourite list. JSONB fits the small set of related interest scores without creating eight separate columns or an extra table; use the documented fixed keys rather than arbitrary objects. Notes stay as original `text`. No profile-wide opaque JSONB blob or extra relational tables are necessary at this stage.
 
-RLS is enabled in the supplied migration; `anon` and `authenticated` table access is revoked, and `service_role` has select/insert rights. All current writes go through the validated server endpoint. There is no public read endpoint, update API or authenticated user relationship. Repeated unchanged submission is idempotent by ID/session, while editing an answer creates a new ID and a later save creates a new profile row.
+The ownership migration grants authenticated users select/insert with RLS limited to their own user_id. Anonymous Auth users use the authenticated role. The application saves through its validated API using a request-scoped client; database grants also permit direct owner-scoped Data API access. There is no profile-loading interface or update API yet. Unchanged creation retries are idempotent by ID, owner and full answer equality. Editing an unsaved survey creates a new creation ID; saved-profile editing is a later issue. Legacy unowned rows cannot be claimed using old session IDs.
 
 ### Inconsistencies and recommendations for later agreement
 
@@ -260,7 +261,7 @@ These are documented recommendations, **not migrations or new collection fields 
 
 The same Zod schemas serve steps and the submission endpoint. Unit tests cover invalid dates/counts/enums/scores, trimming, incomplete drafts, API responses, complete adapter mapping and retry behaviour. The documented request is checked against the real submission schema and its Markdown copy is compared with the JSON file. Browser checks exercise desktop/tablet/mobile navigation, values retained across all steps and refresh, presets/sliders/stars, review edits, the exact full submitted profile, loading, failure and retry. Successful response rendering is explicitly simulated; database-client tests are mocked. See the final work report for commands and measured outcomes.
 
-Only `.env.example` was present and no Supabase environment variables were available. The real local endpoint therefore returns 503 for an otherwise valid submission. A live write requires configuring server-only `SUPABASE_URL` and `SUPABASE_SECRET_KEY` (or legacy `SUPABASE_SERVICE_ROLE_KEY`), applying the migration and checking the returned UUID in Supabase. No migration was executed, and a mock success is not proof of live persistence.
+Live Supabase verification requires NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, anonymous sign-ins enabled, and both migrations applied. See [anonymous authentication setup](anonymous-auth.md) for release order and checks. The authentication browser suite runs the real SDK against a local protocol fixture; ownership SQL can run against a disposable database. These checks do not replace live Supabase verification.
 
 ## Teammate summary
 
@@ -268,4 +269,4 @@ Only `.env.example` was present and no Supabase environment variables were avail
 - **Current contract: 26 required nonempty values** (the intended field list makes fields 5–8 optional): destinations, both dates, traveller count, companions, both endpoints, transport, all eight scores, three favourites as one group, five style selections and four practical selections. Of these, 20 have valid frontend defaults. The six groups that require explicit completion on a new draft are destinations, departure date, return date, starting location, ending location and three favourites (which can be filled by a preset).
 - **4 optional text inputs:** additional travel instructions (`styleNotes`), previously visited places, activities to avoid and additional practical instructions. They are sent as strings even when empty. The optional preset name is not a fifth saved note or profile value.
 - **Future AI receives:** where/when/how many/with whom, route endpoints and transport, eight independent interest weights and explicit priorities, preferred pace/intensity/schedule/flexibility, spending/stay preferences, travel/walking tolerance, history, exclusions and both kinds of instructions.
-- **Store:** the full validated profile using the mapping above, plus profile UUID, anonymous session UUID and creation timestamp. Keep arrays and JSONB structured, retain original free text, and derive duration/rankings when needed. No AI inference or itinerary exists in this stage.
+- **Store:** the full validated profile using the mapping above, plus profile UUID, verified owner ID, creation timestamp and database-maintained update timestamp. Keep arrays and JSONB structured, retain original free text, and derive duration/rankings when needed. No AI inference or itinerary exists in this stage.

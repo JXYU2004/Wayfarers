@@ -1,6 +1,6 @@
 # WAYFARERS
 
-A calm, minimal travel personalisation interface. This implementation covers **Stage 1 only**: a four-step survey, editable review and anonymous travel-profile storage. There are no AI integrations, recommendation searches, itinerary generation, maps, authentication or booking services.
+A calm, minimal travel personalisation interface. This implementation covers **Stage 1 only**: a four-step survey, editable review and anonymous travel-profile storage. There are no AI integrations, recommendation searches, itinerary generation, maps or booking services. Saved profiles use Supabase Anonymous Auth without a signup screen.
 
 ## Run locally
 
@@ -23,21 +23,12 @@ The entire form works without Supabase. In that case, a notice on the review scr
 
 ## Connect Supabase
 
-1. Create a project at [Supabase](https://supabase.com/dashboard).
-2. Open the project’s **SQL Editor** and run the complete contents of `supabase/migrations/20261201000000_create_trip_profiles.sql`. Alternatively, link the project with the Supabase CLI and use `supabase db push`.
-3. Copy `.env.example` to `.env.local` in the project root:
+1. Create a Supabase project and enable **Anonymous Sign-Ins** in Authentication settings.
+2. Apply both migrations in order: `20261201000000_create_trip_profiles.sql`, then `20261203000000_own_trip_profiles.sql` (SQL Editor or linked `supabase db push`).
+3. Copy `.env.example` to `.env.local` and set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` using the project's publishable key (`sb_publishable_…`). Secret/service-role keys are not used for normal profile operations and must never be exposed as public variables.
+4. Restart the development server. Save a survey and confirm its returned UUID and verified `user_id` in Supabase.
 
-   ```powershell
-   Copy-Item .env.example .env.local
-   ```
-
-4. Set `SUPABASE_URL` to the project URL and `SUPABASE_SECRET_KEY` to the server secret key (`sb_secret_…`). For projects using legacy keys, leave that variable empty and set `SUPABASE_SERVICE_ROLE_KEY` to the `service_role` key instead. A publishable/anon key is insufficient for this endpoint.
-5. Restart `npm run dev`. The preview notice should disappear.
-6. Complete the form and select **Save travel profile**. A successful response shows the saved profile UUID. Confirm that UUID in **Table Editor → trip_profiles**. Submitting the same unchanged request again returns the original profile reference without adding another row.
-
-These variables are server-only. Never prefix either key with `NEXT_PUBLIC_`. `.env.local` is ignored by Git. The travel-profile module's `server.ts` and `storage.ts` import `server-only`, so Next.js prevents importing them into client code. See the official [Supabase API-key guide](https://supabase.com/docs/guides/getting-started/api-keys) for key types and permissions.
-
-When deploying, set the same variables in the hosting environment and apply the migration to that environment’s database. `npm run build` and `npm start` run the production application; a Node server is required for the API route.
+Follow the [anonymous authentication guide](docs/anonymous-auth.md) for deployment order, legacy profiles, session recovery and database verification. The ownership migration prevents old application versions from inserting ownerless rows, so coordinate the deployment. Public variables are embedded at build time: set them before `npm run build` as well as in the running environment.
 
 ## Experience
 
@@ -48,13 +39,13 @@ When deploying, set the same variables in the hosting environment and apply the 
 - **Review:** all answers, all eight interest scores and the three favourites; each section can be edited and returned directly to review.
 - **Submit:** server validation, loading state, disabled controls, clear retryable failures and a success screen only after confirmed database storage.
 
-Drafts are saved in `localStorage` under `wayfarers:travel-profile:v1`, with an anonymous UUID under `wayfarers:anonymous-session`. No account is created. Drafts survive refreshes and navigation on the same browser; they do not sync across devices. If browser storage is unavailable, the interface says so and keeps answers in memory for that visit. A successful save removes the draft, and **Plan another trip** starts an empty profile while retaining the anonymous session. To remove an unfinished draft, clear this site’s browser storage. Notes and preferences are stored as plain application data; only enter information you want included in the profile.
+Drafts are saved in `localStorage` under `wayfarers:travel-profile:v1`, with a legacy draft UUID under `wayfarers:anonymous-session` that is never used as proof of ownership. Saving establishes a Supabase anonymous user, remembered through authentication cookies. Drafts survive refreshes and navigation on the same browser; they do not sync across devices. If browser storage is unavailable, the interface says so and keeps answers in memory for that visit. A successful save removes the draft, and **Plan another trip** starts an empty profile while retaining the authenticated anonymous identity. Clearing cookies/site data or losing that session removes access to saved profiles; profiles do not automatically appear on other devices. Session errors preserve drafts and do not silently replace the identity. To remove an unfinished draft, clear this site’s browser storage. Notes and preferences are stored as plain application data; only enter information you want included in the profile.
 
 ## Structure and important files
 
 See the [file guide](docs/file-guide.md) for each file's purpose, the browser-to-database flow, and where to make common changes.
 
-Wayfarers is being developed as a **modular monolith**: one Next.js application deployed as a unit. The travel-profile module groups survey UI, types, validation, defaults, choices and server submission. Supabase provides managed PostgreSQL storage through the module's private storage implementation. ESLint enforces access through the module's public entry points.
+Wayfarers is being developed as a **modular monolith**: one Next.js application deployed as a unit. The travel-profile module groups survey UI, types, validation, defaults, choices and server submission. Shared infrastructure under `src/lib/supabase` owns cookie clients, session setup and verification helpers; `src/proxy.ts` refreshes sessions. Supabase provides managed PostgreSQL storage through the module's private storage implementation. ESLint enforces access through the module's public entry points.
 
 ```text
 src/
@@ -120,7 +111,7 @@ The dependency flow is `survey → /api/trips → server.ts → storage.ts → S
 
 The `architecture/public-travel-profile-imports` rule in `eslint.config.mjs` rejects imports of private implementation files from outside the module. It resolves `@/` aliases and relative paths before checking the destination, including imports, re-exports, literal dynamic imports and TypeScript import types. Public entry points are also accessible through equivalent relative paths and explicit file extensions. Files inside the module may import each other. The only test exceptions allow `tests/fixtures.ts` and `tests/unit/travel-profile/validation.test.ts` to import `travel-options.ts`; they do not allow access to storage or other private files. Run `npm run lint` to check these rules. This uses ESLint's [custom rule support](https://eslint.org/docs/latest/extend/custom-rules).
 
-The endpoint handles HTTP checks and formatting, then calls `submitTravelProfile(body)`. The server interface validates the complete submission, checks database configuration and coordinates persistence. It returns a saved reference or an `invalid`, `unavailable` or `storage-failed` result without HTTP response objects or private database errors. The endpoint maps these results to the existing HTTP responses. The server-rendered home page uses `isDatabaseConfigured()` from the same public server interface. Storage maps fields to PostgreSQL columns and resolves duplicate retries using both profile and session IDs.
+The endpoint handles HTTP checks and formatting, then calls `submitTravelProfile(body)`. The server interface validates the complete submission, checks configuration, verifies cookie authentication and coordinates owner-scoped persistence. It returns a saved reference or an `invalid`, `unavailable`, `unauthenticated`, `auth-unavailable`, `conflict` or `storage-failed` result without HTTP response objects or private database errors. The endpoint maps these results to the existing HTTP responses. The server-rendered home page uses `isDatabaseConfigured()` from the same public server interface. Storage maps fields to PostgreSQL columns and confirms duplicate retries only when ID, verified owner and all answers match.
 
 `package.json` and `package-lock.json` define the npm toolchain. `tsconfig.json`, `next.config.ts`, `eslint.config.mjs` and `postcss.config.mjs` configure strict TypeScript, Next.js, linting and Tailwind 4. `vitest.config.ts` and `playwright.config.ts` configure the two test suites. Next.js generates `AGENTS.md` with instructions for future development; existing `.idea` files are preserved.
 
@@ -128,14 +119,13 @@ Run `npm run format` to consistently format the source, tests and project config
 
 ## Data and API
 
-See [the personalisation input inventory](docs/personalisation-inputs.md) for every field, default, requirement, allowed value, storage mapping and future AI use. [The complete example request](docs/personalisation-example.json) is checked against the shared submission schema by the unit suite. The current schema already covers every collected profile field; no migration was added for this refinement.
+See [the personalisation input inventory](docs/personalisation-inputs.md) for every field, default, requirement, allowed value, storage mapping and future AI use. [The complete example request](docs/personalisation-example.json) is checked against the shared submission schema by the unit suite. The answer schema still covers every collected profile field. Issue #7 adds a separate migration for verified ownership and update timestamps.
 
 `POST /api/trips` accepts `Content-Type: application/json` with:
 
 ```ts
 {
   profileId: string; // UUID; idempotency key for an unchanged draft
-  sessionId: string; // Anonymous browser UUID, not an authentication credential
   profile: TravelProfile;
 }
 ```
@@ -144,16 +134,16 @@ Zod validates every field on the server before insertion, trims text, enforces v
 
 | Status          | Meaning                                                                                                                    |
 | --------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| 201             | Stored successfully, or an unchanged request was already stored for this session; returns `{ profile: { id, createdAt } }` |
+| 201             | Stored successfully, or an unchanged request was already stored for this verified owner with identical answers; returns `{ profile: { id, createdAt } }` |
 | 400 / 413 / 415 | Invalid JSON, oversized payload or unsupported content type                                                                |
 | 403             | Browser origin does not match the application origin                                                                       |
+| 401 | Missing or invalid authentication; draft retained |
+| 409 | Existing creation ID contains different saved answers; changes were not saved |
 | 422             | Invalid profile; includes field errors                                                                                     |
-| 503             | Supabase is not configured; nothing saved                                                                                  |
+| 503             | Supabase is not configured or authentication is temporarily unavailable; retry is available                                                                                  |
 | 502             | Database write failed; retry is available                                                                                  |
 
-The `trip_profiles` table stores UUID identifiers, PostgreSQL dates, bounded counts and categorical text values, destination/favourite arrays, JSONB interest scores, optional notes and a `timestamptz` creation time. Duration is derived from the dates. Row Level Security is enabled, direct `anon`/`authenticated` access is revoked, and only the server’s privileged Supabase client inserts and reads confirmation references. There is no public profile-read endpoint. Duplicate primary keys are resolved only for the same anonymous session. Editing an answer generates a fresh profile ID, so retries of an unchanged survey remain idempotent.
-
-The anonymous session ID groups profiles and does not prove ownership. If this MVP is opened to public traffic, add infrastructure-level request throttling to the anonymous write endpoint and establish a retention/deletion policy before collecting real user data.
+The table stores complete validated answers, a stable creation ID, verified Supabase user ownership, creation time and a database-maintained update time. Owner-only RLS allows authenticated select/insert; old unowned rows remain inaccessible. Ordinary saves use a user-scoped publishable-key client. See the [authentication guide](docs/anonymous-auth.md) for the migration and retry rules. Loading saved profiles, updating them, abuse controls and retention policy remain follow-up issues #8–#11.
 
 ## Checks
 
@@ -163,10 +153,11 @@ npm run typecheck
 npm test
 npx playwright install chromium
 npm run test:e2e
+npm run test:auth
 npm run build
 ```
 
-The browser suite expects Supabase to be unconfigured for its real API failure test. It uses a separate explicit mocked response to verify confirmed-success rendering, retry behaviour, loading and duplicate-click protection without writing to a live database. Unit tests mock the database client to check mapping and retries. Actual Supabase connectivity must be verified using the setup steps above when credentials are available.
+The survey browser suite starts an explicitly unconfigured app for its real API failure test; the separate authentication suite starts an isolated local Supabase protocol fixture. It uses a separate explicit mocked response to verify confirmed-success rendering, retry behaviour, loading and duplicate-click protection without writing to a live database. Unit tests mock the database client to check mapping and retries. Actual Supabase connectivity must be verified using the setup steps above when credentials are available.
 
 Issue #3 verification (2 December 2026): the storage column mapping matches the existing SQL migration, which is unchanged. Live Supabase connectivity was not checked because this workspace has no configured Supabase URL and server key. No database records or schema were changed.
 

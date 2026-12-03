@@ -119,7 +119,6 @@ export const profileSchema = tripDetailsSchema
   .and(practicalSchema);
 export const submissionSchema = z.object({
   profileId: z.uuid(),
-  sessionId: z.uuid(),
   profile: profileSchema,
 });
 // PostgreSQL timestamps include a UTC offset and may have microsecond precision.

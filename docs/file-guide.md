@@ -17,7 +17,7 @@ flowchart TD
     Contract --> Validation["validation.ts: runtime schemas"]
 ```
 
-For a completed submission, the browser sends `{ profileId, sessionId, profile }`. The endpoint reads the JSON, the service validates the resulting data, and the repository saves it. The saved profile reference travels back through the service and endpoint to the browser, which checks it before showing success.
+For a completed submission, the browser sends `{ profileId, profile }` plus session cookies. The endpoint reads the JSON, the service validates the resulting data, and the repository saves it. The saved profile reference travels back through the service and endpoint to the browser, which checks it before showing success.
 
 ## Main responsibilities
 
@@ -27,8 +27,8 @@ Paths in this section are relative to `src/modules/travel-profile/`, unless they
 | --- | --- | --- |
 | [ui/Onboarding.tsx](../src/modules/travel-profile/ui/Onboarding.tsx) | Browser onboarding controller | Owns survey answers, current step, field errors, review edits, loading and success states. Restores and saves browser drafts using `localStorage`, validates steps, and submits the profile with `fetch`. It is a React client component, rather than a web server. |
 | [src/app/api/trips/route.ts](../src/app/api/trips/route.ts) | HTTP endpoint | Receives `POST /api/trips`, checks origin, content type and payload size, and converts JSON text into a JavaScript value with `JSON.parse`. Calls the submission service and converts its result into an HTTP status and JSON response. |
-| [server.ts](../src/modules/travel-profile/server.ts) | Backend submission service | Exposes `submitTravelProfile(body: unknown)`. Validates the submission, checks database configuration, calls storage, and returns a `saved`, `invalid`, `unavailable` or `storage-failed` result. Re-exports `isDatabaseConfigured`. Runs only on the server, within the Next.js application. |
-| [storage.ts](../src/modules/travel-profile/storage.ts) | Database repository | Creates the privileged Supabase client, maps profile fields to database columns, inserts into `trip_profiles`, and returns `{ id, createdAt }`. Handles duplicate-key retries by looking up the same profile and session IDs. Contains the database configuration check and stays server-only. |
+| [server.ts](../src/modules/travel-profile/server.ts) | Backend submission service | Exposes `submitTravelProfile(body: unknown)`. Validates the submission, verifies cookie authentication, checks configuration and calls owner-scoped storage. Returns typed success, validation, authentication, conflict or storage results. Re-exports `isDatabaseConfigured`. Runs only on the server, within the Next.js application. |
+| [storage.ts](../src/modules/travel-profile/storage.ts) | Database repository | Uses the request-scoped authenticated client, maps profile fields and the verified owner to database columns, and inserts into `trip_profiles`. Confirms duplicate retries only when ID, owner and all answers match; different answers produce a conflict. Contains the database configuration check and stays server-only. |
 | [contract.ts](../src/modules/travel-profile/contract.ts) | Shared public interface | Re-exports the profile types and validation schemas that other parts of the app may import. Keeps callers independent of the module's internal file layout. The rules themselves live in `types.ts` and `validation.ts`. |
 | [types.ts](../src/modules/travel-profile/types.ts) | TypeScript data definitions | Defines `TravelProfile`, `InterestKey`, `FieldErrors`, `StepProps` and `SavedProfile`. Uses string literal unions, such as `"solo" \| "friends" \| "family" \| "partner" \| "other"`, to restrict values during development and type checking. These are union types, not TypeScript `enum` declarations. |
 | [validation.ts](../src/modules/travel-profile/validation.ts) | Runtime validation and parsing | Defines Zod schemas that check actual data in the browser and backend. Enforces allowed categorical values, required fields, dates, score ranges, three unique favourites and other rules. Schema parsing can also trim text and produce validated data. `validationErrors` turns schema issues into field messages. |
@@ -81,7 +81,7 @@ These files live in `src/components/ui/` and provide controls used by the travel
 | File | Purpose |
 | --- | --- |
 | [supabase/migrations/20261201000000_create_trip_profiles.sql](../supabase/migrations/20261201000000_create_trip_profiles.sql) | Defines the `trip_profiles` table, database constraints and access restrictions. Applied to Supabase separately from running the application. |
-| [.env.example](../.env.example) | Lists the server environment variables needed to configure Supabase. Local values belong in the ignored `.env.local` file. |
+| [.env.example](../.env.example) | Lists the public project URL and publishable key needed to configure browser and authenticated server clients. Never expose privileged keys. Local values belong in the ignored `.env.local` file. |
 | [docs/personalisation-inputs.md](personalisation-inputs.md) | Field reference covering meanings, defaults, allowed values, validation and database column mappings. |
 | [docs/personalisation-example.json](personalisation-example.json) | Complete example submission containing identifiers and a travel profile. |
 | [README.md](../README.md) | Setup instructions, architecture overview, API responses and project checks. |
@@ -124,3 +124,7 @@ These files live in `src/components/ui/` and provide controls used by the travel
 | Change database queries or column mapping | `storage.ts`; use a migration if the table structure must also change |
 
 Update the relevant tests when changing these behaviours. Code outside the module should use its public `contract`, `ui` and `server` entry points; internal implementation files remain private.
+
+## Anonymous authentication infrastructure
+
+Shared cookie/session clients live under `src/lib/supabase`; `src/proxy.ts` refreshes sessions. Profile rules and database queries stay inside the travel-profile module. The ownership migration adds verified users and owner-only RLS without claiming legacy records. See [anonymous authentication setup](anonymous-auth.md) for deployment and verification, including the separate protocol-fixture browser suite and SQL ownership checks.

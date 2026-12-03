@@ -14,3 +14,4 @@ export function validProfile(): TravelProfile {
 }
 export const profileId = "ae342f08-5af8-4c45-a4b9-632aa5e2a06d";
 export const sessionId = "bf552f08-5af8-4c45-a4b9-632aa5e2a06d";
+export const userId = "cf552f08-5af8-4c45-a4b9-632aa5e2a06d";

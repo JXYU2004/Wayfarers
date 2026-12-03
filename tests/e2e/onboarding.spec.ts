@@ -248,7 +248,6 @@ test("simulated save failure, retry, loading, duplicate prevention and confirmed
     requests++;
     expect(route.request().postDataJSON()).toEqual({
       profileId,
-      sessionId,
       profile: validProfile(),
     });
     await new Promise((resolve) => setTimeout(resolve, 700));

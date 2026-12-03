@@ -67,6 +67,32 @@ export async function POST(request: NextRequest) {
       );
     case "saved":
       return NextResponse.json({ profile: result.profile }, { status: 201, headers });
+    case "unauthenticated":
+      return NextResponse.json(
+        {
+          code: "AUTH_REQUIRED",
+          message: "Your browser session could not be verified. Your draft is still here.",
+        },
+        { status: 401, headers },
+      );
+    case "auth-unavailable":
+      return NextResponse.json(
+        {
+          code: "AUTH_UNAVAILABLE",
+          message:
+            "We couldn’t verify your session right now. Your draft is still here. Please try again.",
+        },
+        { status: 503, headers },
+      );
+    case "conflict":
+      return NextResponse.json(
+        {
+          code: "PROFILE_CONFLICT",
+          message:
+            "This profile reference was already saved with different answers. Your changes have not been saved. Edit an answer to create a new profile, then try again.",
+        },
+        { status: 409, headers },
+      );
     case "storage-failed":
       return NextResponse.json(
         {

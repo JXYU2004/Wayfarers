@@ -19,6 +19,8 @@ import { TravelInterests } from "./TravelInterests";
 import { TravelStyle } from "./TravelStyle";
 import { PracticalPreferences } from "./PracticalPreferences";
 import { ProfileSummary } from "./ProfileSummary";
+import { ensureAnonymousSession } from "@/lib/supabase/client";
+import { BrowserSessionLostError } from "@/lib/supabase/errors";
 
 const DRAFT_KEY = "wayfarers:travel-profile:v1";
 const SESSION_KEY = "wayfarers:anonymous-session";
@@ -49,6 +51,7 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
   const [editing, setEditing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
+  const [sessionLost, setSessionLost] = useState(false);
   const [saved, setSaved] = useState<SavedProfile | null>(null);
   const [draftStatus, setDraftStatus] = useState("Preparing your draft…");
   const [storageAvailable, setStorageAvailable] = useState(true);
@@ -149,7 +152,7 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
     return true;
   }
 
-  async function submitProfile() {
+  async function submitProfile(startFresh = false) {
     if (requestInFlight.current) return;
     const result = profileSchema.safeParse(profile);
     if (!result.success) {
@@ -162,23 +165,27 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
     setSubmitting(true);
     setSubmitError("");
     try {
+      if (databaseConfigured) await ensureAnonymousSession(startFresh);
+      const submissionProfileId = startFresh ? crypto.randomUUID() : survey.profileId;
+      if (startFresh) setSurvey((current) => ({ ...current, profileId: submissionProfileId }));
       const response = await fetch("/api/trips", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          profileId: survey.profileId,
-          sessionId: survey.sessionId,
+          profileId: submissionProfileId,
           profile: result.data,
         }),
         signal: AbortSignal.timeout(20_000),
       });
       const data = await response.json();
+      if (data.code === "AUTH_REQUIRED") throw new BrowserSessionLostError();
       if (!response.ok)
         throw new Error(data.message || "We couldn’t save your profile. Please try again.");
       const confirmed = savedProfileSchema.safeParse(data.profile);
       if (!confirmed.success)
         throw new Error("We couldn’t confirm that your profile was saved. Please try again.");
       setSaved(confirmed.data);
+      setSessionLost(false);
       try {
         localStorage.removeItem(DRAFT_KEY);
       } catch {
@@ -186,6 +193,7 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
       }
       requestAnimationFrame(() => headingRef.current?.focus());
     } catch (error) {
+      setSessionLost(error instanceof BrowserSessionLostError);
       setSubmitError(
         error instanceof Error && error.name !== "TimeoutError" && error.name !== "TypeError"
           ? error.message
@@ -221,6 +229,7 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
     setErrors({});
     setEditing(false);
     setSubmitError("");
+    setSessionLost(false);
     requestAnimationFrame(() => headingRef.current?.focus());
   }
 
@@ -265,6 +274,11 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
               </div>
               <p className="success-footnote">
                 This is your travel profile. No itinerary or recommendations have been generated.
+              </p>
+              <p className="success-footnote">
+                Keep this browser’s session to access your saved profiles. Clearing site data or
+                losing the session removes access. Profiles do not automatically appear on another
+                device.
               </p>
               <button type="button" className="button-primary" onClick={startAnother}>
                 Plan another trip
@@ -327,6 +341,15 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
                         <div className="submission-error" ref={errorRef} tabIndex={-1} role="alert">
                           <Icon name="info" size={18} />
                           <p>{submitError}</p>
+                          {sessionLost && (
+                            <button
+                              className="button-back"
+                              type="button"
+                              onClick={() => void submitProfile(true)}
+                            >
+                              Start a new session and save this draft
+                            </button>
+                          )}
                         </div>
                       )}
                       <div className="form-actions">
@@ -396,7 +419,8 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
         </p>
         <p>
           Your draft is saved on this device when browser storage is available. No account is
-          needed. Saving a completed profile also stores an anonymous session identifier.
+          needed. Saving creates an anonymous identity remembered by this browser’s session.
+          Clearing site data or losing that session removes access to saved profiles.
         </p>
         <p>This stage only collects your preferences. It does not generate an itinerary.</p>
         <button className="button-primary" type="button" onClick={() => aboutRef.current?.close()}>

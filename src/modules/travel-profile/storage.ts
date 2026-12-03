@@ -1,33 +1,22 @@
 import "server-only";
-import { createClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { isDeepStrictEqual } from "node:util";
+import { getSupabaseConfig } from "@/lib/supabase/config";
 import type { SavedProfile, TravelProfile } from "./contract";
 
 export function isDatabaseConfigured() {
-  const url = process.env.SUPABASE_URL;
-  const key = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key || url.includes("your-project")) return false;
-  try {
-    return ["https:", "http:"].includes(new URL(url).protocol);
-  } catch {
-    return false;
-  }
+  return getSupabaseConfig() !== null;
 }
 
 export async function saveTripProfile(
+  supabase: SupabaseClient,
   profileId: string,
-  sessionId: string,
+  userId: string,
   p: TravelProfile,
-): Promise<SavedProfile> {
-  const supabase = createClient(
-    process.env.SUPABASE_URL!,
-    (process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY)!,
-    {
-      auth: { persistSession: false, autoRefreshToken: false },
-    },
-  );
+): Promise<{ kind: "saved"; profile: SavedProfile } | { kind: "conflict" }> {
   const row = {
     id: profileId,
-    session_id: sessionId,
+    user_id: userId,
     destinations: p.destinations,
     departure_date: p.departureDate,
     return_date: p.returnDate,
@@ -57,16 +46,24 @@ export async function saveTripProfile(
     .insert(row)
     .select("id, created_at")
     .single();
-  if (!error && data) return { id: data.id, createdAt: data.created_at };
+  if (!error && data)
+    return { kind: "saved", profile: { id: data.id, createdAt: data.created_at } };
   // A retry after an interrupted response must not create another profile.
   if (error?.code === "23505") {
     const { data: existing, error: lookupError } = await supabase
       .from("trip_profiles")
-      .select("id, created_at")
+      .select("*")
       .eq("id", profileId)
-      .eq("session_id", sessionId)
+      .eq("user_id", userId)
       .single();
-    if (!lookupError && existing) return { id: existing.id, createdAt: existing.created_at };
+    if (!lookupError && existing) {
+      const identical = Object.entries(row).every(([key, value]) =>
+        isDeepStrictEqual(existing[key], value),
+      );
+      if (identical)
+        return { kind: "saved", profile: { id: existing.id, createdAt: existing.created_at } };
+      return { kind: "conflict" };
+    }
   }
   throw new Error("Profile storage failed", { cause: error });
 }

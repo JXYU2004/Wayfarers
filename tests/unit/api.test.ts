@@ -71,6 +71,17 @@ describe("POST /api/trips", () => {
         "We couldn’t save your profile right now. Your draft is safe in this browser. Please try again in a moment.",
     });
   });
+  it.each([
+    { kind: "unauthenticated" as const, status: 401, code: "AUTH_REQUIRED" },
+    { kind: "auth-unavailable" as const, status: 503, code: "AUTH_UNAVAILABLE" },
+    { kind: "conflict" as const, status: 409, code: "PROFILE_CONFLICT" },
+  ])("maps $kind to a safe uncached response", async ({ kind, status, code }) => {
+    submission.submitTravelProfile.mockResolvedValue({ kind });
+    const response = await POST(request());
+    expect(response.status).toBe(status);
+    expect(await response.json()).toMatchObject({ code });
+    expect(response.headers.get("cache-control")).toBe("no-store");
+  });
   it("rejects cross-origin requests", async () => {
     expect((await POST(request(undefined, { origin: "https://other.example" }))).status).toBe(403);
     expect(submission.submitTravelProfile).not.toHaveBeenCalled();
