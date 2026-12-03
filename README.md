@@ -52,6 +52,8 @@ Drafts are saved in `localStorage` under `wayfarers:travel-profile:v1`, with an 
 
 ## Structure and important files
 
+See the [file guide](docs/file-guide.md) for each file's purpose, the browser-to-database flow, and where to make common changes.
+
 Wayfarers is being developed as a **modular monolith**: one Next.js application deployed as a unit. The travel-profile module groups survey UI, types, validation, defaults, choices and server submission. Supabase provides managed PostgreSQL storage through the module's private storage implementation. ESLint enforces access through the module's public entry points.
 
 ```text
