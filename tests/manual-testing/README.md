@@ -12,6 +12,7 @@ directory; they do not add application RPCs or change UI/draft logic.
 | `delete-unused-locations.sql` | Delete all Locations with no referencing Destination and return the deleted rows. |
 | `info.sql` | Show one row per table: TABLE, PRIMARY KEY, FOREIGN KEYS and PURPOSE. |
 | `delete-account.sql` | Run the entire file to delete the sole local Auth account and its owned data. |
+| `update-form-component.sql` | Preview a selective update for the sole local account, then roll it back. Requires the #15 migration. |
 
 `forms.sql` uses explicit `USING (form_id)` joins. A NATURAL JOIN would also compare
 the `additional_travel_instructions` columns shared by the two preference tables,
@@ -29,6 +30,19 @@ LEFT OUTER JOIN with `WHERE d.location IS NULL`, and returns the deleted rows.
 Both files run directly in Query Tool with F5; no UUID or helper setup is needed.
 Deleting an account still leaves shared Locations in place until you run this
 separate cleanup.
+
+## Preview a selective update
+
+After applying the #15 migration, open `update-form-component.sql`, edit the
+component/value in its final SELECT and run the whole file with F5. It selects
+the sole local Auth user, sets transaction-local claims and calls the RPC as
+`authenticated`. The final ROLLBACK keeps your saved data unchanged. Replace
+ROLLBACK with COMMIT only when you want to keep the change. Missing/multiple
+accounts or a missing Form fail explicitly. This administrator-only local preview
+does not replace real JWT authentication in the application.
+
+See [supported paths and values](../../docs/form-components.md) for the complete
+questionnaire contract, including `interests.hiddenGems` and whole arrays/objects.
 
 ## Schema information
 

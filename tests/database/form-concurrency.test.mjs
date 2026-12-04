@@ -16,6 +16,8 @@ const begin = (user = owner) =>
 const save = (answers) =>
   `select row_to_json(f) from public.insert_or_update_form(${literal(answers)}) f;\n`;
 const result = (output) => JSON.parse(output.split(/\r?\n/).find((line) => line.startsWith("{")));
+const component = (path, value) =>
+  `select row_to_json(f) from public.update_form_component('${path}',${literal(value)}) f;\n`;
 
 test(
   "separate PostgreSQL connections serialize first saves, replacements and failed competitors",
@@ -169,6 +171,204 @@ test(
           assert.equal(
             await pg.query(
               "select count(*) from public.destination where location in ('Shared A','Shared B');",
+            ),
+            "4",
+          );
+        },
+      );
+    } finally {
+      await pg.close();
+    }
+  },
+);
+
+test(
+  "selective changes serialize with full saves and patch the current committed Form",
+  { timeout: 120000 },
+  async (t) => {
+    const pg = await postgresCluster();
+    try {
+      await pg.query(bootstrap + migrations.join("\n"));
+      for (const scenario of [
+        "component then full",
+        "full then component",
+        "first save then component",
+        "component then component",
+      ]) {
+        await t.test(scenario, async () => {
+          await pg.query("delete from public.form;");
+          let original;
+          if (scenario !== "first save then component") {
+            original = result(await pg.query(begin() + save(questionnaire()) + "commit;"));
+          }
+          const other = result(
+            await pg.query(
+              begin(stranger) +
+                save(questionnaire({ destinations: ["Independent component place"] })) +
+                "commit;",
+            ),
+          );
+          const firstAnswers = questionnaire({ styleNotes: "First writer" });
+          const aIsFull =
+            scenario === "full then component" || scenario === "first save then component";
+          const bIsFull = scenario === "component then full";
+          const a = pg.session(
+            begin() +
+              (aIsFull ? save(firstAnswers) : component("styleNotes", "First writer")) +
+              "\\echo SAVED\n",
+            "wayfarers-component-a",
+            true,
+          );
+          await waitFor(() => a.output().includes("SAVED"), "first component/full writer");
+          const first = result(a.output());
+          const secondAnswers = questionnaire({ additionalInstructions: "Full replacement wins" });
+          const b = pg.session(
+            begin() +
+              (bIsFull
+                ? save(secondAnswers)
+                : component("additionalInstructions", "Selective second writer")) +
+              "commit;",
+            "wayfarers-component-b",
+          );
+          await waitFor(
+            async () =>
+              (await pg.query(
+                "select count(*) from pg_stat_activity where application_name='wayfarers-component-b' and wait_event='advisory';",
+              )) === "1",
+            "second writer to wait before reading",
+          );
+          assert.equal(
+            await pg.query(`select count(*) from public.form where user_id='${owner}';`),
+            original ? "1" : "0",
+          );
+          // A different owner can update while the first owner's lock is held.
+          const independent = result(
+            await pg.query(begin(stranger) + component("walking", "minimal") + "commit;"),
+          );
+          assert.equal(independent.form_id, other.form_id);
+          a.child.stdin.end("commit;\n\\q\n");
+          await a.done;
+          const last = result(await b.done);
+          assert.deepEqual(
+            last.json,
+            bIsFull
+              ? secondAnswers
+              : { ...firstAnswers, additionalInstructions: "Selective second writer" },
+          );
+          if (bIsFull) assert.notEqual(last.form_id, first.form_id);
+          else {
+            assert.equal(last.form_id, first.form_id);
+            assert.equal(last.created_at, first.created_at);
+          }
+          if (!aIsFull) assert.equal(first.form_id, original.form_id);
+          assert.equal(
+            await pg.query(`select count(*) from public.form where user_id='${owner}';`),
+            "1",
+          );
+          assert.equal(
+            await pg.query(`select count(*) from public.form f join public.practical_preference p using(form_id)
+          join public.travel_style s using(form_id) where f.user_id='${owner}'
+          and p.additional_travel_instructions=f.json->>'additionalInstructions'
+          and s.additional_travel_instructions=f.json->>'styleNotes';`),
+            "1",
+          );
+        });
+      }
+      await t.test(
+        "failed selective writer retains the preceding full save and rolls back new Locations",
+        async () => {
+          await pg.query(`create function public.fail_component_destination() returns trigger language plpgsql as $$
+        begin if new.location='Concurrent rollback location' then raise exception 'Simulated component failure'; end if; return new; end; $$;
+        create trigger fail_component_destination before insert on public.destination for each row execute function public.fail_component_destination();`);
+          const a = pg.session(
+            begin() + save(questionnaire({ styleNotes: "Committed full save" })) + "\\echo SAVED\n",
+            "wayfarers-component-a",
+            true,
+          );
+          await waitFor(() => a.output().includes("SAVED"), "full writer before failed component");
+          const first = result(a.output());
+          const b = pg.session(
+            begin() + component("destinations", ["Concurrent rollback location"]) + "commit;",
+            "wayfarers-component-b",
+          );
+          await waitFor(
+            async () =>
+              (await pg.query(
+                "select count(*) from pg_stat_activity where application_name='wayfarers-component-b' and wait_event='advisory';",
+              )) === "1",
+            "failed component lock wait",
+          );
+          a.child.stdin.end("commit;\n\\q\n");
+          await a.done;
+          await assert.rejects(b.done, /Simulated component failure/);
+          const stored = result(
+            await pg.query(
+              `select row_to_json(f) from (select form_id::text, user_id, json, created_at, updated_at from public.form where user_id='${owner}') f;`,
+            ),
+          );
+          assert.deepEqual(stored, first);
+          assert.equal(
+            await pg.query(
+              "select count(*) from public.location where location='Concurrent rollback location';",
+            ),
+            "0",
+          );
+          await pg.query(
+            "drop trigger fail_component_destination on public.destination; drop function public.fail_component_destination();",
+          );
+        },
+      );
+      await t.test(
+        "different owners selectively add overlapping Locations without duplicating or replacing Forms",
+        async () => {
+          const ids = await pg.query(
+            "select string_agg(form_id::text, ',' order by user_id) from public.form;",
+          );
+          const a = pg.session(
+            begin() +
+              component("destinations", ["Component shared B", "Component shared A"]) +
+              "\\echo SAVED\n",
+            "wayfarers-component-a",
+            true,
+          );
+          await waitFor(() => a.output().includes("SAVED"), "component shared lookup insertion");
+          const b = pg.session(
+            begin(stranger) +
+              component("destinations", ["Component shared A", "Component shared B"]) +
+              "commit;",
+            "wayfarers-component-b",
+          );
+          await waitFor(
+            async () =>
+              (await pg.query(
+                "select count(*) from pg_stat_activity where application_name='wayfarers-component-b' and wait_event_type='Lock';",
+              )) === "1",
+            "overlapping component lookup wait",
+          );
+          a.child.stdin.end("commit;\n\\q\n");
+          await a.done;
+          await b.done;
+          assert.equal(
+            await pg.query(
+              "select string_agg(form_id::text, ',' order by user_id) from public.form;",
+            ),
+            ids,
+          );
+          assert.equal(
+            await pg.query(
+              "select count(*) from public.location where location in ('Component shared A','Component shared B');",
+            ),
+            "2",
+          );
+          assert.equal(
+            await pg.query(
+              "select count(*) from public.destination where location in ('Component shared A','Component shared B');",
+            ),
+            "4",
+          );
+          assert.equal(
+            await pg.query(
+              "select count(*) from public.form f join public.destination d using(form_id) where f.json->'destinations' ? d.location;",
             ),
             "4",
           );

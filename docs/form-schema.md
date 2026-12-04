@@ -16,8 +16,9 @@ Keep writes closed until both are deployed and verified.
 There is no permissive interim writer and no second writable copy of the answers.
 
 The #12 change alone leaves the historical application incompatible with the
-cutover. The #14 application now calls the #13 factory and requires all five
-migrations. UI and draft code remain unchanged. `supabase db push`
+cutover. The #14 application now calls the #13 factory and requires its first five
+migrations. Fresh installs also include the additive #15 component migration.
+UI and draft code remain unchanged. `supabase db push`
 on this branch includes the cutover; it is not a command for updating an otherwise
 unchanged running application.
 
@@ -179,8 +180,9 @@ Issue #12 does not add the #13 factories, #8 retrieval function, or #15 componen
 writer. The only active application reads after migration are owner-scoped table
 SELECTs; archive reads and all ordinary role writes are denied.
 
-Form timestamps use insertion defaults. A Form BEFORE UPDATE timestamp trigger
-is deferred to #15, alongside actual in-place component updates. Existing legacy
+Full-save Form timestamps use insertion defaults. The subsequent
+[#15 migration](form-components.md) adds a Form BEFORE UPDATE timestamp trigger
+alongside in-place component updates. Existing legacy
 profile triggers are retained only with the archived table.
 
 Full saves in #13 preserve the Supabase user but delete their old Form and

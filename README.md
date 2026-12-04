@@ -45,7 +45,7 @@ incompatible with the cutover. Existing deployments need a coordinated write-mai
 window, a backup and a successful dry run before applying these changes.
 
 1. Create a Supabase project and enable **Anonymous Sign-Ins** in Authentication settings.
-2. Apply unapplied migrations in filename order through `20261204010000_form_factories.sql`.
+2. Apply unapplied migrations in filename order through `20261204020000_form_components.sql`.
    For an existing deployment, follow the [cutover instructions](docs/form-schema.md#verification-and-rollout).
 3. Copy `.env.example` to `.env.local` and set `NEXT_PUBLIC_SUPABASE_URL` and
    `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` using the project's publishable key
@@ -175,6 +175,11 @@ Zod validates every field on the server before insertion, trims text, enforces v
 Form stores the complete questionnaire JSON, a generated replaceable BIGINT form_id, the stable Supabase user_id and Form timestamps. Owner-only RLS allows reads; authenticated writes use the restricted factory. Direct table mutations are denied and legacy rows stay in a restricted archive. The API keeps { id, createdAt, updatedAt, answers }: id is user_id, the timestamps belong to the current Form, and answers comes from Form.json. Form IDs remain internal and are never converted to JavaScript numbers. Ordinary saves use a user-scoped publishable-key client. See the [authentication guide](docs/anonymous-auth.md) for the migration and retry rules. One Save operation now creates or updates the profile, and the survey stays editable after saving. Loading on return (#8), owner-aware draft recovery (#10), and abuse/retention controls (#11) remain follow-ups.
 
 ## Checks
+
+Issue #15 adds [selective SQL updates](docs/form-components.md) for every
+questionnaire attribute and individual interest scores, with atomic relational
+synchronization and an automatic Form update timestamp. It is a separate database
+capability; the survey continues using its existing full-save flow.
 
 ```sh
 npm run lint

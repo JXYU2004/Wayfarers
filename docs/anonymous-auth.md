@@ -21,8 +21,8 @@ Request limits, origin checks, safe errors and no-store responses remain in plac
 3. For an existing deployment, stop writes, back up and dry-run the cutover on a
    disposable copy. Resolve reported legacy incompatibilities explicitly.
 4. Apply unapplied migrations in filename order through
-   `20261204010000_form_factories.sql`, then deploy the #14 application before
-   reopening writes. Fresh installs apply all five migrations. Never rerun applied
+   `20261204020000_form_components.sql`, then deploy the #14 application before
+   reopening writes. Fresh installs apply all six migrations. Never rerun applied
    history. See the [schema rollout](form-schema.md#verification-and-rollout).
 5. Save, edit and save again. Confirm one current Form per user, the same response
    UUID, a new internal Form ID, and replacement Form timestamps/answers. Reset alone
@@ -94,10 +94,15 @@ to a JavaScript number. No live profile table or separate profile timestamps exi
 
 If a response is lost, retrying replaces the Form again under the same owner and
 leaves at most one current Form. Last successful save wins, including older-answer
-retries; there is no stale-write prevention. Form timestamps use database insertion
+retries; there is no stale-write prevention. Full-save Form timestamps use database insertion
 defaults and must not be used as account age. #8 can load the current Form by verified
 owner into this same response. #10 can use its Form timestamps for draft baselines;
 #11 must use persistent account/archive metadata when evaluating identity age.
+
+The separate [#15 component RPC](form-components.md) preserves Form identity and
+creation time while a BEFORE UPDATE trigger refreshes updated_at. It uses the same
+authenticated owner lock and function-only write restrictions, and is not called
+by the questionnaire's full-save flow.
 
 ## Verification
 

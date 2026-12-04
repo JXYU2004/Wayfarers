@@ -37,6 +37,18 @@ The helper refuses to overwrite an existing nonlocal project URL in `.env.local`
 Local endpoint ports are assigned by Supabase and stay stable for this stack;
 use the reported endpoint rather than assuming port 54321.
 
+When new SQL migrations are added to an existing stack, apply them without
+resetting the database:
+
+```powershell
+npm run supabase:migrate
+```
+
+The pinned CLI's migration command targets the current local stack. This helper
+never supplies a remote target and retains existing accounts and saved Forms.
+The #15 migration adds selective component updates and a Form timestamp trigger;
+it does not rewrite existing answers. See [component contracts](form-components.md).
+
 ## Use the survey yourself
 
 ```powershell
@@ -68,6 +80,11 @@ and verify:
 - A second real anonymous user cannot read the first user's Form or select them as
   owner by submitting forged IDs.
 - Direct table mutations and private-helper access are denied.
+
+`tests/integration/components.spec.ts` separately exercises selective updates with
+real Auth tokens: nested scores, favourites, destination additions/removals,
+stable Form identity/timestamps, rejected invalid values, owner isolation and
+denied direct mutations/private helpers. Apply pending local migrations first.
 
 The test reads BIGINT Form IDs as decimal text, so verification never loses numeric
 precision. HTTP traces are disabled to avoid recording session credentials. The
@@ -103,6 +120,7 @@ session-local and operate only when explicitly loaded/called in Query Tool.
 
 ```powershell
 npm run supabase:status
+npm run supabase:migrate
 npm run supabase:stop
 npm run supabase:start
 ```
