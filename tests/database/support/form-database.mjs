@@ -21,6 +21,7 @@ export const migrations = await Promise.all(
     "20261203010000_single_owned_profile.sql",
     "20261204000000_form_schema.sql",
     "20261204010000_form_factories.sql",
+    "20261204020000_form_components.sql",
   ].map((name) =>
     readFile(new URL(`../../../supabase/migrations/${name}`, import.meta.url), "utf8"),
   ),

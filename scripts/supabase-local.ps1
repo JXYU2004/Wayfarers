@@ -1,5 +1,5 @@
 param(
-  [ValidateSet('start', 'stop', 'status')]
+  [ValidateSet('start', 'stop', 'status', 'migrate')]
   [string]$Action = 'start'
 )
 
@@ -36,8 +36,13 @@ if ($LASTEXITCODE -ne 0) { throw 'Ubuntu WSL is required for this Windows helper
 $wslArguments = @(
   '-d', 'Ubuntu', '--cd', $projectRoot, '--exec', 'env',
   'SUPABASE_TELEMETRY_DISABLED=1', 'SUPABASE_NO_UPDATE_NOTIFIER=1',
-  $linuxCli, $Action, '--output-format', 'json'
+  $linuxCli
 )
+if ($Action -eq 'migrate') {
+  # The pinned CLI targets the current local stack by default; never pass --remote.
+  $wslArguments += @('migration', 'up', '--output-format', 'json')
+}
+else { $wslArguments += @($Action, '--output-format', 'json') }
 if ($Action -eq 'start') {
   $wslArguments += @('--runtime', 'native', '--exclude',
     'realtime,storage,functions,studio,mail,analytics,pooler', '--eager')
@@ -47,6 +52,10 @@ $output = & wsl @wslArguments 2> $logPath
 if ($LASTEXITCODE -ne 0) { throw "Local Supabase $Action failed. See $logPath for diagnostic output." }
 if ($Action -eq 'stop') {
   Write-Output 'Stopped local Supabase. Database contents are retained.'
+  return
+}
+if ($Action -eq 'migrate') {
+  Write-Output 'Applied pending migrations to the local Supabase stack. Existing data is retained.'
   return
 }
 $state = ($output -join "`n") | ConvertFrom-Json

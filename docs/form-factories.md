@@ -99,11 +99,12 @@ the identity sequence directly. Existing owner-only SELECT RLS remains in place
 for Form and its dependent rows; authenticated users can read shared Location data.
 The legacy archive stays restricted, and the old writable RPC stays absent.
 
-No triggers are added. Cascades use existing foreign keys and timestamps use
+The #13 migration adds no triggers. Cascades use existing foreign keys and full-save timestamps use
 existing defaults. Reverse synchronization (relational rows -> Form.json) is
 intentionally unimplemented. Supported direction: JSON -> Form.json -> relational
-rows; RLS separately enforces access. Component writers/timestamp-update triggers
-belong to #15, retrieval to #8, and session/retention cleanup to later issues.
+rows; RLS separately enforces access. The subsequent [#15 migration](form-components.md)
+adds selective component updates and the Form BEFORE UPDATE timestamp trigger.
+Retrieval belongs to #8, and session/retention cleanup to later issues.
 
 ## Verification and release
 

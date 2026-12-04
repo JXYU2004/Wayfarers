@@ -105,12 +105,21 @@ disposable local PostgreSQL runner live in `tests/database/support/`. The [integ
 The [localhost guide](local-supabase.md) covers the real Supabase test stack.
 `supabase/config.toml` enables anonymous Auth and local stack mode;
 `supabase/supabase.lock` pins service artifacts. `scripts/supabase-local.ps1` handles
-Windows/Ubuntu WSL start, status and stop commands. `playwright.integration.config.ts`
+Windows/Ubuntu WSL start, status, local migration and stop commands. `playwright.integration.config.ts`
 and `tests/integration/saving.spec.ts` verify the full browser-to-database path with
 real local services through `npm run test:integration`.
 `tests/integration/support/test-data.ts` performs localhost-only scoped setup/cleanup,
 including failed scenarios, while preserving existing users and manual saves. Credentials/runtime files
 remain ignored; the test does not change UI or drafts.
+
+The [component update guide](form-components.md) describes the additive
+`supabase/migrations/20261204020000_form_components.sql`: an authenticated
+`update_form_component` RPC, private validation/mapping helper and Form timestamp
+trigger. `tests/database/form-components.test.mjs` verifies all questionnaire
+paths against full-save mappings; the concurrency suite checks component/full-save
+locking. `tests/integration/components.spec.ts` checks selective updates against
+real local Supabase Auth/PostgREST. `tests/manual-testing/update-form-component.sql` previews a local update
+in a transaction that rolls back by default. The questionnaire Save remains unchanged.
 
 ## Tests and project configuration
 
