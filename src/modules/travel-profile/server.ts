@@ -34,7 +34,7 @@ export async function submitTravelProfile(body: unknown): Promise<SubmissionResu
     return { kind: "auth-unavailable" };
   }
   try {
-    const profile = await saveTripProfile(client, result.data.profile);
+    const profile = await saveTripProfile(client, result.data.profile, userId);
     return { kind: "saved", profile };
   } catch {
     return { kind: "storage-failed" };

@@ -28,7 +28,7 @@ Paths in this section are relative to `src/modules/travel-profile/`, unless they
 | [ui/Onboarding.tsx](../src/modules/travel-profile/ui/Onboarding.tsx) | Browser onboarding controller | Owns survey answers, current step, field errors, review edits, loading and success states. Restores and saves browser drafts using `localStorage`, validates steps, and submits the profile with `fetch`. It is a React client component, rather than a web server. |
 | [src/app/api/trips/route.ts](../src/app/api/trips/route.ts) | HTTP endpoint | Receives `POST /api/trips`, checks origin, content type and payload size, and converts JSON text into a JavaScript value with `JSON.parse`. Calls the submission service and converts its result into an HTTP status and JSON response. |
 | [server.ts](../src/modules/travel-profile/server.ts) | Backend submission service | Exposes `submitTravelProfile(body: unknown)`. Validates the submission, verifies cookie authentication, checks configuration and calls owner-scoped storage. Returns typed success, validation, authentication or storage results. Re-exports `isDatabaseConfigured`. Runs only on the server, within the Next.js application. |
-| [storage.ts](../src/modules/travel-profile/storage.ts) | Database repository | Uses the request-scoped authenticated client, maps answer fields and calls an invoker-scoped atomic database function to create or update the verified owner’s single profile. Returns canonical ID, timestamps and saved answers. Existing identity and creation time stay unchanged. Contains the database configuration check and stays server-only. |
+| [storage.ts](../src/modules/travel-profile/storage.ts) | Database repository | Uses the request-scoped authenticated client to submit the complete questionnaire to insert_or_update_form. Checks the returned owner against the verified user and maps user_id, Form timestamps and Form.json into the existing response. SQL owns decomposition and atomic replacement. Contains the database configuration check and stays server-only. |
 | [contract.ts](../src/modules/travel-profile/contract.ts) | Shared public interface | Re-exports the profile types and validation schemas that other parts of the app may import. Keeps callers independent of the module's internal file layout. The rules themselves live in `types.ts` and `validation.ts`. |
 | [types.ts](../src/modules/travel-profile/types.ts) | TypeScript data definitions | Defines `TravelProfile`, `InterestKey`, `FieldErrors`, `StepProps` and `SavedProfile`. Uses string literal unions, such as `"solo" \| "friends" \| "family" \| "partner" \| "other"`, to restrict values during development and type checking. These are union types, not TypeScript `enum` declarations. |
 | [validation.ts](../src/modules/travel-profile/validation.ts) | Runtime validation and parsing | Defines Zod schemas that check actual data in the browser and backend. Enforces allowed categorical values, required fields, dates, score ranges, three unique favourites and other rules. Schema parsing can also trim text and produce validated data. `validationErrors` turns schema issues into field messages. |
@@ -78,22 +78,53 @@ These files live in `src/components/ui/` and provide controls used by the travel
 
 ## Database and reference documents
 
+The [Form schema guide](form-schema.md) describes the issue #12 cutover, its
+Supabase-owner/current-form diagram and complete field mappings. The #14 application now uses that schema through the restricted factory.
+The new migration, `supabase/migrations/20261204000000_form_schema.sql`, must be
+deployed with those follow-ups in a coordinated write-maintenance window.
+`supabase/reference/stage-1-database.original.sql` preserves the original proposal;
+`tests/database/form-schema.test.mjs` verifies the cutover with `npm run test:db`.
+
+The [Form factory guide](form-factories.md) covers the issue #13 migration,
+`supabase/migrations/20261204010000_form_factories.sql`. It adds the restricted
+`wayfarers_private.insert_form_helper` and public `insert_or_update_form` RPC,
+without table or trigger changes. `tests/database/form-factories.test.mjs` checks
+the writer with `npm run test:db`; `tests/database/form-concurrency.test.mjs` checks
+separate connections with `npm run test:db:concurrency`. Shared fixtures and the
+disposable local PostgreSQL runner live in `tests/database/support/`. The [integration guide](form-integration.md) documents the unchanged API response and the two security checks.
+
 | File | Purpose |
 | --- | --- |
 | [supabase/migrations/20261201000000_create_trip_profiles.sql](../supabase/migrations/20261201000000_create_trip_profiles.sql) | Defines the `trip_profiles` table, database constraints and access restrictions. Applied to Supabase separately from running the application. |
 | [.env.example](../.env.example) | Lists the public project URL and publishable key needed to configure browser and authenticated server clients. Never expose privileged keys. Local values belong in the ignored `.env.local` file. |
 | [docs/personalisation-inputs.md](personalisation-inputs.md) | Field reference covering meanings, defaults, allowed values, validation and database column mappings. |
-| [docs/personalisation-example.json](personalisation-example.json) | Complete example submission containing identifiers and a travel profile. |
+| [docs/personalisation-example.json](personalisation-example.json) | Complete questionnaire request; authentication comes from session cookies. |
 | [README.md](../README.md) | Setup instructions, architecture overview, API responses and project checks. |
 | [public/images/alpine-lake.jpg](../public/images/alpine-lake.jpg) | Locally served scenic background image. |
 
+The [localhost guide](local-supabase.md) covers the real Supabase test stack.
+`supabase/config.toml` enables anonymous Auth and local stack mode;
+`supabase/supabase.lock` pins service artifacts. `scripts/supabase-local.ps1` handles
+Windows/Ubuntu WSL start, status and stop commands. `playwright.integration.config.ts`
+and `tests/integration/saving.spec.ts` verify the full browser-to-database path with
+real local services through `npm run test:integration`.
+`tests/integration/support/test-data.ts` performs localhost-only scoped setup/cleanup,
+including failed scenarios, while preserving existing users and manual saves. Credentials/runtime files
+remain ignored; the test does not change UI or drafts.
+
 ## Tests and project configuration
+
+`tests/manual-testing/` contains SQL files for pgAdmin inspection of saved Forms,
+shared Locations and schema relationships, cleanup of unreferenced Locations, plus
+a session-local helper for deleting a selected localhost account (automatically
+selected when only one exists). These files are not migrations or
+application RPCs. See its README for loading/calling the helpers.
 
 | File | Purpose |
 | --- | --- |
 | [tests/fixtures.ts](../tests/fixtures.ts) | Shared valid profile data and identifiers for tests. |
 | [tests/unit/travel-profile/validation.test.ts](../tests/unit/travel-profile/validation.test.ts) | Checks schemas, defaults, the example request and date helpers. |
-| [tests/unit/travel-profile/server.test.ts](../tests/unit/travel-profile/server.test.ts) | Checks submission outcomes, database field mapping and retry handling using a mocked Supabase client. |
+| [tests/unit/travel-profile/server.test.ts](../tests/unit/travel-profile/server.test.ts) | Checks authentication gating, whole-questionnaire RPC arguments, returned ownership, response mapping and retries with a mocked Supabase client. |
 | [tests/unit/api.test.ts](../tests/unit/api.test.ts) | Checks HTTP request handling and how service results become API responses. |
 | [tests/e2e/onboarding.spec.ts](../tests/e2e/onboarding.spec.ts) | Exercises the complete form in a browser, including navigation, drafts, review, submission and responsive layout. |
 | [tests/server-only.ts](../tests/server-only.ts) | Test substitute for the `server-only` marker, allowing server modules to run in unit tests. |
@@ -129,4 +160,4 @@ Update the relevant tests when changing these behaviours. Code outside the modul
 
 Shared cookie/session clients live under `src/lib/supabase`; `src/proxy.ts` refreshes sessions. Profile rules and database queries stay inside the travel-profile module. The ownership migration adds verified users and owner-only RLS without claiming legacy records. See [anonymous authentication setup](anonymous-auth.md) for deployment and verification, including the separate protocol-fixture browser suite and SQL ownership checks.
 
-The single-profile migration adds unique ownership, protected identity metadata, owner update policies and the atomic save function. Save returns HTTP 200 for both creation and updating; Reset answers changes only the form until another save succeeds.
+The Form migration and factories retain one current Form per Supabase user. Save returns HTTP 200 with id=user_id, the replacement Form timestamps and answers=Form.json. The BIGINT form_id stays internal. UI and draft code are unchanged by #14; Reset answers changes only local answers until another save succeeds.

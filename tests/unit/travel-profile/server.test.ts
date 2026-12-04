@@ -76,35 +76,10 @@ describe("authenticated profile saving", () => {
   });
 });
 
-const answerRow = {
-  destinations: ["Kyoto, Japan", "Osaka, Japan"],
-  departure_date: "2027-04-03",
-  return_date: "2027-04-10",
-  travellers: 2,
-  companions: "partner",
-  starting_location: "Kyoto",
-  ending_location: "Osaka",
-  transport: "undecided",
-  interest_scores: validProfile().interests,
-  top_interests: ["nature", "culture", "food"],
-  travel_pace: "balanced",
-  adventure_level: "moderate",
-  tourist_preference: "mixture",
-  daily_schedule: "flexible",
-  free_time_preference: "some",
-  style_notes: "",
-  budget: "midrange",
-  accommodation: "hotels",
-  max_daily_travel_time: "1to2",
-  walking: "moderate",
-  visited_places: "",
-  activities_to_avoid: "",
-  additional_instructions: "",
-};
 const savedRow = {
-  ...answerRow,
-  id: profileId,
+  form_id: "9007199254740993",
   user_id: userId,
+  json: validProfile(),
   created_at: "2026-12-03T01:00:00Z",
   updated_at: "2026-12-03T02:00:00Z",
 };
@@ -120,7 +95,7 @@ describe("single owner profile saving", () => {
       kind: "saved",
       profile: confirmedProfile(),
     });
-    expect(mocks.rpc).toHaveBeenCalledWith("save_my_trip_profile", { p_answers: answerRow });
+    expect(mocks.rpc).toHaveBeenCalledWith("insert_or_update_form", { p_json: validProfile() });
   });
   it("maps every answer and excludes submitted identity and metadata", async () => {
     database();
@@ -132,7 +107,7 @@ describe("single owner profile saving", () => {
       profile: { ...validProfile(), startingLocation: " Kyoto " },
     });
     expect(result).toEqual({ kind: "saved", profile: confirmedProfile() });
-    expect(mocks.rpc).toHaveBeenCalledWith("save_my_trip_profile", { p_answers: answerRow });
+    expect(mocks.rpc).toHaveBeenCalledWith("insert_or_update_form", { p_json: validProfile() });
     expect(mocks.createServerClient).toHaveBeenCalledWith(
       "https://example.supabase.co",
       "sb_publishable_test",
@@ -142,13 +117,20 @@ describe("single owner profile saving", () => {
   it("returns updated canonical answers under the same ID instead of a creation conflict", async () => {
     database();
     const first = await submitTravelProfile({ profile: validProfile() });
-    database({ ...savedRow, budget: "luxury", updated_at: "2026-12-03T03:00:00Z" });
+    database({
+      ...savedRow,
+      form_id: "9007199254740994",
+      json: { ...validProfile(), budget: "luxury" },
+      created_at: "2026-12-03T03:00:00Z",
+      updated_at: "2026-12-03T03:00:00Z",
+    });
     const second = await submitTravelProfile({ profile: { ...validProfile(), budget: "luxury" } });
     expect(first).toEqual({ kind: "saved", profile: confirmedProfile() });
     expect(second).toEqual({
       kind: "saved",
       profile: {
         ...confirmedProfile(),
+        createdAt: "2026-12-03T03:00:00Z",
         updatedAt: "2026-12-03T03:00:00Z",
         answers: { ...validProfile(), budget: "luxury" },
       },
@@ -163,7 +145,10 @@ describe("single owner profile saving", () => {
   it.each([
     { data: null, error: { code: "42501", message: "private database details" } },
     { data: null, error: null },
-    { data: { ...savedRow, destinations: [] }, error: null },
+    { data: { ...savedRow, json: { ...validProfile(), destinations: [] } }, error: null },
+    { data: { ...savedRow, user_id: sessionId }, error: null },
+    { data: { ...savedRow, user_id: null }, error: null },
+    { data: { ...savedRow, json: null }, error: null },
     { data: { ...savedRow, updated_at: null }, error: null },
   ])("does not report success for rejected or invalid saved data", async ({ data, error }) => {
     database(data, error);

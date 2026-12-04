@@ -28,8 +28,8 @@ test("first save creates one anonymous user, persists cookies and reuses the own
   await expect(page.getByRole("main").getByText(/Clearing site data or/)).toBeVisible();
   const first = await state(page);
   expect(first.users).toHaveLength(1);
-  expect(first.profiles[0].user_id).toBe(first.users[0].id);
-  expect(first.profiles[0].session_id).toBeUndefined();
+  expect(first.forms[0].user_id).toBe(first.users[0].id);
+  expect(first.forms[0].session_id).toBeUndefined();
   expect(
     (await page.context().cookies()).some(
       (cookie) => cookie.name.startsWith("sb-") && cookie.expires > Date.now() / 1000,
@@ -54,10 +54,13 @@ test("first save creates one anonymous user, persists cookies and reuses the own
   const second = await state(page);
   expect(second.attempts).toBe(1);
   expect(second.refreshes).toBeGreaterThan(0);
-  expect(second.profiles).toHaveLength(1);
-  expect(second.profiles[0].user_id).toBe(first.users[0].id);
-  expect(second.profiles[0].id).toBe(first.profiles[0].id);
-  expect(second.profiles[0].created_at).toBe(first.profiles[0].created_at);
+  expect(second.forms).toHaveLength(1);
+  expect(second.forms[0].user_id).toBe(first.users[0].id);
+  expect(second.forms[0].form_id).not.toBe(first.forms[0].form_id);
+  expect(second.forms[0].created_at).not.toBe(first.forms[0].created_at);
+  await expect(
+    page.getByText(`Profile reference: ${first.users[0].id}`, { exact: true }),
+  ).toBeVisible();
 });
 
 test("an interrupted save can be retried without creating another profile", async ({ page }) => {
@@ -67,30 +70,32 @@ test("an interrupted save can be retried without creating another profile", asyn
   });
   await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
   await expect(page.getByRole("main").getByRole("alert")).toContainText("try again");
-  expect((await state(page)).profiles).toHaveLength(1);
+  expect((await state(page)).forms).toHaveLength(1);
+  const first = (await state(page)).forms[0];
   expect(await page.evaluate((key) => localStorage.getItem(key), DRAFT)).not.toBeNull();
   await page.unroute("**/api/trips");
   await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Your travel profile is ready." })).toBeVisible();
-  expect((await state(page)).profiles).toHaveLength(1);
+  expect((await state(page)).forms).toHaveLength(1);
+  const retried = (await state(page)).forms[0];
+  expect(retried.form_id).not.toBe(first.form_id);
+  expect(retried.user_id).toBe(first.user_id);
 });
 
-test("editing and saving updates the same profile", async ({ page }) => {
+test("editing and saving replaces the Form under the same owner", async ({ page }) => {
   await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Your travel profile is ready." })).toBeVisible();
-  const first = (await state(page)).profiles[0];
+  const first = (await state(page)).forms[0];
   await page.getByRole("button", { name: "Edit Practical preferences", exact: true }).click();
   await page.getByText("Premium", { exact: true }).click();
   await page.getByRole("button", { name: "Save & return to review", exact: true }).click();
   await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Your travel profile is ready." })).toBeVisible();
-  const { profiles } = await state(page);
-  expect(profiles).toHaveLength(1);
-  expect(profiles[0]).toMatchObject({
-    id: first.id,
-    created_at: first.created_at,
-    budget: "premium",
-  });
+  const { forms } = await state(page);
+  expect(forms).toHaveLength(1);
+  expect(forms[0]).toMatchObject({ user_id: first.user_id, json: { budget: "premium" } });
+  expect(forms[0].form_id).not.toBe(first.form_id);
+  expect(forms[0].created_at).not.toBe(first.created_at);
 });
 
 test("a failed sign-in preserves the draft and permits retry", async ({ page }) => {
@@ -119,8 +124,8 @@ test("losing auth cookies requires explicit acknowledgement before creating anot
   await expect(page.getByRole("heading", { name: "Your travel profile is ready." })).toBeVisible();
   const saved = await state(page);
   expect(saved.users).toHaveLength(2);
-  expect(saved.profiles).toHaveLength(2);
-  expect(saved.profiles[1].id).not.toBe(saved.profiles[0].id);
+  expect(saved.forms).toHaveLength(2);
+  expect(saved.forms[1].user_id).not.toBe(saved.forms[0].user_id);
 });
 
 test("the API verifies cookie JWTs and updates only the current owner despite forged IDs", async ({
@@ -138,20 +143,101 @@ test("the API verifies cookie JWTs and updates only the current owner despite fo
   });
   expect(forged.status()).toBe(200);
   const saved = await state(page);
-  expect(saved.profiles).toHaveLength(1);
-  expect(saved.profiles[0].user_id).toBe(saved.users[0].id);
-  expect((await forged.json()).profile.id).toBe(saved.profiles[0].id);
+  expect(saved.forms).toHaveLength(1);
+  expect(saved.forms[0].user_id).toBe(saved.users[0].id);
+  expect((await forged.json()).profile.id).toBe(saved.forms[0].user_id);
   const update = await page.request.post("/api/trips", {
     data: { profileId, profile: { ...validProfile(), budget: "luxury" } },
   });
   expect(update.status()).toBe(200);
-  expect((await state(page)).profiles[0].budget).toBe("luxury");
+  expect((await state(page)).forms[0].json.budget).toBe("luxury");
   const stranger = await browser.newContext();
   const denied = await stranger.request.post("http://127.0.0.1:3001/api/trips", {
     data: { profileId, profile: validProfile() },
   });
   expect(denied.status()).toBe(401);
+  const otherPage = await stranger.newPage();
+  await otherPage.goto("http://127.0.0.1:3001/");
+  await draft(otherPage, saved.forms[0].user_id);
+  await otherPage.getByRole("button", { name: "Save travel profile", exact: true }).click();
+  await expect(
+    otherPage.getByRole("heading", { name: "Your travel profile is ready." }),
+  ).toBeVisible();
+  const before = await state(page);
+  const otherSave = await otherPage.request.post("http://127.0.0.1:3001/api/trips", {
+    data: {
+      profileId: saved.forms[0].user_id,
+      user_id: saved.forms[0].user_id,
+      form_id: saved.forms[0].form_id,
+      profile: { ...validProfile(), budget: "premium" },
+    },
+  });
+  expect(otherSave.status()).toBe(200);
+  expect((await otherSave.json()).profile.id).toBe(before.users[1].id);
+  const after = await state(page);
+  expect(after.forms).toHaveLength(2);
+  expect(
+    after.forms.find((form: { user_id: string }) => form.user_id === saved.forms[0].user_id),
+  ).toEqual(
+    before.forms.find((form: { user_id: string }) => form.user_id === saved.forms[0].user_id),
+  );
   await stranger.close();
+});
+
+test("leaked row identifiers and answers cannot authenticate or refresh a session", async ({
+  page,
+}) => {
+  await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Your travel profile is ready." })).toBeVisible();
+  const before = await state(page);
+  const leaked = before.forms[0];
+  for (const credential of [undefined, leaked.user_id, leaked.form_id, "invalid.jwt.token"]) {
+    const response = await page.request.post(`${SERVICE}/rest/v1/rpc/insert_or_update_form`, {
+      headers: credential ? { authorization: `Bearer ${credential}` } : {},
+      data: { p_json: leaked.json, user_id: leaked.user_id, form_id: leaked.form_id },
+    });
+    expect(response.status()).toBe(401);
+  }
+  const refresh = await page.request.post(`${SERVICE}/auth/v1/token?grant_type=refresh_token`, {
+    data: { refresh_token: leaked.user_id },
+  });
+  expect(refresh.status()).toBe(400);
+  expect((await state(page)).forms).toEqual(before.forms);
+});
+
+test("a signed but expired access token cannot reach storage", async ({ page, browser }) => {
+  await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Your travel profile is ready." })).toBeVisible();
+  const before = await state(page);
+  const cookie = (await page.context().cookies()).find((value) =>
+    value.name.endsWith("-auth-token"),
+  )!;
+  const valid = JSON.parse(Buffer.from(cookie.value.slice(7), "base64url").toString());
+  const expiredResponse = await page.request.post(`${SERVICE}/__test/expired-session`, {
+    headers: { authorization: `Bearer ${valid.access_token}` },
+  });
+  expect(expiredResponse.status()).toBe(200);
+  const expired = await expiredResponse.json();
+  // The untrusted cookie claims it is fresh; getClaims must inspect signed exp.
+  const encoded =
+    "base64-" +
+    Buffer.from(
+      JSON.stringify({ ...expired, expires_at: Math.floor(Date.now() / 1000) + 3600 }),
+    ).toString("base64url");
+  const isolated = await browser.newContext();
+  const response = await isolated.request.post("http://127.0.0.1:3001/api/trips", {
+    headers: { cookie: `${cookie.name}=${encoded}` },
+    data: { profile: validProfile() },
+  });
+  expect(response.status()).toBe(401);
+  expect(response.headers()["cache-control"]).toContain("no-store");
+  const direct = await isolated.request.post(`${SERVICE}/rest/v1/rpc/insert_or_update_form`, {
+    headers: { authorization: `Bearer ${expired.access_token}` },
+    data: { p_json: validProfile() },
+  });
+  expect(direct.status()).toBe(401);
+  expect((await state(page)).forms).toEqual(before.forms);
+  await isolated.close();
 });
 
 test("a tampered cookie JWT cannot establish another user's identity", async ({ page }) => {
@@ -172,5 +258,5 @@ test("a tampered cookie JWT cannot establish another user's identity", async ({ 
     data: { profileId: userId, profile: validProfile() },
   });
   expect(response.status()).toBe(401);
-  expect((await state(page)).profiles).toHaveLength(1);
+  expect((await state(page)).forms).toHaveLength(1);
 });

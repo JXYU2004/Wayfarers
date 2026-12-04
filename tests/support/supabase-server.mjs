@@ -6,13 +6,15 @@ import { generateKeyPairSync, randomUUID, sign, verify } from "node:crypto";
 const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const jwk = { ...publicKey.export({ format: "jwk" }), kid: "test-key", alg: "RS256", use: "sig" };
 const base = "http://127.0.0.1:54329";
-let profiles = [];
+let forms = [];
 let users = [];
+let nextFormId = 9007199254740993n;
+const refreshTokens = new Map();
 let attempts = 0;
 let refreshes = 0;
 let signupFailure = false;
 
-function session(user) {
+function session(user, lifetime = 3600) {
   const now = Math.floor(Date.now() / 1000);
   const header = Buffer.from(JSON.stringify({ alg: "RS256", typ: "JWT", kid: jwk.kid })).toString(
     "base64url",
@@ -25,17 +27,19 @@ function session(user) {
       role: "authenticated",
       is_anonymous: true,
       iat: now,
-      exp: now + 3600,
+      exp: now + lifetime,
       session_id: user.sessionId,
     }),
   ).toString("base64url");
   const unsigned = `${header}.${payload}`;
+  const refreshToken = randomUUID();
+  if (lifetime > 0) refreshTokens.set(refreshToken, user.id);
   return {
     access_token: `${unsigned}.${sign("RSA-SHA256", Buffer.from(unsigned), privateKey).toString("base64url")}`,
-    refresh_token: user.id,
+    refresh_token: refreshToken,
     token_type: "bearer",
-    expires_in: 3600,
-    expires_at: now + 3600,
+    expires_in: lifetime,
+    expires_at: now + lifetime,
     user,
   };
 }
@@ -54,7 +58,13 @@ function identity(request) {
     )
       return null;
     const claims = JSON.parse(Buffer.from(payload, "base64url").toString());
-    return claims.exp > Date.now() / 1000 ? claims.sub : null;
+    return claims.exp > Date.now() / 1000 &&
+      claims.iss === `${base}/auth/v1` &&
+      claims.aud === "authenticated" &&
+      claims.role === "authenticated" &&
+      users.some((user) => user.id === claims.sub)
+      ? claims.sub
+      : null;
   } catch {
     return null;
   }
@@ -81,14 +91,20 @@ const server = http.createServer(async (request, response) => {
     response.end(JSON.stringify(data));
   };
   if (url.pathname === "/__test/reset") {
-    profiles = [];
+    forms = [];
     users = [];
+    nextFormId = 9007199254740993n;
+    refreshTokens.clear();
     attempts = 0;
     refreshes = 0;
     signupFailure = false;
     return send(200, {});
   }
-  if (url.pathname === "/__test/state") return send(200, { profiles, users, attempts, refreshes });
+  if (url.pathname === "/__test/state") return send(200, { forms, users, attempts, refreshes });
+  if (url.pathname === "/__test/expired-session") {
+    const user = users.find((u) => u.id === identity(request));
+    return user ? send(200, session(user, -3600)) : send(401, { code: "bad_jwt" });
+  }
   if (url.pathname === "/__test/failure") {
     if (body.signup !== undefined) signupFailure = body.signup;
     return send(200, {});
@@ -113,7 +129,8 @@ const server = http.createServer(async (request, response) => {
   }
   if (url.pathname === "/auth/v1/token") {
     refreshes++;
-    const user = users.find((u) => u.id === body.refresh_token);
+    const user = users.find((u) => u.id === refreshTokens.get(body.refresh_token));
+    refreshTokens.delete(body.refresh_token);
     return user
       ? send(200, session(user))
       : send(400, { code: "refresh_token_not_found", msg: "Refresh token not found" });
@@ -123,21 +140,18 @@ const server = http.createServer(async (request, response) => {
     const user = users.find((u) => u.id === identity(request));
     return user ? send(200, user) : send(401, { code: "bad_jwt", msg: "Invalid token" });
   }
-  if (url.pathname === "/rest/v1/rpc/save_my_trip_profile") {
+  if (url.pathname === "/rest/v1/rpc/insert_or_update_form") {
     const userId = identity(request);
     if (!userId) return send(401, { code: "42501" });
-    let row = profiles.find((profile) => profile.user_id === userId);
-    const metadata = {
-      id: row?.id || randomUUID(),
+    const row = {
+      form_id: String(nextFormId++),
       user_id: userId,
-      created_at: row?.created_at || new Date().toISOString(),
+      json: body.p_json,
+      created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     };
-    if (row) Object.assign(row, body.p_answers, metadata);
-    else {
-      row = { ...body.p_answers, ...metadata };
-      profiles.push(row);
-    }
+    forms = forms.filter((form) => form.user_id !== userId);
+    forms.push(row);
     return send(200, row);
   }
   return send(404, { message: "Unknown fixture endpoint" });
