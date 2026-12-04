@@ -24,13 +24,16 @@ The entire form works without Supabase. In that case, a notice on the review scr
 ## Connect Supabase
 
 The new [Form schema migration (#12)](docs/form-schema.md) is a coordinated release
-boundary. It retires the current write RPC and requires the factory/application
-follow-ups (#13/#14) before writes can resume. Do not apply that fourth migration
-to the unchanged application. The steps below describe the current three-migration
+boundary. It retires the current write RPC. The [SQL factories (#13)](docs/form-factories.md)
+are implemented in the next migration; application integration (#14) is still required
+before writes can resume. Do not apply these later migrations to the unchanged
+application. The steps below describe the current three-migration
 application; `supabase db push` on this branch also includes the Form cutover.
 
-Run `npm run test:db` to verify fresh/upgrade migrations, data preservation,
-owner isolation, denied direct writes, cascades and rollback in PostgreSQL/WASM.
+Run `npm run test:db` to verify fresh/upgrade migrations, factory field mappings,
+data preservation, owner isolation, denied direct writes, cascades and rollback in
+PostgreSQL/WASM. Run `npm run test:db:concurrency` for separate-connection saves in
+a disposable local PostgreSQL cluster; see the [factory test prerequisites](docs/form-factories.md#verification-and-release).
 
 1. Create a Supabase project and enable **Anonymous Sign-Ins** in Authentication settings.
 2. For the current application, apply migrations through `20261203010000_single_owned_profile.sql` in order (create-table, ownership, singleton). Apply the later Form cutover only with its coordinated follow-ups, as described above.

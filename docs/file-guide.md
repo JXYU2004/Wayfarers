@@ -80,11 +80,20 @@ These files live in `src/components/ui/` and provide controls used by the travel
 
 The [Form schema guide](form-schema.md) describes the issue #12 cutover, its
 Supabase-owner/current-form diagram and complete field mappings. The source
-application below still uses the historical schema until #13/#14 integrate.
+application below still uses the historical schema until #14 integrates.
 The new migration, `supabase/migrations/20261204000000_form_schema.sql`, must be
 deployed with those follow-ups in a coordinated write-maintenance window.
 `supabase/reference/stage-1-database.original.sql` preserves the original proposal;
 `tests/database/form-schema.test.mjs` verifies the cutover with `npm run test:db`.
+
+The [Form factory guide](form-factories.md) covers the issue #13 migration,
+`supabase/migrations/20261204010000_form_factories.sql`. It adds the restricted
+`wayfarers_private.insert_form_helper` and public `insert_or_update_form` RPC,
+without table or trigger changes. `tests/database/form-factories.test.mjs` checks
+the writer with `npm run test:db`; `tests/database/form-concurrency.test.mjs` checks
+separate connections with `npm run test:db:concurrency`. Shared fixtures and the
+disposable local PostgreSQL runner live in `tests/database/support/`. The source
+application's storage mapping below remains historical until #14 switches it.
 
 | File | Purpose |
 | --- | --- |

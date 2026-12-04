@@ -10,8 +10,9 @@ That file is a reference, not an executable migration. The new migration is
 
 **Do not apply this migration to the current application outside a coordinated
 write-maintenance window.** It intentionally removes `save_my_trip_profile` and
-disables direct application writes. SQL factories are issue #13; application
-integration is #14. Keep writes closed until both are deployed and verified.
+disables direct application writes. The [SQL factories](form-factories.md) are
+provided by issue #13; application integration is #14. Keep writes closed until
+both are deployed and verified.
 There is no permissive interim writer and no second writable copy of the answers.
 
 The source application, its UI wording and its existing API/authentication
@@ -74,7 +75,7 @@ the legacy archive, not reinterpreted as Supabase user IDs.
 
 The diagram shows what the schema itself enforces: at most one form per user,
 and at most one Trip/Travel_Style/Practical_Preference per form. The #13 factory
-must create complete related records; foreign keys alone do not require a parent
+creates complete related records; foreign keys alone do not require a parent
 to have all child records. A Supabase user/session can exist before any form save.
 
 ## Destination decision
@@ -87,8 +88,8 @@ Location accepts nonblank strings up to 120 characters, matching the current
 destination input. It is populated from exact distinct values in owned legacy
 profiles, without a country seed list, geocoding, case folding, or inferred country.
 For example `Japan`, `Kyoto, Japan`, and `Osaka, Japan` are three distinct entries.
-Starting/ending locations remain separate Trip fields. Future factories must
-add new shared Location values as part of their transaction.
+Starting/ending locations remain separate Trip fields. The #13 factories add
+new shared Location values as part of their transaction.
 
 The relational destination key remains `(location, form_id)`; it represents
 membership, not order. The exact array order is retained in `Form.json`.
@@ -178,7 +179,7 @@ Form timestamps use insertion defaults. A Form BEFORE UPDATE timestamp trigger
 is deferred to #15, alongside actual in-place component updates. Existing legacy
 profile triggers are retained only with the archived table.
 
-Full saves in #13 will preserve the Supabase user but delete their old Form and
+Full saves in #13 preserve the Supabase user but delete their old Form and
 insert a new one in one serialized transaction. New form IDs/timestamps must not
 be confused with the existing Supabase user UUID. API form IDs should be decimal
 strings because BIGINT can exceed JavaScript's safe integer range (#14). The old
@@ -199,8 +200,10 @@ memory with minimal Supabase-compatible roles/auth.uid(), not mocked SQL. It che
 fresh migrations, owned-data conversion, JSON and relational values, original
 timestamps/UUIDs, unclaimed legacy data, RLS, denied writes, cascades, uniqueness,
 and complete rollback on incompatible input. It needs no hosted credentials.
-It does not prove hosted Auth integration, PostgREST configuration, or multi-backend
-concurrency; run hosted/disposable-database release checks when #13/#14 integrate.
+It does not prove hosted Auth integration or PostgREST configuration. The #13
+[factory checks](form-factories.md#verification-and-release) add multi-backend
+concurrency verification through `npm run test:db:concurrency` against a disposable
+local PostgreSQL cluster. Run hosted release checks when #14 integrates.
 
 `supabase/tests/trip_profiles_ownership.sql` targets the historical three-migration
 schema and its old RPC. Run it before the Form migration when auditing that version;
