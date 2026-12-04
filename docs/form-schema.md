@@ -11,13 +11,13 @@ That file is a reference, not an executable migration. The new migration is
 **Do not apply this migration to the current application outside a coordinated
 write-maintenance window.** It intentionally removes `save_my_trip_profile` and
 disables direct application writes. The [SQL factories](form-factories.md) are
-provided by issue #13; application integration is #14. Keep writes closed until
-both are deployed and verified.
+provided by issue #13; [application integration](form-integration.md) is #14.
+Keep writes closed until both are deployed and verified.
 There is no permissive interim writer and no second writable copy of the answers.
 
-The source application, its UI wording and its existing API/authentication
-fixtures are unchanged in #12. The current application is compatible with the
-first three migrations, not the new Form cutover by itself. `supabase db push`
+The #12 change alone leaves the historical application incompatible with the
+cutover. The #14 application now calls the #13 factory and requires all five
+migrations. UI and draft code remain unchanged. `supabase db push`
 on this branch includes the cutover; it is not a command for updating an otherwise
 unchanged running application.
 
@@ -67,7 +67,9 @@ erDiagram
 Names in the suggested SQL are unquoted. PostgreSQL therefore stores `Form` as
 `public.form`, `Interest` as `public.interest`, and so on. The migration retains
 those names and `form_id`. `Form.user_id` directly references the already-existing
-`auth.users(id)` with NOT NULL and UNIQUE constraints. There is no additional
+`auth.users(id)` with NOT NULL and UNIQUE constraints and ON DELETE CASCADE.
+Deleting the Auth account removes its Form and all cascading answer rows; ending
+an authentication session does not delete the account or Form. There is no additional
 public Profile/trip_profiles table or profile_id relationship. Children inherit
 ownership through Form and SELECT RLS policies; they have no independently
 supplied owner column. The original application profile UUIDs remain preserved in
@@ -116,8 +118,10 @@ The migration runs as one transaction with an exclusive lock on the old table:
 
 The archive is nonexposed historical storage, not a supported second representation
 for application writes. Both owned and unowned source records remain intact.
-It also retains its original auth.users foreign key: future retention/user deletion
-must explicitly account for archived records as well as the live Form (#11).
+Its auth.users foreign key also uses ON DELETE CASCADE, so deleting an account
+removes that owner's archived profiles without blocking deletion of the live Form.
+Unowned archive rows and other owners' records remain. #11 still determines when
+an account is eligible for retention cleanup; no automatic cleanup is scheduled.
 Nothing is automatically deleted when authentication sessions end.
 
 If an owned record cannot be represented faithfully, the migration reports the
@@ -181,10 +185,11 @@ profile triggers are retained only with the archived table.
 
 Full saves in #13 preserve the Supabase user but delete their old Form and
 insert a new one in one serialized transaction. New form IDs/timestamps must not
-be confused with the existing Supabase user UUID. API form IDs should be decimal
-strings because BIGINT can exceed JavaScript's safe integer range (#14). The old
-application's profile-reference contract must be adapted in #14, not preserved
-through a duplicate ownership table.
+be confused with the existing Supabase user UUID. The factory serializes BIGINT
+form IDs as decimal strings to avoid JavaScript precision loss. The #14 API keeps
+its existing envelope: id is the Supabase user UUID, answers is Form.json, and
+timestamps belong to the current Form. The BIGINT form_id stays
+internal; no duplicate ownership table is introduced.
 
 ```sql
 -- Reverse synchronization (relational rows -> Form.json) is not implemented.
@@ -203,12 +208,12 @@ and complete rollback on incompatible input. It needs no hosted credentials.
 It does not prove hosted Auth integration or PostgREST configuration. The #13
 [factory checks](form-factories.md#verification-and-release) add multi-backend
 concurrency verification through `npm run test:db:concurrency` against a disposable
-local PostgreSQL cluster. Run hosted release checks when #14 integrates.
+local PostgreSQL cluster. Run hosted release checks with the compatible #14 application before reopening writes.
 
 `supabase/tests/trip_profiles_ownership.sql` targets the historical three-migration
 schema and its old RPC. Run it before the Form migration when auditing that version;
-it is not the post-cutover suite. Existing browser Auth protocol fixtures similarly
-exercise the unchanged application contract, not this new database schema.
+it is not the post-cutover suite. The #14 browser Auth protocol fixture models the factory response and Form replacement;
+its storage remains simulated. Real SQL behavior is checked by the database suites.
 
 For an existing deployment: stop writes, take a backup, dry-run the migration on a
 disposable copy, resolve any reported source data, then apply the cutover with the

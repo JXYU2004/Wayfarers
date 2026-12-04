@@ -16,6 +16,6 @@ export const profileId = "ae342f08-5af8-4c45-a4b9-632aa5e2a06d";
 export const sessionId = "bf552f08-5af8-4c45-a4b9-632aa5e2a06d";
 export const userId = "cf552f08-5af8-4c45-a4b9-632aa5e2a06d";
 
-export function confirmedProfile(answers = validProfile(), id = profileId): SavedProfile {
+export function confirmedProfile(answers = validProfile(), id = userId): SavedProfile {
   return { id, createdAt: "2026-12-03T01:00:00Z", updatedAt: "2026-12-03T02:00:00Z", answers };
 }

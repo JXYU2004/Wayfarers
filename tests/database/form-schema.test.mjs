@@ -378,6 +378,20 @@ test("upgrade preserves answers, Supabase owners, timestamps and original legacy
       )
     ).rows[0];
     assert.equal(large.id, "9007199254740993");
+    await db.query("delete from auth.users where id=$1", [owner]);
+    assert.equal(await count(db, "public.form"), 0, "deleting the owner cascades its current Form");
+    assert.equal(
+      await count(db, "wayfarers_legacy.trip_profiles"),
+      1,
+      "owned archive rows cascade too",
+    );
+    assert.deepEqual(
+      (await db.query("select id, user_id from wayfarers_legacy.trip_profiles")).rows,
+      [{ id: legacyId, user_id: null }],
+      "unowned archive records are preserved",
+    );
+    assert.equal(await count(db, "auth.users"), 1, "unrelated users are preserved");
+    assert.equal(await count(db, "public.location"), 3, "shared locations are preserved");
   } finally {
     await db.close();
   }

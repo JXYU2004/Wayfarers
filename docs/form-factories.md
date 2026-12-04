@@ -2,9 +2,9 @@
 
 `supabase/migrations/20261204010000_form_factories.sql` adds the approved full-save
 writer after the [Form schema cutover](form-schema.md). It adds no tables, columns,
-enum types or triggers. Application integration remains #14: the current application
-still calls the retired `save_my_trip_profile` RPC. Keep writes closed during the
-coordinated #12/#13/#14 deployment until the application uses the new contract.
+enum types or triggers. The [#14 application integration](form-integration.md) now calls this RPC. Keep
+writes closed during the coordinated #12/#13/#14 deployment until both migrations
+and the compatible application are deployed and verified.
 
 ## Ownership and replacement
 
@@ -50,7 +50,7 @@ camelCase keys and machine enum codes from the [field mapping](form-schema.md#fi
 The input is the questionnaire itself, without the HTTP `{ profile: ... }` wrapper.
 
 ```ts
-// Integration example for #14; storage.ts has not been switched yet.
+// Used by the #14 private storage implementation.
 const { data, error } = await userScopedSupabase
   .rpc("insert_or_update_form", { p_json: validatedQuestionnaire })
   .single();
@@ -82,7 +82,7 @@ dates while the application requires return after departure.
 
 ## Permissions and triggers
 
-Only `authenticated` can execute the public RPC. It is SECURITY DEFINER with an
+Only `authenticated` can execute the public RPC. It is SECURITY DEFINER with a
 fixed `search_path = pg_catalog, pg_temp` and qualified application references.
 Putting the trusted catalog first also prevents temporary types from shadowing
 built-in types when PL/pgSQL compiles the function, following
@@ -133,7 +133,7 @@ shared destinations can be inserted concurrently. The suite observes actual lock
 waits rather than relying on launch timing.
 
 Before reopening deployed writes, back up and dry-run the cutover, apply the Form
-and factory migrations with #14, then verify the user-scoped RPC through hosted
+and factory migrations with the compatible #14 application, then verify the user-scoped RPC through hosted
 Supabase/PostgREST with real Auth. Local PostgreSQL checks do not establish hosted
 JWT verification, Data API exposure or deployment configuration. An application-only
 rollback to the old RPC remains incompatible with the cutover.

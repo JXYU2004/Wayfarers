@@ -10,6 +10,12 @@ create schema wayfarers_legacy;
 revoke all on schema wayfarers_legacy from public, anon, authenticated, service_role;
 alter table public.trip_profiles set schema wayfarers_legacy;
 revoke all on wayfarers_legacy.trip_profiles from public, anon, authenticated, service_role;
+-- Account deletion removes that owner's archived records too; otherwise this
+-- retained reference would block deleting a migrated Supabase account.
+alter table wayfarers_legacy.trip_profiles
+  drop constraint trip_profiles_user_id_fkey,
+  add constraint trip_profiles_user_id_fkey foreign key (user_id)
+    references auth.users(id) on delete cascade;
 
 create type public.TRAVEL_INTERESTS as enum (
   'Nature & scenery', 'Adventure & outdoor activities', 'Cities & culture',
@@ -32,7 +38,7 @@ create type public.WALKING_PREFERENCE as enum ('Minimal walking', 'Moderate walk
 -- Supabase already owns the persistent identity. No additional profile table.
 create table public.Form (
   form_id bigint generated always as identity primary key,
-  user_id uuid not null unique references auth.users(id),
+  user_id uuid not null unique references auth.users(id) on delete cascade,
   json jsonb not null check (jsonb_typeof(json) = 'object'),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()

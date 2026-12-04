@@ -14,7 +14,11 @@
     "test:db": "node --test --test-concurrency=1 tests/database/form-schema.test.mjs tests/database/form-factories.test.mjs",
     "test:db:concurrency": "node --test tests/database/form-concurrency.test.mjs",
     "test:e2e": "playwright test",
-    "test:auth": "playwright test --config playwright.auth.config.ts"
+    "test:auth": "playwright test --config playwright.auth.config.ts",
+    "test:integration": "playwright test --config playwright.integration.config.ts",
+    "supabase:start": "pwsh -NoProfile -File scripts/supabase-local.ps1 start",
+    "supabase:stop": "pwsh -NoProfile -File scripts/supabase-local.ps1 stop",
+    "supabase:status": "pwsh -NoProfile -File scripts/supabase-local.ps1 status"
   },
   "engines": {
     "node": "^22.12.0 || ^24.0.0 || >=26.0.0"

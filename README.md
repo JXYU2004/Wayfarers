@@ -21,26 +21,45 @@ The background covers the viewport without stretching and uses a separate, light
 
 The entire form works without Supabase. In that case, a notice on the review screen explains that database saving is unavailable. Submitting a valid profile returns HTTP 503 and explains that **nothing has been saved to a database**. It never displays a simulated success screen. Your draft stays available in the current browser when storage is available.
 
-## Connect Supabase
+## Test real Supabase on localhost
 
-The new [Form schema migration (#12)](docs/form-schema.md) is a coordinated release
-boundary. It retires the current write RPC. The [SQL factories (#13)](docs/form-factories.md)
-are implemented in the next migration; application integration (#14) is still required
-before writes can resume. Do not apply these later migrations to the unchanged
-application. The steps below describe the current three-migration
-application; `supabase db push` on this branch also includes the Form cutover.
+On this Windows workspace with Ubuntu WSL installed:
 
-Run `npm run test:db` to verify fresh/upgrade migrations, factory field mappings,
-data preservation, owner isolation, denied direct writes, cascades and rollback in
-PostgreSQL/WASM. Run `npm run test:db:concurrency` for separate-connection saves in
-a disposable local PostgreSQL cluster; see the [factory test prerequisites](docs/form-factories.md#verification-and-release).
+```sh
+npm run supabase:start
+npm run test:integration
+```
+
+This starts real local Auth, PostgREST and migrated PostgreSQL services and runs a
+browser save/read/replacement/ownership check. It uses Supabase's experimental
+native Linux runtime inside WSL; no Docker or cloud project is required. The helper
+writes public connection values to ignored `.env.local`. For manual testing, run
+`npm run dev` after startup. See [local setup and lifecycle](docs/local-supabase.md).
+
+## Connect hosted Supabase
+
+The [Form schema](docs/form-schema.md), [SQL factories](docs/form-factories.md), and
+[application integration](docs/form-integration.md) ship together. The application now
+calls `insert_or_update_form`; older applications using `save_my_trip_profile` are
+incompatible with the cutover. Existing deployments need a coordinated write-maintenance
+window, a backup and a successful dry run before applying these changes.
 
 1. Create a Supabase project and enable **Anonymous Sign-Ins** in Authentication settings.
-2. For the current application, apply migrations through `20261203010000_single_owned_profile.sql` in order (create-table, ownership, singleton). Apply the later Form cutover only with its coordinated follow-ups, as described above.
-3. Copy `.env.example` to `.env.local` and set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` using the project's publishable key (`sb_publishable_…`). Secret/service-role keys are not used for normal profile operations and must never be exposed as public variables.
-4. Restart the development server. Save a survey and confirm its returned UUID and verified `user_id` in Supabase.
+2. Apply unapplied migrations in filename order through `20261204010000_form_factories.sql`.
+   For an existing deployment, follow the [cutover instructions](docs/form-schema.md#verification-and-rollout).
+3. Copy `.env.example` to `.env.local` and set `NEXT_PUBLIC_SUPABASE_URL` and
+   `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` using the project's publishable key
+   (`sb_publishable_…`). Set them before building and in the running environment.
+4. Deploy this application, then verify first/repeated saves before reopening writes.
+   The response `profile.id` is the Supabase user UUID. Each save replaces that user's
+   Form and returns its timestamps and JSON answers. Check two-owner isolation through
+   both the application and Supabase Data API with authenticated user tokens.
 
-Follow the [anonymous authentication guide](docs/anonymous-auth.md) for deployment order, legacy profiles, session recovery and database verification. The ownership migration prevents old application versions from inserting ownerless rows, so coordinate the deployment. Public variables are embedded at build time: set them before `npm run build` as well as in the running environment.
+Run `npm run test:db` for schema/factory checks and `npm run test:db:concurrency`
+for separate connections against a disposable local PostgreSQL cluster. See the
+[authentication guide](docs/anonymous-auth.md) for session behavior and the
+[integration verification](docs/form-integration.md) for the two security checks.
+Migrations and hosted settings are not applied automatically.
 
 ## Experience
 
@@ -123,7 +142,7 @@ The dependency flow is `survey → /api/trips → server.ts → storage.ts → S
 
 The `architecture/public-travel-profile-imports` rule in `eslint.config.mjs` rejects imports of private implementation files from outside the module. It resolves `@/` aliases and relative paths before checking the destination, including imports, re-exports, literal dynamic imports and TypeScript import types. Public entry points are also accessible through equivalent relative paths and explicit file extensions. Files inside the module may import each other. The only test exceptions allow `tests/fixtures.ts` and `tests/unit/travel-profile/validation.test.ts` to import `travel-options.ts`; they do not allow access to storage or other private files. Run `npm run lint` to check these rules. This uses ESLint's [custom rule support](https://eslint.org/docs/latest/extend/custom-rules).
 
-The endpoint handles HTTP checks and formatting, then calls `submitTravelProfile(body)`. The server interface validates the complete submission, checks configuration, verifies cookie authentication and coordinates owner-scoped persistence. It returns a saved reference or an `invalid`, `unavailable`, `unauthenticated`, `auth-unavailable` or `storage-failed` result without HTTP response objects or private database errors. The endpoint maps these results to the existing HTTP responses. The server-rendered home page uses `isDatabaseConfigured()` from the same public server interface. Storage maps fields to PostgreSQL columns and atomically creates or updates one row per verified owner while retaining its ID and creation time. The last successful save wins, including retries of older answers.
+The endpoint handles HTTP checks and formatting, then calls `submitTravelProfile(body)`. The server interface validates the complete submission, checks configuration, verifies cookie authentication and coordinates owner-scoped persistence. It returns a saved reference or an `invalid`, `unavailable`, `unauthenticated`, `auth-unavailable` or `storage-failed` result without HTTP response objects or private database errors. The endpoint maps these results to the existing HTTP responses. The server-rendered home page uses `isDatabaseConfigured()` from the same public server interface. Storage passes the validated questionnaire to the SQL factory and maps the returned user UUID, Form timestamps and Form.json into the existing response. SQL atomically replaces the owner’s current Form and populates its dependent rows. The last successful save wins, including retries of older answers.
 
 `package.json` and `package-lock.json` define the npm toolchain. `tsconfig.json`, `next.config.ts`, `eslint.config.mjs` and `postcss.config.mjs` configure strict TypeScript, Next.js, linting and Tailwind 4. `vitest.config.ts` and `playwright.config.ts` configure the two test suites. Next.js generates `AGENTS.md` with instructions for future development; existing `.idea` files are preserved.
 
@@ -153,7 +172,7 @@ Zod validates every field on the server before insertion, trims text, enforces v
 | 503             | Supabase is not configured or authentication is temporarily unavailable; retry is available                                                                                  |
 | 502             | Database write failed; retry is available                                                                                  |
 
-The table stores complete validated answers, a stable creation ID, verified Supabase user ownership, creation time and a database-maintained update time. Owner-only RLS allows authenticated select/insert and updates to answer columns; old unowned rows remain inaccessible. Ordinary saves use a user-scoped publishable-key client. See the [authentication guide](docs/anonymous-auth.md) for the migration and retry rules. One Save operation now creates or updates the profile, and the survey stays editable after saving. Loading on return (#8), owner-aware draft recovery (#10), and abuse/retention controls (#11) remain follow-ups.
+Form stores the complete questionnaire JSON, a generated replaceable BIGINT form_id, the stable Supabase user_id and Form timestamps. Owner-only RLS allows reads; authenticated writes use the restricted factory. Direct table mutations are denied and legacy rows stay in a restricted archive. The API keeps { id, createdAt, updatedAt, answers }: id is user_id, the timestamps belong to the current Form, and answers comes from Form.json. Form IDs remain internal and are never converted to JavaScript numbers. Ordinary saves use a user-scoped publishable-key client. See the [authentication guide](docs/anonymous-auth.md) for the migration and retry rules. One Save operation now creates or updates the profile, and the survey stays editable after saving. Loading on return (#8), owner-aware draft recovery (#10), and abuse/retention controls (#11) remain follow-ups.
 
 ## Checks
 
@@ -167,9 +186,9 @@ npm run test:auth
 npm run build
 ```
 
-The survey browser suite starts an explicitly unconfigured app for its real API failure test; the separate authentication suite starts an isolated local Supabase protocol fixture. It uses a separate explicit mocked response to verify confirmed-success rendering, retry behaviour, loading and duplicate-click protection without writing to a live database. Unit tests mock the database client to check mapping and retries. Actual Supabase connectivity must be verified using the setup steps above when credentials are available.
+The survey browser suite starts an explicitly unconfigured app for its real API failure test; the separate authentication suite starts an isolated local Supabase protocol fixture. It uses a separate explicit mocked response to verify confirmed-success rendering, retry behaviour, loading and duplicate-click protection without writing to a live database. Unit tests mock the database client to check the factory contract, response ownership and retries. Actual Supabase connectivity must be verified using the setup steps above when credentials are available.
 
-Issue #3 verification (2 December 2026): the storage column mapping matches the existing SQL migration, which is unchanged. Live Supabase connectivity was not checked because this workspace has no configured Supabase URL and server key. No database records or schema were changed.
+Issue #14 verification: the application uses the #13 SQL factory and preserves the existing response, UI and drafts. See [integration and security evidence](docs/form-integration.md). Hosted Supabase verification remains a release prerequisite; no hosted configuration or migration was changed by this work.
 
 Playwright covers all four steps in desktop, tablet and mobile Chromium, required fields, date ordering, interest presets and selection, retained values, refresh restoration, review edits, the exact full submitted profile, unconfigured storage, failure/retry, a simulated successful response and viewport overflow at 320, 768, 1024 and 1440 px. It also checks that the local scenic image loads, its layer covers the viewport and the form panel is not filtered. Browser screenshots/traces are written to ignored `test-results/`.
 

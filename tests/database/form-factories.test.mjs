@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import {
   bootstrap,
@@ -350,6 +351,76 @@ test("temporary types cannot shadow built-in types on the first privileged save"
   }
 });
 
+test("application rows contain no injected credentials and leaked IDs confer no privileges", async () => {
+  const db = await database();
+  try {
+    const saved = await save(db, {
+      ...questionnaire(),
+      access_token: "access-token-canary",
+      refresh_token: "refresh-token-canary",
+      service_role_key: "sb_secret_canary",
+      session_id: stranger,
+    });
+    assert.deepEqual(saved.json, questionnaire());
+    const stored = JSON.stringify(await snapshot(db));
+    for (const canary of ["access-token-canary", "refresh-token-canary", "sb_secret_canary"])
+      assert.equal(stored.includes(canary), false);
+    const columns = (
+      await db.query(
+        "select column_name from information_schema.columns where table_schema='public' and table_name = any($1::text[])",
+        [tables],
+      )
+    ).rows;
+    assert.equal(
+      columns.some((row) => /token|password|secret|session_hash/i.test(row.column_name)),
+      false,
+    );
+    for (const table of ["form", ...detailTables]) {
+      // Supplying a victim UUID in an unauthenticated role is still denied.
+      await assert.rejects(
+        asRole(db, "anon", owner, () =>
+          db.query(`select * from public.${table} where form_id=$1`, [saved.form_id]),
+        ),
+        { code: "42501" },
+      );
+      await asRole(db, "authenticated", null, async () => {
+        assert.equal((await db.query(`select count(*)::int n from public.${table}`)).rows[0].n, 0);
+      });
+      await asRole(db, "authenticated", stranger, async () => {
+        assert.equal(
+          (
+            await db.query(`select count(*)::int n from public.${table} where form_id=$1`, [
+              saved.form_id,
+            ])
+          ).rows[0].n,
+          0,
+        );
+      });
+    }
+    await assert.rejects(
+      asRole(db, "authenticated", null, () =>
+        db.query("select * from public.insert_or_update_form($1::jsonb)", [
+          JSON.stringify(questionnaire()),
+        ]),
+      ),
+      { code: "42501" },
+    );
+    const strangerSave = await save(
+      db,
+      { ...questionnaire(), user_id: owner, form_id: saved.form_id },
+      stranger,
+    );
+    assert.equal(strangerSave.user_id, stranger);
+    assert.equal(
+      (await db.query("select form_id::text as id from public.form where user_id=$1", [owner]))
+        .rows[0].id,
+      saved.form_id,
+    );
+  } finally {
+    await db.close();
+  }
+});
+
 test("every categorical factory branch maps to the agreed SQL enum", async () => {
   const db = await database();
   const keys = [
@@ -513,6 +584,110 @@ test("every categorical factory branch maps to the agreed SQL enum", async () =>
       ).rows[0];
       assert.deepEqual(Object.values(row), expected[i]);
     }
+  } finally {
+    await db.close();
+  }
+});
+
+test("deleting an Auth account cascades its Form and answers without affecting other owners", async () => {
+  const db = await database();
+  try {
+    const owned = await save(db);
+    const other = await save(db, questionnaire({ styleNotes: "Other owner" }), stranger);
+    await assert.rejects(
+      asRole(db, "authenticated", owner, () =>
+        db.query("delete from auth.users where id=$1", [owner]),
+      ),
+      { code: "42501" },
+    );
+    await db.query("delete from auth.users where id=$1", [owner]);
+    for (const table of ["form", ...detailTables]) {
+      assert.equal(
+        (
+          await db.query(`select count(*)::int n from public.${table} where form_id=$1`, [
+            owned.form_id,
+          ])
+        ).rows[0].n,
+        0,
+      );
+    }
+    assert.deepEqual(
+      (await db.query("select json from public.form where user_id=$1", [stranger])).rows[0].json,
+      other.json,
+    );
+    assert.equal(
+      (
+        await db.query("select count(*)::int n from public.interest where form_id=$1", [
+          other.form_id,
+        ])
+      ).rows[0].n,
+      8,
+    );
+    assert.equal(
+      (
+        await db.query("select count(*)::int n from public.destination where form_id=$1", [
+          other.form_id,
+        ])
+      ).rows[0].n,
+      3,
+    );
+    assert.equal((await db.query("select count(*)::int n from public.location")).rows[0].n, 3);
+    assert.deepEqual((await db.query("select id from auth.users")).rows, [{ id: stranger }]);
+  } finally {
+    await db.close();
+  }
+});
+
+test("manual deletion selects only a sole account and refuses ambiguous selection", async () => {
+  const db = await database();
+  try {
+    await save(db);
+    await save(db, questionnaire(), stranger);
+    const script = await readFile(new URL("../manual-testing/delete-account.sql", import.meta.url), "utf8");
+    await db.exec(script.split("-- EXECUTE DELETION")[0]);
+    const before = await snapshot(db);
+    await assert.rejects(db.query("select * from pg_temp.delete_local_account()"), /Multiple local accounts exist/);
+    assert.deepEqual(await snapshot(db), before);
+    assert.deepEqual(
+      (await db.query("select * from pg_temp.delete_local_account($1::uuid)", [stranger])).rows,
+      [{ forms_deleted: 1, archived_profiles_deleted: 0, accounts_deleted: 1 }],
+    );
+    // Execute the unmodified manual file against the sole remaining test owner.
+    const results = await db.exec(script);
+    assert.deepEqual(results.at(-1).rows,
+      [{ forms_deleted: 1, archived_profiles_deleted: 0, accounts_deleted: 1 }],
+    );
+    for (const table of ["auth.users", "public.form", ...detailTables.map((t) => `public.${t}`)]) {
+      assert.equal((await db.query(`select count(*)::int n from ${table}`)).rows[0].n, 0);
+    }
+    assert.equal((await db.query("select count(*)::int n from public.location")).rows[0].n, 3);
+    assert.deepEqual(
+      (await db.query("select * from pg_temp.delete_local_account()")).rows,
+      [{ forms_deleted: 0, archived_profiles_deleted: 0, accounts_deleted: 0 }],
+    );
+  } finally {
+    await db.close();
+  }
+});
+
+test("manual Location cleanup deletes only unreferenced rows and retains shared destinations", async () => {
+  const db = await database();
+  try {
+    await save(db);
+    await save(db, questionnaire(), stranger);
+    await db.query("insert into public.location(location) values ($1)", ["Unused test location"]);
+    const [inspect, remove] = await Promise.all(
+      ["unused-locations.sql", "delete-unused-locations.sql"].map((name) =>
+        readFile(new URL(`../manual-testing/${name}`, import.meta.url), "utf8"),
+      ),
+    );
+    const unused = [{ location: "Unused test location" }];
+    assert.deepEqual((await db.query(inspect)).rows, unused);
+    assert.deepEqual((await db.query(remove)).rows, unused);
+    assert.deepEqual((await db.query(inspect)).rows, []);
+    assert.deepEqual((await db.query(remove)).rows, []);
+    assert.equal((await db.query("select count(*)::int n from public.location")).rows[0].n, 3);
+    assert.equal((await db.query("select count(*)::int n from public.destination")).rows[0].n, 6);
   } finally {
     await db.close();
   }
