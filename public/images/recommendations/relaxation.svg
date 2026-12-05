@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="500" viewBox="0 0 800 500">
+  <rect width="800" height="500" fill="#e1e4d3"/><path d="M0 237Q125 99 253 205 400 50 570 205 693 120 800 212v288H0Z" fill="#a3b194"/>
+  <path d="M0 321q184-116 353-33t447-16v228H0Z" fill="#7e9879"/>
+  <path d="M58 338q142-98 353-35t309 70q80 100-321 104T58 338Z" fill="#b6beaa"/>
+  <ellipse cx="399" cy="381" rx="294" ry="75" fill="#90b0a2"/><ellipse cx="399" cy="380" rx="245" ry="49" fill="none" stroke="#c1d0bb" stroke-width="3"/>
+  <g fill="#858e77"><ellipse cx="128" cy="344" rx="53" ry="27"/><ellipse cx="213" cy="313" rx="52" ry="22"/><ellipse cx="614" cy="326" rx="54" ry="26"/><ellipse cx="700" cy="367" rx="43" ry="27"/><ellipse cx="541" cy="451" rx="49" ry="20"/><ellipse cx="223" cy="448" rx="52" ry="21"/></g>
+  <g fill="none" stroke="#eceddb" stroke-width="9" stroke-linecap="round" opacity=".75"><path d="M299 332q-20-30 4-58t-2-57m89 100q-23-31 2-59t0-57m100 133q-23-31 2-59t0-57"/></g>
+  <path d="M52 312V105m-28 94h58m-54-47h49m653 159V81m-27 105h55m-52-47h51" stroke="#4e7853" stroke-width="11"/>
+  <g fill="#6d8b61"><ellipse cx="38" cy="160" rx="35" ry="10" transform="rotate(-28 38 160)"/><ellipse cx="750" cy="140" rx="39" ry="11" transform="rotate(22 750 140)"/></g>
+</svg>
