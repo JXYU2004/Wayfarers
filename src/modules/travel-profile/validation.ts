@@ -118,14 +118,14 @@ export const profileSchema = tripDetailsSchema
   .and(styleSchema)
   .and(practicalSchema);
 export const submissionSchema = z.object({
-  profileId: z.uuid(),
-  sessionId: z.uuid(),
   profile: profileSchema,
 });
 // PostgreSQL timestamps include a UTC offset and may have microsecond precision.
 export const savedProfileSchema = z.object({
   id: z.uuid(),
   createdAt: z.iso.datetime({ offset: true }),
+  updatedAt: z.iso.datetime({ offset: true }),
+  answers: profileSchema,
 });
 export const persistedDraftSchema = z.object({
   version: z.literal(1),
@@ -134,6 +134,28 @@ export const persistedDraftSchema = z.object({
   profile: draftProfileSchema,
   step: z.number().int().min(0).max(4),
 });
+
+const profileReferenceSchema = savedProfileSchema.omit({ answers: true });
+export const recoveryDraftSchema = z
+  .object({
+    version: z.literal(2),
+    draftId: z.uuid(),
+    revision: z.uuid(),
+    modifiedAt: z.iso.datetime(),
+    ownerId: z.uuid().nullable(),
+    origin: z.enum(["pre-auth", "owned", "legacy"]),
+    baseline: profileReferenceSchema.nullable(),
+    profile: draftProfileSchema,
+    step: z.number().int().min(0).max(4),
+  })
+  .superRefine((draft, ctx) => {
+    if (
+      (draft.ownerId !== null) !== (draft.origin === "owned") ||
+      (draft.baseline && draft.baseline.id !== draft.ownerId)
+    ) {
+      ctx.addIssue({ code: "custom", message: "Draft ownership and baseline must agree." });
+    }
+  });
 
 export function validationErrors(error: z.ZodError, prefix = ""): FieldErrors {
   const errors: Record<string, string> = {};

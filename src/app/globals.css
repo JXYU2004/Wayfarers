@@ -922,6 +922,25 @@ h2 {
   margin-top: 17px;
   font-size: 11px;
 }
+.draft-choice {
+  padding: 20px;
+  margin-bottom: 24px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--sage);
+}
+.draft-choice p {
+  margin-top: 12px;
+  font-size: 13px;
+  line-height: 1.7;
+}
+.draft-choice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  margin-top: 16px;
+}
 .success-card {
   padding: 24px 0;
 }

@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { submitTravelProfile } from "@/modules/travel-profile/server";
+import { loadTravelProfile, submitTravelProfile } from "@/modules/travel-profile/server";
 
 export const runtime = "nodejs";
 const headers = { "Cache-Control": "no-store" };
 
-export async function POST(request: NextRequest) {
+function rejectOrigin(request: NextRequest) {
   const origin = request.headers.get("origin");
   if (origin) {
     // Next.js can use an internal hostname in request.url. Compare the browser's
@@ -25,6 +25,41 @@ export async function POST(request: NextRequest) {
         { status: 403, headers },
       );
   }
+  return null;
+}
+
+export async function GET(request: NextRequest) {
+  const rejected = rejectOrigin(request);
+  if (rejected) return rejected;
+  const result = await loadTravelProfile();
+  switch (result.kind) {
+    case "loaded":
+      return NextResponse.json({ profile: result.profile }, { status: 200, headers });
+    case "unauthenticated":
+      return NextResponse.json(
+        { code: "AUTH_REQUIRED", message: "Your browser session could not be verified." },
+        { status: 401, headers },
+      );
+    case "unavailable":
+    case "auth-unavailable":
+      return NextResponse.json(
+        {
+          code: result.kind === "unavailable" ? "DATABASE_NOT_CONFIGURED" : "AUTH_UNAVAILABLE",
+          message: "We couldn’t load your saved profile right now. Please try again.",
+        },
+        { status: 503, headers },
+      );
+    case "storage-failed":
+      return NextResponse.json(
+        { message: "We couldn’t load your saved profile right now. Please try again." },
+        { status: 502, headers },
+      );
+  }
+}
+
+export async function POST(request: NextRequest) {
+  const rejected = rejectOrigin(request);
+  if (rejected) return rejected;
   if (!request.headers.get("content-type")?.includes("application/json")) {
     return NextResponse.json(
       { message: "Send your travel profile as JSON." },
@@ -65,8 +100,41 @@ export async function POST(request: NextRequest) {
         },
         { status: 503, headers },
       );
+    case "rate-limited":
+      return NextResponse.json(
+        {
+          code: "SAVE_RATE_LIMITED",
+          message: `Too many save attempts. Your answers are still here. Try again in ${result.retryAfter} seconds.`,
+        },
+        { status: 429, headers: { ...headers, "Retry-After": String(result.retryAfter) } },
+      );
+    case "limiter-unavailable":
+      return NextResponse.json(
+        {
+          message:
+            "We couldn’t save right now. Your draft is still here. Please try again shortly.",
+        },
+        { status: 503, headers },
+      );
     case "saved":
-      return NextResponse.json({ profile: result.profile }, { status: 201, headers });
+      return NextResponse.json({ profile: result.profile }, { status: 200, headers });
+    case "unauthenticated":
+      return NextResponse.json(
+        {
+          code: "AUTH_REQUIRED",
+          message: "Your browser session could not be verified. Your draft is still here.",
+        },
+        { status: 401, headers },
+      );
+    case "auth-unavailable":
+      return NextResponse.json(
+        {
+          code: "AUTH_UNAVAILABLE",
+          message:
+            "We couldn’t verify your session right now. Your draft is still here. Please try again.",
+        },
+        { status: 503, headers },
+      );
     case "storage-failed":
       return NextResponse.json(
         {

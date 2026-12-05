@@ -1,16 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { z } from "zod";
 import { defaultProfile, steps } from "../travel-options";
-import {
-  persistedDraftSchema,
-  profileSchema,
-  savedProfileSchema,
-  stepSchemas,
-  validationErrors,
-} from "../contract";
+import { profileSchema, savedProfileSchema, stepSchemas, validationErrors } from "../contract";
 import type { FieldErrors, SavedProfile, TravelProfile } from "../contract";
 import { BrandMark, Icon } from "@/components/ui/Icon";
 import { ProgressIndicator } from "./ProgressIndicator";
@@ -19,9 +13,29 @@ import { TravelInterests } from "./TravelInterests";
 import { TravelStyle } from "./TravelStyle";
 import { PracticalPreferences } from "./PracticalPreferences";
 import { ProfileSummary } from "./ProfileSummary";
+import {
+  ensureAnonymousSession,
+  inspectAnonymousSession,
+  getVerifiedOwnerId,
+  type BrowserIdentityState,
+} from "@/lib/supabase/client";
+import { BrowserSessionLostError } from "@/lib/supabase/errors";
 
-const DRAFT_KEY = "wayfarers:travel-profile:v1";
-const SESSION_KEY = "wayfarers:anonymous-session";
+import {
+  baselineChanged,
+  discardDraft,
+  draftContext,
+  draftEntry,
+  draftStep,
+  matchingDraft,
+  prepareDraft,
+  profileReference,
+  readDrafts,
+  storeDraft,
+  type Draft,
+  type StoredDraft,
+} from "../drafts";
+
 const headings = [
   "Trip details",
   "Travel interests",
@@ -31,17 +45,30 @@ const headings = [
 ];
 interface SurveyState {
   profile: TravelProfile;
-  profileId: string;
-  sessionId: string;
   step: number;
   ready: boolean;
+}
+
+async function fetchSavedProfile(
+  ownerId: string,
+  signal: AbortSignal,
+): Promise<SavedProfile | null> {
+  const response = await fetch("/api/trips", { cache: "no-store", signal });
+  const data = await response.json();
+  if (data.code === "AUTH_REQUIRED") throw new BrowserSessionLostError();
+  if (!response.ok) throw new Error("We couldn’t load your saved profile. Please try again.");
+  const confirmed = z.object({ profile: savedProfileSchema.nullable() }).safeParse(data);
+  if (!confirmed.success)
+    throw new Error("We couldn’t confirm your saved profile. Please try again.");
+  const loaded = confirmed.data.profile;
+  if (loaded && loaded.id !== ownerId)
+    throw new Error("Your browser identity changed. Please retry opening your profile.");
+  return loaded;
 }
 
 export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean }) {
   const [survey, setSurvey] = useState<SurveyState>({
     profile: defaultProfile,
-    profileId: "",
-    sessionId: "",
     step: 0,
     ready: false,
   });
@@ -49,85 +76,244 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
   const [editing, setEditing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
+  const [sessionLost, setSessionLost] = useState(false);
   const [saved, setSaved] = useState<SavedProfile | null>(null);
+  const [dirty, setDirty] = useState(false);
   const [draftStatus, setDraftStatus] = useState("Preparing your draft…");
   const [storageAvailable, setStorageAvailable] = useState(true);
+  const [draftNotice, setDraftNotice] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const [loadStatus, setLoadStatus] = useState("");
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [recovery, setRecovery] = useState<{
+    entry: StoredDraft;
+    saved: SavedProfile | null;
+    stale: boolean;
+  } | null>(null);
+  const choiceHeadingRef = useRef<HTMLHeadingElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const errorRef = useRef<HTMLDivElement>(null);
   const aboutRef = useRef<HTMLDialogElement>(null);
   const requestInFlight = useRef(false);
+  const drafts = useRef(draftContext());
+  const initialIdentity = useRef<BrowserIdentityState | null>(null);
   const { profile, step } = survey;
 
-  useEffect(() => {
-    let initial: SurveyState = {
-      profile: structuredClone(defaultProfile),
-      profileId: crypto.randomUUID(),
-      sessionId: crypto.randomUUID(),
-      step: 0,
-      ready: true,
-    };
+  const persist = useCallback((draft: Draft) => {
     try {
-      const raw = localStorage.getItem(DRAFT_KEY);
-      const result = raw ? persistedDraftSchema.safeParse(JSON.parse(raw)) : null;
-      const existingSession = localStorage.getItem(SESSION_KEY);
-      if (result?.success) {
-        const restored = result.data;
-        // An incomplete/corrupted draft must never jump straight to review.
-        const firstInvalid = stepSchemas.findIndex(
-          (schema) => !schema.safeParse(restored.profile).success,
-        );
-        initial = {
-          ...restored,
-          step: firstInvalid >= 0 ? Math.min(restored.step, firstInvalid) : restored.step,
-          ready: true,
-        };
-      } else if (existingSession && z.uuid().safeParse(existingSession).success)
-        initial.sessionId = existingSession;
-      localStorage.setItem(SESSION_KEY, initial.sessionId);
+      drafts.current.stored = storeDraft(draft, drafts.current.stored);
+      setStorageAvailable(true);
+      setDraftStatus("Draft saved on this device");
     } catch {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- Report browser storage availability after hydration.
       setStorageAvailable(false);
+      setDraftStatus("Draft available for this visit");
     }
-    setSurvey(initial);
+  }, []);
+
+  const applySaved = useCallback((loaded: SavedProfile | null) => {
+    drafts.current.active = null;
+    drafts.current.stored = null;
+    drafts.current.baseline = profileReference(loaded);
+    setSaved(loaded);
+    setSurvey({
+      profile: loaded?.answers ?? structuredClone(defaultProfile),
+      step: loaded ? 4 : 0,
+      ready: true,
+    });
+    setDirty(false);
+    setDraftStatus(
+      loaded
+        ? "Saved to your profile"
+        : "No saved profile yet. Your answers will be saved on this device as you fill them in.",
+    );
+    setLoadStatus(loaded ? "Your saved profile has been restored." : "");
   }, []);
 
   useEffect(() => {
-    if (!survey.ready || saved) return;
-    const timer = window.setTimeout(() => {
+    const controller = new AbortController();
+    async function openProfile() {
+      await Promise.resolve();
+      if (controller.signal.aborted) return;
+      setSurvey((current) => ({ ...current, ready: false }));
+      initialIdentity.current = null;
+      drafts.current.snapshotLoaded = false;
+      setLoadError("");
+      setLoadStatus("Opening your travel profile…");
+      let awaitingChoice = false;
       try {
-        localStorage.setItem(
-          DRAFT_KEY,
-          JSON.stringify({
-            version: 1,
-            profile: survey.profile,
-            profileId: survey.profileId,
-            sessionId: survey.sessionId,
-            step: survey.step,
-          }),
-        );
-        setDraftStatus("Draft saved on this device");
-        setStorageAvailable(true);
-      } catch {
-        setDraftStatus("Draft available for this visit");
-        setStorageAvailable(false);
+        let identity = databaseConfigured ? await inspectAnonymousSession() : "absent";
+        let ownerId: string | null = null;
+        if (identity === "available") {
+          try {
+            ownerId = await getVerifiedOwnerId();
+          } catch (error) {
+            if (error instanceof BrowserSessionLostError) identity = "lost";
+            else throw error;
+          }
+        }
+        if (controller.signal.aborted) return;
+        initialIdentity.current = identity;
+        const context = drafts.current;
+        if (context.active?.ownerId && ownerId && context.active.ownerId !== ownerId) {
+          persist(context.active);
+          if (!context.stored || context.stored.draft.revision !== context.active.revision)
+            throw new Error(
+              "Keep this tab open: your previous identity’s edits could not be stored.",
+            );
+          context.active = null;
+          context.stored = null;
+          context.baseline = null;
+          setSaved(null);
+          setDirty(false);
+          setSurvey({ profile: structuredClone(defaultProfile), step: 0, ready: false });
+        }
+        let entries: StoredDraft[] = [];
+        try {
+          const result = readDrafts();
+          entries = result.entries;
+          setStorageAvailable(true);
+          setDraftNotice(
+            result.corrupt
+              ? "An unreadable draft was kept on this device. You can use the saved profile or continue with new answers."
+              : "",
+          );
+        } catch {
+          setStorageAvailable(false);
+        }
+        const entry = context.active
+          ? context.stored?.draft.revision === context.active.revision
+            ? context.stored
+            : draftEntry(context.active)
+          : matchingDraft(entries, ownerId, identity === "lost");
+        if (!entry && entries.some(({ draft }) => draft.ownerId && draft.ownerId !== ownerId))
+          setDraftNotice(
+            "Unfinished answers from another identity are kept on this device and will not be used for this profile.",
+          );
+        context.ownerId = identity === "lost" && entry ? entry.draft.ownerId : ownerId;
+        if (entry) {
+          context.active = entry.draft;
+          context.stored ??= entry;
+          context.baseline = entry.draft.baseline;
+          // Owned drafts are applied only after identity verification. Unknown
+          // legacy/pre-auth drafts need confirmation before attaching to an owner.
+          if (
+            entry.draft.origin !== "legacy" &&
+            (entry.draft.ownerId === ownerId || identity === "lost")
+          ) {
+            setSurvey({
+              profile: entry.draft.profile,
+              step: draftStep(entry.draft.profile, entry.draft.step),
+              ready: false,
+            });
+            setDirty(true);
+          }
+        }
+        let loaded: SavedProfile | null = null;
+        if (identity === "available") {
+          loaded = await fetchSavedProfile(
+            ownerId!,
+            AbortSignal.any([controller.signal, AbortSignal.timeout(20_000)]),
+          );
+        }
+        if (controller.signal.aborted) return;
+        context.snapshotLoaded = identity !== "lost";
+        if (
+          entry &&
+          (entry.draft.origin === "legacy" ||
+            (identity !== "lost" &&
+              (loaded || entry.draft.ownerId !== ownerId || baselineChanged(entry.draft, loaded))))
+        ) {
+          awaitingChoice = true;
+          setRecovery({ entry, saved: loaded, stale: baselineChanged(entry.draft, loaded) });
+          setDraftStatus("Choose which answers to use before continuing.");
+          setLoadStatus("");
+        } else if (entry) {
+          setLoadStatus("");
+        } else {
+          applySaved(loaded);
+        }
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        setLoadStatus("");
+        if (error instanceof BrowserSessionLostError) initialIdentity.current = "lost";
+        else
+          setLoadError(
+            error instanceof Error && error.name !== "TypeError" && error.name !== "TimeoutError"
+              ? error.message
+              : "We couldn’t open your profile. Your answers are still here. Please try again.",
+          );
+      } finally {
+        if (!controller.signal.aborted)
+          setSurvey((current) => ({
+            ...current,
+            ready: drafts.current.active?.origin !== "legacy" || awaitingChoice,
+          }));
       }
+    }
+    void openProfile();
+    return () => controller.abort();
+  }, [databaseConfigured, loadAttempt, applySaved, persist]);
+
+  useEffect(() => {
+    if (recovery) choiceHeadingRef.current?.focus();
+  }, [recovery]);
+
+  useEffect(() => {
+    if (!survey.ready || !dirty || recovery) return;
+    const draft = prepareDraft(drafts.current, survey.profile, survey.step);
+    drafts.current.active = draft;
+    const timer = window.setTimeout(() => {
+      if (drafts.current.active?.revision === draft.revision) persist(draft);
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [survey, saved]);
+  }, [survey, dirty, recovery, persist]);
+
+  function chooseAnswers(source: "draft" | "saved") {
+    if (!recovery || requestInFlight.current) return;
+    const context = drafts.current;
+    if (source === "saved") {
+      try {
+        discardDraft(recovery.entry);
+        if (context.stored && context.stored.key !== recovery.entry.key)
+          discardDraft(context.stored);
+      } catch {
+        setStorageAvailable(false);
+      }
+      applySaved(recovery.saved);
+    } else {
+      context.baseline = profileReference(recovery.saved);
+      const draft = prepareDraft(
+        context,
+        recovery.entry.draft.profile,
+        draftStep(recovery.entry.draft.profile, recovery.entry.draft.step),
+      );
+      context.active = draft;
+      persist(draft);
+      setSaved(recovery.saved);
+      setSurvey({ profile: draft.profile, step: draft.step, ready: true });
+      setDirty(true);
+      setLoadStatus("Your unfinished answers have been resumed. Save when you’re ready.");
+    }
+    setErrors({});
+    setEditing(false);
+    setSubmitError("");
+    setLoadError("");
+    setRecovery(null);
+    requestAnimationFrame(() => headingRef.current?.focus());
+  }
 
   function update<K extends keyof TravelProfile>(key: K, value: TravelProfile[K]) {
-    setSurvey((current) => ({
-      ...current,
-      profile: { ...current.profile, [key]: value },
-      profileId: crypto.randomUUID(),
-    }));
+    setSurvey((current) => ({ ...current, profile: { ...current.profile, [key]: value } }));
+    setDirty(true);
+    if (drafts.current.snapshotLoaded) setLoadError("");
+    setLoadStatus("");
     setErrors((current) => ({ ...current, [key]: undefined }));
     setSubmitError("");
     setDraftStatus("Saving your draft…");
   }
 
   function navigate(target: number) {
-    if (requestInFlight.current) return;
+    if (requestInFlight.current || !survey.ready || recovery) return;
     setSurvey((current) => ({ ...current, step: target }));
     setErrors({});
     setSubmitError("");
@@ -149,48 +335,109 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
     return true;
   }
 
-  async function submitProfile() {
-    if (requestInFlight.current) return;
+  async function submitProfile(startFresh = false) {
+    if (requestInFlight.current || !survey.ready || recovery) return;
     const result = profileSchema.safeParse(profile);
     if (!result.success) {
-      const invalidStep = stepSchemas.findIndex((schema) => !schema.safeParse(profile).success);
-      navigate(Math.max(0, invalidStep));
+      navigate(
+        Math.max(
+          0,
+          stepSchemas.findIndex((schema) => !schema.safeParse(profile).success),
+        ),
+      );
       setErrors(validationErrors(result.error));
       return;
     }
     requestInFlight.current = true;
     setSubmitting(true);
+    setLoadStatus("");
     setSubmitError("");
+    const context = drafts.current;
+    context.active = prepareDraft(context, profile, step);
+    persist(context.active);
     try {
+      if (databaseConfigured) {
+        const establishing = startFresh || initialIdentity.current === "absent";
+        if (establishing) await ensureAnonymousSession(startFresh);
+        else if (initialIdentity.current === "lost") throw new BrowserSessionLostError();
+        else if (!context.snapshotLoaded || initialIdentity.current === null)
+          throw new Error(
+            "Please retry opening your profile before saving. Your draft is still here.",
+          );
+        const ownerId = await getVerifiedOwnerId();
+        if (context.ownerId && context.ownerId !== ownerId && !startFresh)
+          throw new Error(
+            "Your browser identity changed. Retry opening your profile; your previous edits are kept on this device.",
+          );
+        initialIdentity.current = "available";
+        if (establishing) {
+          context.ownerId = ownerId;
+          context.baseline = null;
+          context.active = prepareDraft(context, profile, step);
+          persist(context.active);
+          context.snapshotLoaded = false;
+          const snapshot = await fetchSavedProfile(ownerId, AbortSignal.timeout(20_000));
+          context.snapshotLoaded = true;
+          if (snapshot) {
+            setRecovery({ entry: draftEntry(context.active), saved: snapshot, stale: false });
+            return;
+          }
+          context.baseline = profileReference(snapshot);
+          if (startFresh) setSaved(null);
+        }
+        context.ownerId = ownerId;
+        context.active = prepareDraft(context, profile, step);
+        persist(context.active);
+      }
+      const submitted = context.active;
+      const previous = context.stored;
       const response = await fetch("/api/trips", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          profileId: survey.profileId,
-          sessionId: survey.sessionId,
-          profile: result.data,
-        }),
+        body: JSON.stringify({ profile: result.data }),
         signal: AbortSignal.timeout(20_000),
       });
       const data = await response.json();
+      if (data.code === "AUTH_REQUIRED") throw new BrowserSessionLostError();
       if (!response.ok)
         throw new Error(data.message || "We couldn’t save your profile. Please try again.");
-      const confirmed = savedProfileSchema.safeParse(data.profile);
-      if (!confirmed.success)
+      const parsed = savedProfileSchema.safeParse(data.profile);
+      if (!parsed.success)
         throw new Error("We couldn’t confirm that your profile was saved. Please try again.");
-      setSaved(confirmed.data);
+      const confirmed = parsed.data;
+      if (databaseConfigured && confirmed.id !== context.ownerId)
+        throw new Error("We couldn’t confirm the saved profile owner. Your draft is still here.");
+      context.ownerId = confirmed.id;
       try {
-        localStorage.removeItem(DRAFT_KEY);
+        discardDraft(draftEntry(submitted));
+        if (previous && previous.draft.draftId === submitted.draftId) discardDraft(previous);
       } catch {
-        /* The saved confirmation remains valid if storage is blocked. */
+        setStorageAvailable(false);
+      }
+      setSaved(confirmed);
+      setSessionLost(false);
+      setLoadError("");
+      if (context.active?.revision === submitted.revision) {
+        context.active = null;
+        context.stored = null;
+        context.baseline = profileReference(confirmed);
+        setSurvey((current) => ({ ...current, profile: confirmed.answers }));
+        setDirty(false);
+        setDraftStatus("Saved to your profile");
       }
       requestAnimationFrame(() => headingRef.current?.focus());
     } catch (error) {
-      setSubmitError(
+      const lost = error instanceof BrowserSessionLostError;
+      if (lost) initialIdentity.current = "lost";
+      setSessionLost(lost);
+      const message =
         error instanceof Error && error.name !== "TimeoutError" && error.name !== "TypeError"
           ? error.message
-          : "We couldn’t reach the server. Your draft is still here. Check your connection and try again.",
-      );
+          : "We couldn’t reach the server. Your draft is still here. Check your connection and try again.";
+      if (!lost && !context.snapshotLoaded && initialIdentity.current === "available") {
+        setLoadError(message);
+        setSubmitError("");
+      } else setSubmitError(message);
       requestAnimationFrame(() => errorRef.current?.focus());
     } finally {
       requestInFlight.current = false;
@@ -210,17 +457,16 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
     }
   }
 
-  function startAnother() {
-    setSurvey((current) => ({
-      ...current,
-      profile: structuredClone(defaultProfile),
-      profileId: crypto.randomUUID(),
-      step: 0,
-    }));
-    setSaved(null);
+  function resetAnswers() {
+    if (requestInFlight.current || recovery) return;
+    setSurvey((current) => ({ ...current, profile: structuredClone(defaultProfile), step: 0 }));
+    setDirty(true);
+    setLoadStatus("");
+    setDraftStatus("Saving your draft…");
     setErrors({});
     setEditing(false);
     setSubmitError("");
+    setSessionLost(false);
     requestAnimationFrame(() => headingRef.current?.focus());
   }
 
@@ -254,15 +500,58 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
           <div className="page-intro">
             <h1>Plan your trip</h1>
           </div>
-          {saved ? (
-            <section className="success-card">
-              <Icon name="check" size={24} />
-              <h2 ref={headingRef} tabIndex={-1}>
-                Your travel profile is ready.
+          {loadStatus && <p role="status">{loadStatus}</p>}
+          {draftNotice && <p role="status">{draftNotice}</p>}
+          {loadError && (
+            <div className="submission-error" role="alert">
+              <p>{loadError}</p>
+              <button
+                type="button"
+                className="button-back"
+                onClick={() => setLoadAttempt((attempt) => attempt + 1)}
+              >
+                Retry opening profile
+              </button>
+            </div>
+          )}
+          {recovery && (
+            <section className="draft-choice" aria-labelledby="draft-choice-heading">
+              <h2 id="draft-choice-heading" ref={choiceHeadingRef} tabIndex={-1}>
+                Choose which answers to use
               </h2>
               <p>
-                Your preferences for <strong>{profile.destinations.join(" & ")}</strong> have been
-                saved.
+                {recovery.entry.draft.origin === "legacy"
+                  ? "This older draft has no verified owner or saved-version information. Resume only if these are your answers."
+                  : "You have unfinished answers on this device. Resume them, or use the saved version instead."}
+                {recovery.stale &&
+                  " The saved version changed since this draft began. Resuming and saving these older answers will replace that saved version."}
+              </p>
+              <div className="draft-choice-actions">
+                <button
+                  type="button"
+                  className="button-primary"
+                  onClick={() => chooseAnswers("draft")}
+                >
+                  Resume unfinished answers
+                </button>
+                <button
+                  type="button"
+                  className="button-back"
+                  onClick={() => chooseAnswers("saved")}
+                >
+                  {recovery.saved ? "Load saved version" : "Start with default answers"}
+                </button>
+              </div>
+            </section>
+          )}
+          {saved && (
+            <section className="success-card">
+              <Icon name="check" size={24} />
+              <h2>{dirty ? "Unsaved changes" : "Your travel profile is ready."}</h2>
+              <p>
+                {dirty
+                  ? "Save again to replace your saved answers with these changes."
+                  : "Your answers are saved. You can keep editing below and save again."}
               </p>
               <div className="saved-reference">
                 <div>
@@ -272,118 +561,141 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
               <p className="success-footnote">
                 This is your travel profile. No itinerary or recommendations have been generated.
               </p>
-              <button type="button" className="button-primary" onClick={startAnother}>
-                Plan another trip
-                <Icon name="arrowRight" size={17} />
+              <p className="success-footnote">
+                Your profile is saved in this browser. Clearing site data may delete your saved
+                profile.
+              </p>
+              <p className="success-footnote">
+                Resetting clears this form. Your saved answers change only when you save again.
+              </p>
+              <button
+                type="button"
+                className="button-back"
+                disabled={submitting}
+                onClick={resetAnswers}
+              >
+                Reset answers
               </button>
             </section>
-          ) : (
-            <>
-              <div className="progress-line">
-                <ProgressIndicator current={step} onNavigate={(target) => navigate(target)} />
-              </div>
-              <div className="form-workspace" id="journey-start">
-                <section className="profile-form" aria-labelledby="step-heading">
-                  <div className="form-heading">
-                    <h2 id="step-heading" ref={headingRef} tabIndex={-1}>
-                      {headings[step]}
-                    </h2>
-                    <span className="step-count">
-                      {step === 4 ? "4 steps complete" : `Step ${step + 1} of ${steps.length}`}
-                    </span>
-                  </div>
-                  <form noValidate onSubmit={handleNext} aria-busy={submitting}>
-                    <fieldset
-                      className="form-content-fieldset"
-                      disabled={submitting || !survey.ready}
-                    >
-                      <div key={step} className="step-transition">
-                        {step === 0 && (
-                          <TripDetails profile={profile} update={update} errors={errors} />
-                        )}
-                        {step === 1 && (
-                          <TravelInterests profile={profile} update={update} errors={errors} />
-                        )}
-                        {step === 2 && (
-                          <TravelStyle profile={profile} update={update} errors={errors} />
-                        )}
-                        {step === 3 && (
-                          <PracticalPreferences profile={profile} update={update} errors={errors} />
-                        )}
-                        {step === 4 && (
-                          <ProfileSummary
-                            profile={profile}
-                            onEdit={(target) => {
-                              setEditing(true);
-                              navigate(target);
-                            }}
-                          />
-                        )}
-                      </div>
-                      {!databaseConfigured && step === 4 && (
-                        <div className="development-note">
-                          <Icon name="info" size={16} />
-                          <p>
-                            Database saving is unavailable in this preview. You can keep editing
-                            your draft.
-                          </p>
-                        </div>
-                      )}
-                      {submitError && (
-                        <div className="submission-error" ref={errorRef} tabIndex={-1} role="alert">
-                          <Icon name="info" size={18} />
-                          <p>{submitError}</p>
-                        </div>
-                      )}
-                      <div className="form-actions">
-                        <div>
-                          {step > 0 ? (
-                            <button
-                              className="button-back"
-                              type="button"
-                              onClick={() => navigate(step - 1)}
-                            >
-                              <Icon name="arrowLeft" size={16} />
-                              Back
-                            </button>
-                          ) : (
-                            <span className="required-note">
-                              <span className="required">*</span> Required fields
-                            </span>
-                          )}
-                        </div>
-                        <button className="button-primary" type="submit">
-                          {submitting ? (
-                            <>
-                              <Icon name="loader" size={17} className="spin" />
-                              Saving profile…
-                            </>
-                          ) : (
-                            <>
-                              {step === 4
-                                ? "Save travel profile"
-                                : editing
-                                  ? "Save & return to review"
-                                  : step === 3
-                                    ? "Review my profile"
-                                    : "Continue"}
-                              <Icon name={step === 4 ? "check" : "arrowRight"} size={17} />
-                            </>
-                          )}
-                        </button>
-                      </div>
-                    </fieldset>
-                  </form>
-                  <div className="draft-status" aria-live="polite">
-                    <Icon name={storageAvailable ? "check" : "info"} size={13} />
-                    {storageAvailable
-                      ? draftStatus
-                      : "Browser storage is unavailable. Keep this tab open to retain your draft."}
-                  </div>
-                </section>
-              </div>
-            </>
           )}
+          <>
+            <div className="progress-line">
+              <ProgressIndicator current={step} onNavigate={(target) => navigate(target)} />
+            </div>
+            <div className="form-workspace" id="journey-start">
+              <section className="profile-form" aria-labelledby="step-heading">
+                <div className="form-heading">
+                  <h2 id="step-heading" ref={headingRef} tabIndex={-1}>
+                    {headings[step]}
+                  </h2>
+                  <span className="step-count">
+                    {step === 4 ? "4 steps complete" : `Step ${step + 1} of ${steps.length}`}
+                  </span>
+                </div>
+                <form noValidate onSubmit={handleNext} aria-busy={submitting || !survey.ready}>
+                  <fieldset
+                    className="form-content-fieldset"
+                    disabled={submitting || !survey.ready || recovery !== null}
+                  >
+                    <div key={step} className="step-transition">
+                      {step === 0 && (
+                        <TripDetails profile={profile} update={update} errors={errors} />
+                      )}
+                      {step === 1 && (
+                        <TravelInterests profile={profile} update={update} errors={errors} />
+                      )}
+                      {step === 2 && (
+                        <TravelStyle profile={profile} update={update} errors={errors} />
+                      )}
+                      {step === 3 && (
+                        <PracticalPreferences profile={profile} update={update} errors={errors} />
+                      )}
+                      {step === 4 && (
+                        <ProfileSummary
+                          profile={profile}
+                          onEdit={(target) => {
+                            setEditing(true);
+                            navigate(target);
+                          }}
+                        />
+                      )}
+                    </div>
+                    {!databaseConfigured && step === 4 && (
+                      <div className="development-note">
+                        <Icon name="info" size={16} />
+                        <p>
+                          Database saving is unavailable in this preview. You can keep editing your
+                          draft.
+                        </p>
+                      </div>
+                    )}
+                    {submitError && (
+                      <div className="submission-error" ref={errorRef} tabIndex={-1} role="alert">
+                        <Icon name="info" size={18} />
+                        <p>{submitError}</p>
+                        {sessionLost && (
+                          <button
+                            className="button-back"
+                            type="button"
+                            onClick={() => void submitProfile(true)}
+                          >
+                            Start a new session and save this draft
+                          </button>
+                        )}
+                      </div>
+                    )}
+                    <div className="form-actions">
+                      <div>
+                        {step > 0 ? (
+                          <button
+                            className="button-back"
+                            type="button"
+                            onClick={() => navigate(step - 1)}
+                          >
+                            <Icon name="arrowLeft" size={16} />
+                            Back
+                          </button>
+                        ) : (
+                          <span className="required-note">
+                            <span className="required">*</span> Required fields
+                          </span>
+                        )}
+                      </div>
+                      <button className="button-primary" type="submit">
+                        {submitting ? (
+                          <>
+                            <Icon name="loader" size={17} className="spin" />
+                            Saving profile…
+                          </>
+                        ) : (
+                          <>
+                            {step === 4
+                              ? "Save travel profile"
+                              : editing
+                                ? "Save & return to review"
+                                : step === 3
+                                  ? "Review my profile"
+                                  : "Continue"}
+                            <Icon name={step === 4 ? "check" : "arrowRight"} size={17} />
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </fieldset>
+                </form>
+                <div className="draft-status" aria-live="polite">
+                  <Icon name={storageAvailable ? "check" : "info"} size={13} />
+                  {submitting
+                    ? "Saving profile…"
+                    : storageAvailable
+                      ? !dirty && saved
+                        ? "Saved to your profile"
+                        : draftStatus
+                      : "Browser storage is unavailable. Keep this tab open to retain your draft."}
+                </div>
+              </section>
+            </div>
+          </>
         </main>
       </div>
       <dialog ref={aboutRef} className="about-dialog">
@@ -402,7 +714,8 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
         </p>
         <p>
           Your draft is saved on this device when browser storage is available. No account is
-          needed. Saving a completed profile also stores an anonymous session identifier.
+          needed. Saving creates an anonymous identity remembered by this browser’s session. Your
+          profile is saved in this browser. Clearing site data may delete your saved profile.
         </p>
         <p>This stage only collects your preferences. It does not generate an itinerary.</p>
         <button className="button-primary" type="button" onClick={() => aboutRef.current?.close()}>

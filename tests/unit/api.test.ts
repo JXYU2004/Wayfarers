@@ -1,13 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import type { SubmissionResult } from "@/modules/travel-profile/server";
-import { profileId, sessionId, validProfile } from "../fixtures";
+import type { RetrievalResult, SubmissionResult } from "@/modules/travel-profile/server";
+import { confirmedProfile, profileId, sessionId, validProfile } from "../fixtures";
 
 const submission = vi.hoisted(() => ({
   submitTravelProfile: vi.fn<(body: unknown) => Promise<SubmissionResult>>(),
+  loadTravelProfile: vi.fn<() => Promise<RetrievalResult>>(),
 }));
 vi.mock("@/modules/travel-profile/server", () => submission);
-import { POST } from "@/app/api/trips/route";
+import { GET, POST } from "@/app/api/trips/route";
 
 function request(
   body: unknown = { profileId, sessionId, profile: validProfile() },
@@ -19,6 +20,44 @@ function request(
     body: JSON.stringify(body),
   });
 }
+
+describe("GET /api/trips", () => {
+  beforeEach(() => vi.resetAllMocks());
+  it.each([null, confirmedProfile()])(
+    "returns the module's profile without a caller-supplied owner",
+    async (profile) => {
+      submission.loadTravelProfile.mockResolvedValue({ kind: "loaded", profile });
+      const response = await GET(
+        new NextRequest(`http://localhost:3000/api/trips?user_id=${sessionId}`),
+      );
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ profile });
+      expect(response.headers.get("cache-control")).toContain("no-store");
+      expect(submission.loadTravelProfile).toHaveBeenCalledExactlyOnceWith();
+    },
+  );
+  it.each([
+    { kind: "unauthenticated" as const, status: 401 },
+    { kind: "unavailable" as const, status: 503 },
+    { kind: "auth-unavailable" as const, status: 503 },
+    { kind: "storage-failed" as const, status: 502 },
+  ])("returns a safe uncached error for $kind", async ({ kind, status }) => {
+    submission.loadTravelProfile.mockResolvedValue({ kind });
+    const response = await GET(new NextRequest("http://localhost:3000/api/trips"));
+    expect(response.status).toBe(status);
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    expect(await response.json()).not.toHaveProperty("profile");
+  });
+  it("rejects a mismatched Origin before reading", async () => {
+    const response = await GET(
+      new NextRequest("http://localhost:3000/api/trips", {
+        headers: { origin: "https://other.example" },
+      }),
+    );
+    expect(response.status).toBe(403);
+    expect(submission.loadTravelProfile).not.toHaveBeenCalled();
+  });
+});
 
 describe("POST /api/trips", () => {
   beforeEach(() => {
@@ -50,10 +89,10 @@ describe("POST /api/trips", () => {
     });
   });
   it("maps confirmed module success to the existing saved-reference response", async () => {
-    const saved = { id: profileId, createdAt: "2026-12-01T01:00:00.000Z" };
+    const saved = confirmedProfile();
     submission.submitTravelProfile.mockResolvedValue({ kind: "saved", profile: saved });
     const response = await POST(request());
-    expect(response.status).toBe(201);
+    expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ profile: saved });
     expect(submission.submitTravelProfile).toHaveBeenCalledExactlyOnceWith({
       profileId,
@@ -61,6 +100,17 @@ describe("POST /api/trips", () => {
       profile: validProfile(),
     });
     expect(response.headers.get("cache-control")).toBe("no-store");
+  });
+  it("returns a safe uncached 429 with the retry interval", async () => {
+    submission.submitTravelProfile.mockResolvedValue({ kind: "rate-limited", retryAfter: 12 });
+    const response = await POST(request());
+    expect(response.status).toBe(429);
+    expect(response.headers.get("retry-after")).toBe("12");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.json()).toMatchObject({
+      code: "SAVE_RATE_LIMITED",
+      message: expect.stringContaining("12 seconds"),
+    });
   });
   it("maps module storage failure to the existing retryable error", async () => {
     submission.submitTravelProfile.mockResolvedValue({ kind: "storage-failed" });
@@ -70,6 +120,16 @@ describe("POST /api/trips", () => {
       message:
         "We couldn’t save your profile right now. Your draft is safe in this browser. Please try again in a moment.",
     });
+  });
+  it.each([
+    { kind: "unauthenticated" as const, status: 401, code: "AUTH_REQUIRED" },
+    { kind: "auth-unavailable" as const, status: 503, code: "AUTH_UNAVAILABLE" },
+  ])("maps $kind to a safe uncached response", async ({ kind, status, code }) => {
+    submission.submitTravelProfile.mockResolvedValue({ kind });
+    const response = await POST(request());
+    expect(response.status).toBe(status);
+    expect(await response.json()).toMatchObject({ code });
+    expect(response.headers.get("cache-control")).toBe("no-store");
   });
   it("rejects cross-origin requests", async () => {
     expect((await POST(request(undefined, { origin: "https://other.example" }))).status).toBe(403);

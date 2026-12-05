@@ -1,6 +1,6 @@
 # Wayfarers Stage 1: personalisation inputs
 
-Implementation inspected on 1 December 2026. This document describes the current four-step form, its request contract, and the supplied Supabase migration. It distinguishes code-supported persistence from a verified live write: **Supabase credentials were unavailable during this work; no live database persistence is claimed.**
+Persistence integration updated on 4 December 2026. This document describes the current four-step form, its request contract, and the supplied Supabase migration. It distinguishes code-supported persistence from a verified live write: **Supabase credentials were unavailable during this work; no live database persistence is claimed.**
 
 ## Source of truth
 
@@ -12,9 +12,11 @@ Implementation inspected on 1 December 2026. This document describes the current
 | Four steps, draft state, review navigation and submit | [`src/modules/travel-profile/ui/Onboarding.tsx`](../src/modules/travel-profile/ui/Onboarding.tsx) and sibling step components   |
 | Request validation and response codes                 | [`src/app/api/trips/route.ts`](../src/app/api/trips/route.ts)                                                                   |
 | Server submission validation and coordination         | [`src/modules/travel-profile/server.ts`](../src/modules/travel-profile/server.ts)                                               |
-| Exact frontend-to-column mapping                      | [`src/modules/travel-profile/storage.ts`](../src/modules/travel-profile/storage.ts)                                             |
-| Intended database schema and access controls          | [`supabase/migrations/20261201000000_create_trip_profiles.sql`](../supabase/migrations/20261201000000_create_trip_profiles.sql) |
+| Whole-questionnaire RPC and response mapping          | [`src/modules/travel-profile/storage.ts`](../src/modules/travel-profile/storage.ts)                                             |
+| Current schema, relational mappings and access controls | [Form schema](form-schema.md) and [factories](form-factories.md) |
 | Copyable, complete request example                    | [`personalisation-example.json`](./personalisation-example.json)                                                                |
+
+SQL owns the current JSON-to-relational mapping, documented in [form-schema.md](form-schema.md#field-mapping). The older snake_case column names in the inventory tables below describe the legacy questionnaire representation; they are not application-side RPC arguments. The current application sends all 23 camelCase questionnaire keys together as p_json.
 
 ## Inventory and intended-scope comparison
 
@@ -22,8 +24,8 @@ The intended scope contains **29 numbered logical fields**, all represented in t
 
 | Intended area                                      | Implemented?             | Persistence and differences                                                                                                                                                                                                             |
 | -------------------------------------------------- | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| All eight trip-detail fields                       | Yes                      | Every value is mapped to a database column. **Fields 5–8 are optional in the intended scope**, but companions and transport are required API keys with valid frontend defaults, and both location endpoints must currently be nonempty. |
-| All eight interest categories, integer scores 0–10 | Yes                      | Stored together as `interest_scores` JSONB. All start at 5; the app cannot tell an untouched default from an explicit score of 5.                                                                                                       |
+| All eight trip-detail fields                       | Yes                      | Every value is retained in Form.json and decomposed by SQL. **Fields 5–8 are optional in the intended scope**, but companions and transport are required API keys with valid frontend defaults, and both location endpoints must currently be nonempty. |
+| All eight interest categories, integer scores 0–10 | Yes                      | Stored in Form.json.interests and decomposed into Interest rows by SQL. All start at 5; the app cannot tell an untouched default from an explicit score of 5.                                                                                                       |
 | Interest presets/personas                          | Yes, five presets        | Applying a preset changes scores and favourites. Its **name is not included** in `TravelProfile`, local-storage drafts or API requests. Its selected appearance is local component state and resets on remount/refresh.                 |
 | Strongest three interests calculated from scores   | Not currently calculated | `topInterests` instead holds exactly three manually starred categories, or a preset's predefined favourites. Scores and favourites can disagree. Preserve both sources; do not describe these stars as a calculated ranking.            |
 | All six travel-style fields                        | Yes                      | Includes optional `styleNotes`, separate from practical notes.                                                                                                                                                                          |
@@ -129,32 +131,30 @@ Adventure **interest** measures how much a user likes the category; adventure **
 
 ## Calculated, technical and future inferred values
 
-| Value                                              | Origin / type / example                                               | Current storage and validation                                                                                              | Recommendation / use                                                                                                                                                                                                                    |
-| -------------------------------------------------- | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Duration                                           | Calculated from date difference; `{ "nights": 7, "days": 8 }`         | Not submitted or stored. UTC date arithmetic avoids daylight-saving drift; days = nights + 1.                               | Calculate when needed; do not collect duration separately.                                                                                                                                                                              |
-| Score-ranked strongest interests                   | Potential calculation, e.g. `food`, `culture`, `hiddenGems`           | **Not implemented**; distinct from manually starred `topInterests`.                                                         | Derive from scores in a consumer. Define deterministic tie handling, such as canonical interest order, and retain equal-score information; an all-5 profile is not evidence of three uniquely strong interests. No extra column needed. |
-| `profileId` → `id`                                 | App-generated UUID, e.g. `ae342f08-5af8-4c45-a4b9-632aa5e2a06d`       | Required UUID in request/draft. Row primary key; SQL also has `gen_random_uuid()` default. A field edit generates a new ID. | Keep for submission identity and idempotent retry.                                                                                                                                                                                      |
-| `sessionId` → `session_id`                         | App-generated anonymous UUID                                          | Required UUID; browser storage plus non-null SQL UUID.                                                                      | Groups profiles from one browser. It is **not authentication** or proof of ownership.                                                                                                                                                   |
-| `createdAt` ← `created_at`                         | Database-generated timestamp, e.g. `2026-12-01T01:00:00.123456+00:00` | Non-null `timestamptz`, SQL default `now()`. Returned in success response; frontend accepts ISO with offset/microseconds.   | Record creation time; never ask users to enter it.                                                                                                                                                                                      |
-| Draft `version` / `step`                           | App state: literal `1` and integer `0..4`                             | Browser-only envelope; 0–3 are steps, 4 is review.                                                                          | Restores the survey, not a personalisation input.                                                                                                                                                                                       |
-| Persona, suitability, semantic place/activity tags | Possible later AI inferences                                          | **No AI calls, inferred profile attributes, destination lookup or itinerary generation exist in Stage 1.**                  | Future AI may interpret explicit answers, with uncertainty and provenance; never overwrite original answers with an inference.                                                                                                          |
+| Value                                              | Origin / type / example                                               | Current storage and validation                                                                                                             | Recommendation / use                                                                                                                                                                                                                    |
+| -------------------------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Duration                                           | Calculated from date difference; `{ "nights": 7, "days": 8 }`         | Not submitted or stored. UTC date arithmetic avoids daylight-saving drift; days = nights + 1.                                              | Calculate when needed; do not collect duration separately.                                                                                                                                                                              |
+| Score-ranked strongest interests                   | Potential calculation, e.g. `food`, `culture`, `hiddenGems`           | **Not implemented**; distinct from manually starred `topInterests`.                                                                        | Derive from scores in a consumer. Define deterministic tie handling, such as canonical interest order, and retain equal-score information; an all-5 profile is not evidence of three uniquely strong interests. No extra column needed. |
+| API `id`; legacy draft `profileId` | Supabase user UUID after a confirmed save | API id is Form.user_id. V1 is imported only after confirmation. V2 stores the verified owner and canonical saved baseline; local fields never authorize API access. | Stable across full Form replacements. |
+| Draft `sessionId` | App-generated legacy UUID | Legacy v1 validation only; no longer written by the current UI. No authentication role. | Supabase cookies carry the actual session credentials. |
+| `createdAt` / `updatedAt` | Database Form timestamps | Returned from the replacement Form; accepts ISO offsets/microseconds. | Not account age; both are generated afresh on full replacement. |
+| Draft `version` / `step`                           | App state: literal `2` and integer `0..4`; legacy `1` imported safely                             | Browser-only envelope; 0–3 are steps, 4 is review.                                                                                         | Restores the survey, not a personalisation input.                                                                                                                                                                                       |
+| Persona, suitability, semantic place/activity tags | Possible later AI inferences                                          | **No AI calls, inferred profile attributes, destination lookup or itinerary generation exist in Stage 1.**                                 | Future AI may interpret explicit answers, with uncertainty and provenance; never overwrite original answers with an inference.                                                                                                          |
 
 ## Data flow and submission contract
 
 1. Controls update the single `TravelProfile` in `Onboarding`. Steps render from that same state, so back/next and review editing retain answers. Temporary destination text becomes a profile value only when added.
-2. After hydration, drafts are validated against `persistedDraftSchema` and restored from `localStorage["wayfarers:travel-profile:v1"]`. Incomplete drafts cannot restore beyond their first invalid step. Saves are debounced by 250 ms. `wayfarers:anonymous-session` stores the session UUID separately. Storage failures retain current in-memory values and show a notice; drafts do not sync across devices.
+2. On opening, the shared draft helper validates local records and verifies owner identity before applying owned answers. V2 revisions live under `wayfarers:travel-profile:v2:<revision>` with owner/baseline metadata. Legacy v1 drafts require confirmation. Incomplete drafts cannot resume beyond their first invalid step. Writes remain debounced by 250 ms; failed storage retains current-visit answers in memory. See [draft recovery](draft-recovery.md).
 3. Continue validates the current step. Review submission validates the complete profile. The frontend uses parsed, trimmed values for the API request; local drafts can retain pre-trim text. Review therefore shows entered text, while saved text is trimmed.
-4. The browser sends `POST /api/trips` with `Content-Type: application/json` and the envelope below. The API checks browser origin when present, JSON content type, a 32,768-byte UTF-8 body limit, UUIDs and the full shared profile schema before accessing the database.
-5. The server-only Supabase adapter maps all 23 profile keys to the columns listed below and inserts into `public.trip_profiles`. A duplicate primary-key retry retrieves confirmation only for that same profile/session pair. The server key never enters the browser bundle.
-6. A valid response returns `{ "profile": { "id": "…", "createdAt": "…" } }`. Only after response validation does the browser show success and remove the draft. Failures retain answers and allow retry. The frontend guards against duplicate in-flight requests and uses a 20-second timeout.
+4. The browser sends `POST /api/trips` with `Content-Type: application/json` and the envelope below. The API checks browser origin when present, JSON content type, a 32,768-byte UTF-8 body limit and the full shared profile schema before accessing the database.
+5. Before submission, the browser reuses or establishes a Supabase anonymous session in cookies. The service verifies its JWT and sends the complete validated questionnaire to insert_or_update_form as p_json. SQL derives auth.uid(), serializes saves per owner, replaces the current Form and populates relational rows atomically. The response maps id from user_id, timestamps from Form and answers from Form.json. Ordinary requests use a publishable key and the user token; no privileged client is introduced.
+6. A valid response returns `{ "profile": { "id": "…", "createdAt": "…", "updatedAt": "…", "answers": { "…": "…" } } }`. Only after response validation does the browser show success and clear the submitted draft revision, preserving newer edits from other tabs. Failures retain answers and allow retry. The frontend guards against duplicate in-flight requests and uses a 20-second timeout.
 7. A future AI consumer could read authorised stored profiles, derive duration and rankings, and combine constraints with weighted interests. No such consumer is added by this work.
 
 The complete JSON below is also available as [`personalisation-example.json`](./personalisation-example.json). It represents one fictional solo traveller and is valid for the **current** API; all 29 intended fields plus the existing extra `topInterests` control are included, with no speculative keys or migrated formats. It deliberately uses the current camelCase API envelope, rather than mislabelling a snake_case database row as a valid HTTP request.
 
 ```json
 {
-  "profileId": "ae342f08-5af8-4c45-a4b9-632aa5e2a06d",
-  "sessionId": "bf552f08-5af8-4c45-a4b9-632aa5e2a06d",
   "profile": {
     "destinations": ["Kyoto, Japan", "Osaka, Japan"],
     "departureDate": "2027-04-03",
@@ -192,57 +192,56 @@ The complete JSON below is also available as [`personalisation-example.json`](./
 }
 ```
 
-| HTTP status | Actual behaviour                                                                               |
-| ----------- | ---------------------------------------------------------------------------------------------- |
-| 201         | Insert succeeded, or unchanged same-session retry was already stored; returns saved reference. |
-| 400         | Malformed JSON.                                                                                |
-| 403         | Browser origin does not match the public host/protocol.                                        |
-| 413         | Request body exceeds 32 KiB, including JSON overhead and UTF-8 bytes.                          |
-| 415         | Unsupported content type.                                                                      |
-| 422         | Shared validation failed; returns a message and field-error map.                               |
-| 503         | Supabase configuration unavailable; explicitly says nothing was saved.                         |
-| 502         | Database operation failed; no success confirmation.                                            |
+| HTTP status | Actual behaviour                                                          |
+| ----------- | ------------------------------------------------------------------------- |
+| 200         | Profile created or updated; returns canonical metadata and saved answers. |
+| 400         | Malformed JSON.                                                           |
+| 401         | Missing or invalid authentication; draft retained. |
+| 403         | Browser origin does not match the public host/protocol.                   |
+| 413         | Request body exceeds 32 KiB, including JSON overhead and UTF-8 bytes.     |
+| 415         | Unsupported content type.                                                 |
+| 422         | Shared validation failed; returns a message and field-error map.          |
+| 503         | Configuration unavailable or authentication temporarily unavailable; retry is available.    |
+| 502         | Database operation failed; no success confirmation.                       |
 
 For 422 responses, the API returns field errors, but the current frontend submission handler displays the API message as a general error; it does not apply that remote error map to fields. Locally detected errors are shown inline before submission. Maximum per-field lengths do not guarantee the whole request fits 32 KiB, especially with multibyte text.
 
-## Recommended database structure
+## Historical database structure (before #12)
 
-**Retain the supplied `trip_profiles` structure for this Stage 1 refinement.** It already represents every collected profile value, and a migration is not needed for the visual changes. The names below are both the existing adapter mapping and the recommended immediate database names. Keep the existing camelCase API contract; map explicitly at the storage boundary rather than renaming active clients.
+The table below documents the old trip_profiles representation preserved in the restricted archive. It is historical reference only. The current schema stores the complete questionnaire in Form.json and uses SQL factories to populate related tables; see [the current field mapping](form-schema.md#field-mapping). No application-side column decomposition remains.
 
-All current columns are `NOT NULL`. This is the verified implementation, not full agreement with the intended optionality for fields 5–8. Optional user text is represented by the empty string, which matches the existing API and UI. No nullability changes are needed to preserve the current complete-profile contract. To support the newly specified optional fields, a separately coordinated API/schema update is recommended below. Draft incompleteness belongs in browser drafts, not incomplete database rows. The adapter sends every field, so frontend defaults do not need to be duplicated as SQL defaults unless other writers are introduced.
+| Column                    | PostgreSQL type    | Nullability / SQL default     | Source and constraint                               |
+| ------------------------- | ------------------ | ----------------------------- | --------------------------------------------------- |
+| `id`                      | `uuid` primary key | NOT NULL; `gen_random_uuid()` | Generated on first insert; retained on updates      |
+| `session_id`              | `uuid`             | Nullable; no default          | Legacy draft grouping; new requests omit it         |
+| `user_id`                 | `uuid`             | Required on new/changed rows  | Verified Supabase Auth owner; foreign key and index |
+| `updated_at`              | `timestamptz`      | NOT NULL; `now()`             | Database-maintained timestamp on update             |
+| `destinations`            | `text[]`           | NOT NULL; no default          | `destinations`; cardinality 1–10                    |
+| `departure_date`          | `date`             | NOT NULL; no default          | `departureDate`                                     |
+| `return_date`             | `date`             | NOT NULL; no default          | `returnDate`; strictly after departure              |
+| `travellers`              | `smallint`         | NOT NULL; no default          | `travellers`; 1–50; solo requires 1                 |
+| `companions`              | `text`             | NOT NULL; no default          | `companions`; checked enum                          |
+| `starting_location`       | `text`             | NOT NULL; no default          | `startingLocation`; trimmed length 1–120            |
+| `ending_location`         | `text`             | NOT NULL; no default          | `endingLocation`; trimmed length 1–120              |
+| `transport`               | `text`             | NOT NULL; no default          | `transport`; checked enum                           |
+| `interest_scores`         | `jsonb`            | NOT NULL; no default          | `interests`; historical SQL checked only object type  |
+| `top_interests`           | `text[]`           | NOT NULL; no default          | `topInterests`; 3 distinct allowed categories       |
+| `travel_pace`             | `text`             | NOT NULL; no default          | `pace`; checked enum                                |
+| `adventure_level`         | `text`             | NOT NULL; no default          | `adventureLevel`; checked enum                      |
+| `tourist_preference`      | `text`             | NOT NULL; no default          | `touristPreference`; checked enum                   |
+| `daily_schedule`          | `text`             | NOT NULL; no default          | `dailySchedule`; checked enum                       |
+| `free_time_preference`    | `text`             | NOT NULL; no default          | `freeTime`; checked enum                            |
+| `style_notes`             | `text`             | NOT NULL; `''`                | `styleNotes`; ≤2,000 characters                     |
+| `budget`                  | `text`             | NOT NULL; no default          | `budget`; checked enum                              |
+| `accommodation`           | `text`             | NOT NULL; no default          | `accommodation`; checked enum                       |
+| `max_daily_travel_time`   | `text`             | NOT NULL; no default          | `dailyTravelTime`; checked enum                     |
+| `walking`                 | `text`             | NOT NULL; no default          | `walking`; checked enum                             |
+| `visited_places`          | `text`             | NOT NULL; `''`                | `visitedPlaces`; ≤2,000 characters                  |
+| `activities_to_avoid`     | `text`             | NOT NULL; `''`                | `avoidActivities`; ≤2,000 characters                |
+| `additional_instructions` | `text`             | NOT NULL; `''`                | `additionalInstructions`; ≤2,000 characters         |
+| `created_at`              | `timestamptz`      | NOT NULL; `now()`             | Database-generated creation timestamp               |
 
-| Column                    | PostgreSQL type    | Nullability / SQL default     | Source and constraint                              |
-| ------------------------- | ------------------ | ----------------------------- | -------------------------------------------------- |
-| `id`                      | `uuid` primary key | NOT NULL; `gen_random_uuid()` | Request `profileId`; client normally supplies it   |
-| `session_id`              | `uuid`             | NOT NULL; no default          | Request `sessionId`; indexed                       |
-| `destinations`            | `text[]`           | NOT NULL; no default          | `destinations`; cardinality 1–10                   |
-| `departure_date`          | `date`             | NOT NULL; no default          | `departureDate`                                    |
-| `return_date`             | `date`             | NOT NULL; no default          | `returnDate`; strictly after departure             |
-| `travellers`              | `smallint`         | NOT NULL; no default          | `travellers`; 1–50; solo requires 1                |
-| `companions`              | `text`             | NOT NULL; no default          | `companions`; checked enum                         |
-| `starting_location`       | `text`             | NOT NULL; no default          | `startingLocation`; trimmed length 1–120           |
-| `ending_location`         | `text`             | NOT NULL; no default          | `endingLocation`; trimmed length 1–120             |
-| `transport`               | `text`             | NOT NULL; no default          | `transport`; checked enum                          |
-| `interest_scores`         | `jsonb`            | NOT NULL; no default          | `interests`; SQL currently checks only object type |
-| `top_interests`           | `text[]`           | NOT NULL; no default          | `topInterests`; 3 distinct allowed categories      |
-| `travel_pace`             | `text`             | NOT NULL; no default          | `pace`; checked enum                               |
-| `adventure_level`         | `text`             | NOT NULL; no default          | `adventureLevel`; checked enum                     |
-| `tourist_preference`      | `text`             | NOT NULL; no default          | `touristPreference`; checked enum                  |
-| `daily_schedule`          | `text`             | NOT NULL; no default          | `dailySchedule`; checked enum                      |
-| `free_time_preference`    | `text`             | NOT NULL; no default          | `freeTime`; checked enum                           |
-| `style_notes`             | `text`             | NOT NULL; `''`                | `styleNotes`; ≤2,000 characters                    |
-| `budget`                  | `text`             | NOT NULL; no default          | `budget`; checked enum                             |
-| `accommodation`           | `text`             | NOT NULL; no default          | `accommodation`; checked enum                      |
-| `max_daily_travel_time`   | `text`             | NOT NULL; no default          | `dailyTravelTime`; checked enum                    |
-| `walking`                 | `text`             | NOT NULL; no default          | `walking`; checked enum                            |
-| `visited_places`          | `text`             | NOT NULL; `''`                | `visitedPlaces`; ≤2,000 characters                 |
-| `activities_to_avoid`     | `text`             | NOT NULL; `''`                | `avoidActivities`; ≤2,000 characters               |
-| `additional_instructions` | `text`             | NOT NULL; `''`                | `additionalInstructions`; ≤2,000 characters        |
-| `created_at`              | `timestamptz`      | NOT NULL; `now()`             | Database-generated creation timestamp              |
-
-Use ordinary relational columns for dates, counts and categories because those support filtering and database constraints. `text[]` fits ordered destination strings and the fixed-size favourite list. JSONB fits the small set of related interest scores without creating eight separate columns or an extra table; use the documented fixed keys rather than arbitrary objects. Notes stay as original `text`. No profile-wide opaque JSONB blob or extra relational tables are necessary at this stage.
-
-RLS is enabled in the supplied migration; `anon` and `authenticated` table access is revoked, and `service_role` has select/insert rights. All current writes go through the validated server endpoint. There is no public read endpoint, update API or authenticated user relationship. Repeated unchanged submission is idempotent by ID/session, while editing an answer creates a new ID and a later save creates a new profile row.
+The current migrations enforce one Form per Supabase user and expose the restricted insert_or_update_form factory for writes. Owner-only SELECT RLS protects private records; application roles cannot mutate tables directly. The original trip_profiles records remain archived. Returned answers remain editable. Loading on return (#8) restores the current Form for a usable session, with an explicit resume/load choice when unfinished local answers also exist. Owner/baseline-aware recovery and revision-safe cleanup are shared with #10; see [draft recovery](draft-recovery.md).
 
 ### Inconsistencies and recommendations for later agreement
 
@@ -251,16 +250,16 @@ These are documented recommendations, **not migrations or new collection fields 
 1. **Manual favourites versus score-derived rankings:** preserve `topInterests` as explicit favourites for existing clients/data. Future consumers may calculate a separate ranked view from scores. If the team wants to remove manual selection, agree on migration/compatibility and tie semantics first; do not silently reinterpret historical `top_interests`.
 2. **Optional trip fields 5–8:** the intended optional companions, starting location, ending location and transport differ from the current complete-profile contract. A future version could permit SQL `NULL` for unanswered `companions`, `starting_location` and `ending_location`; retain `undecided` as the transport default if its meaning is explicitly accepted. Distinguish a missing endpoint from an inferred route point. This requires coordinated UI, draft-version, TypeScript, API, adapter and SQL changes; simply removing `required` from the controls would still fail backend validation. No such migration or validation relaxation is included here.
 3. **History and exclusions as lists:** keep raw `visited_places` and `activities_to_avoid` text now; strings can contain qualifiers such as “happy to revisit.” If structured querying becomes necessary, add reviewed arrays (e.g. `visited_place_names text[]`, `avoided_activity_tags text[]`, default `[]`) alongside the raw text, or use related tables when canonical place/activity IDs exist. Do not split arbitrary prose on commas or pretend these arrays exist today.
-4. **SQL has weaker JSONB validation:** Zod enforces all eight score keys and integer 0–10 values; SQL checks only that `interest_scores` is an object. Add equivalent database checks before allowing additional writers. API unknown keys are not stored by its Zod object schemas. SQL also lacks the API's per-item destination length/nonempty rules; UI-only duplicate rejection is absent from both API and SQL.
+4. **Application and SQL validation have distinct scope:** Zod validates the complete questionnaire. The factory guards required shapes, eight known score keys and three known distinct favourites; relational constraints enforce score ranges and destination lengths/uniqueness. Unknown top-level metadata is discarded. The SQL date constraint permits equal departure/return dates while the application requires a later return date. Additional non-bypassable application invariants remain a #11 review item.
 5. **Defaults and optionality:** missing required keys, including optional-text keys, fail API validation; SQL note defaults do not change that. Frontend defaults for categories are conveniences, not backend defaults or proof of a deliberate selection. If “unanswered” must be distinguished later, explicitly agree on nullable answers or provenance metadata first.
 6. **Budget and qualitative limits:** categories are not numeric budgets, exact walking distances or exact daily schedules. Future AI should ask for clarification when needed rather than infer exact limits. No new fields are added automatically.
 7. **Input semantics:** starting/ending locations are unrestricted text, transport is a preference rather than a booking, and visited places may include desired revisits. Preserve user text and interpret cautiously in later stages.
 
 ## Verification and practical limits
 
-The same Zod schemas serve steps and the submission endpoint. Unit tests cover invalid dates/counts/enums/scores, trimming, incomplete drafts, API responses, complete adapter mapping and retry behaviour. The documented request is checked against the real submission schema and its Markdown copy is compared with the JSON file. Browser checks exercise desktop/tablet/mobile navigation, values retained across all steps and refresh, presets/sliders/stars, review edits, the exact full submitted profile, loading, failure and retry. Successful response rendering is explicitly simulated; database-client tests are mocked. See the final work report for commands and measured outcomes.
+The same Zod schemas serve steps and the submission endpoint. Unit tests cover invalid dates/counts/enums/scores, trimming, incomplete drafts, API responses, whole-questionnaire RPC arguments, response mapping, owner matching and retry behaviour. The documented request is checked against the real submission schema and its Markdown copy is compared with the JSON file. Browser checks exercise desktop/tablet/mobile navigation, values retained across all steps and refresh, presets/sliders/stars, review edits, the exact full submitted profile, loading, failure and retry. Survey success rendering is explicitly simulated and unit database clients are mocked. The authentication suite exercises the real SDK/JWT boundary; separate PostgreSQL/WASM and multi-connection PostgreSQL suites verify actual database behavior. See [integration verification](form-integration.md) for evidence and limits.
 
-Only `.env.example` was present and no Supabase environment variables were available. The real local endpoint therefore returns 503 for an otherwise valid submission. A live write requires configuring server-only `SUPABASE_URL` and `SUPABASE_SECRET_KEY` (or legacy `SUPABASE_SERVICE_ROLE_KEY`), applying the migration and checking the returned UUID in Supabase. No migration was executed, and a mock success is not proof of live persistence.
+Live Supabase verification requires NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, anonymous sign-ins enabled, and all migrations applied. See [anonymous authentication setup](anonymous-auth.md) for release order and checks. The authentication browser suite runs the real SDK against a local protocol fixture; ownership SQL can run against a disposable database. These checks do not replace live Supabase verification.
 
 ## Teammate summary
 
@@ -268,4 +267,4 @@ Only `.env.example` was present and no Supabase environment variables were avail
 - **Current contract: 26 required nonempty values** (the intended field list makes fields 5–8 optional): destinations, both dates, traveller count, companions, both endpoints, transport, all eight scores, three favourites as one group, five style selections and four practical selections. Of these, 20 have valid frontend defaults. The six groups that require explicit completion on a new draft are destinations, departure date, return date, starting location, ending location and three favourites (which can be filled by a preset).
 - **4 optional text inputs:** additional travel instructions (`styleNotes`), previously visited places, activities to avoid and additional practical instructions. They are sent as strings even when empty. The optional preset name is not a fifth saved note or profile value.
 - **Future AI receives:** where/when/how many/with whom, route endpoints and transport, eight independent interest weights and explicit priorities, preferred pace/intensity/schedule/flexibility, spending/stay preferences, travel/walking tolerance, history, exclusions and both kinds of instructions.
-- **Store:** the full validated profile using the mapping above, plus profile UUID, anonymous session UUID and creation timestamp. Keep arrays and JSONB structured, retain original free text, and derive duration/rankings when needed. No AI inference or itinerary exists in this stage.
+- **Store:** the full questionnaire in Form.json and its SQL-derived relational rows, with verified user_id, an internal replaceable Form ID and Form insertion timestamps. Keep arrays and JSONB structured, retain original free text, and derive duration/rankings when needed. No AI inference or itinerary exists in this stage.

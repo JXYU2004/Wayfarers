@@ -1,72 +1,44 @@
 import "server-only";
-import { createClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { getSupabaseConfig } from "@/lib/supabase/config";
+import { savedProfileSchema } from "./contract";
 import type { SavedProfile, TravelProfile } from "./contract";
 
 export function isDatabaseConfigured() {
-  const url = process.env.SUPABASE_URL;
-  const key = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key || url.includes("your-project")) return false;
-  try {
-    return ["https:", "http:"].includes(new URL(url).protocol);
-  } catch {
-    return false;
-  }
+  return getSupabaseConfig() !== null;
+}
+
+function savedProfileFromRow(row: Record<string, unknown>, verifiedUserId: string): SavedProfile {
+  if (row.user_id !== verifiedUserId) throw new Error("Profile ownership mismatch");
+  return savedProfileSchema.parse({
+    id: row.user_id,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    answers: row.json,
+  });
+}
+
+export async function readTripProfile(
+  supabase: SupabaseClient,
+  verifiedUserId: string,
+): Promise<SavedProfile | null> {
+  // The owner-scoped RPC reads and records activity under the cleanup/save lock.
+  const { data, error } = await supabase.rpc("load_my_form");
+  if (error) throw new Error("Profile retrieval failed", { cause: error });
+  return data === null ? null : savedProfileFromRow(data, verifiedUserId);
 }
 
 export async function saveTripProfile(
-  profileId: string,
-  sessionId: string,
+  supabase: SupabaseClient,
   p: TravelProfile,
+  verifiedUserId: string,
 ): Promise<SavedProfile> {
-  const supabase = createClient(
-    process.env.SUPABASE_URL!,
-    (process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY)!,
-    {
-      auth: { persistSession: false, autoRefreshToken: false },
-    },
-  );
-  const row = {
-    id: profileId,
-    session_id: sessionId,
-    destinations: p.destinations,
-    departure_date: p.departureDate,
-    return_date: p.returnDate,
-    travellers: p.travellers,
-    companions: p.companions,
-    starting_location: p.startingLocation,
-    ending_location: p.endingLocation,
-    transport: p.transport,
-    interest_scores: p.interests,
-    top_interests: p.topInterests,
-    travel_pace: p.pace,
-    adventure_level: p.adventureLevel,
-    tourist_preference: p.touristPreference,
-    daily_schedule: p.dailySchedule,
-    free_time_preference: p.freeTime,
-    style_notes: p.styleNotes,
-    budget: p.budget,
-    accommodation: p.accommodation,
-    max_daily_travel_time: p.dailyTravelTime,
-    walking: p.walking,
-    visited_places: p.visitedPlaces,
-    activities_to_avoid: p.avoidActivities,
-    additional_instructions: p.additionalInstructions,
-  };
+  // SQL derives auth.uid(), replaces the owner's Form atomically, and decomposes
+  // the complete questionnaire. The verified UUID is only a response check.
   const { data, error } = await supabase
-    .from("trip_profiles")
-    .insert(row)
-    .select("id, created_at")
-    .single();
-  if (!error && data) return { id: data.id, createdAt: data.created_at };
-  // A retry after an interrupted response must not create another profile.
-  if (error?.code === "23505") {
-    const { data: existing, error: lookupError } = await supabase
-      .from("trip_profiles")
-      .select("id, created_at")
-      .eq("id", profileId)
-      .eq("session_id", sessionId)
-      .single();
-    if (!lookupError && existing) return { id: existing.id, createdAt: existing.created_at };
-  }
-  throw new Error("Profile storage failed", { cause: error });
+    .rpc("insert_or_update_form", { p_json: p })
+    .single<Record<string, unknown>>();
+  if (error || !data || data.user_id !== verifiedUserId)
+    throw new Error("Profile storage failed", { cause: error });
+  return savedProfileFromRow(data, verifiedUserId);
 }

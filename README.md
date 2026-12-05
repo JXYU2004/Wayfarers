@@ -23,23 +23,45 @@ The background covers the viewport without stretching and uses a separate, light
 
 The entire form works without Supabase. In that case, a notice on the review screen explains that database saving is unavailable. Submitting a valid profile returns HTTP 503 and explains that **nothing has been saved to a database**. It never displays a simulated success screen. Your draft stays available in the current browser when storage is available.
 
-## Connect Supabase
+## Test real Supabase on localhost
 
-1. Create a project at [Supabase](https://supabase.com/dashboard).
-2. Open the project’s **SQL Editor** and run the complete contents of `supabase/migrations/20261201000000_create_trip_profiles.sql`. Alternatively, link the project with the Supabase CLI and use `supabase db push`.
-3. Copy `.env.example` to `.env.local` in the project root:
+On this Windows workspace with Ubuntu WSL installed:
 
-   ```powershell
-   Copy-Item .env.example .env.local
-   ```
+```sh
+npm run supabase:start
+npm run test:integration
+```
 
-4. Set `SUPABASE_URL` to the project URL and `SUPABASE_SECRET_KEY` to the server secret key (`sb_secret_…`). For projects using legacy keys, leave that variable empty and set `SUPABASE_SERVICE_ROLE_KEY` to the `service_role` key instead. A publishable/anon key is insufficient for this endpoint.
-5. Restart `npm run dev`. The preview notice should disappear.
-6. Complete the form and select **Save travel profile**. A successful response shows the saved profile UUID. Confirm that UUID in **Table Editor → trip_profiles**. Submitting the same unchanged request again returns the original profile reference without adding another row.
+This starts real local Auth, PostgREST and migrated PostgreSQL services and runs a
+browser save/read/replacement/ownership check. It uses Supabase's experimental
+native Linux runtime inside WSL; no Docker or cloud project is required. The helper
+writes public connection values to ignored `.env.local`. For manual testing, run
+`npm run dev` after startup. See [local setup and lifecycle](docs/local-supabase.md).
 
-These variables are server-only. Never prefix either key with `NEXT_PUBLIC_`. `.env.local` is ignored by Git. The travel-profile module's `server.ts` and `storage.ts` import `server-only`, so Next.js prevents importing them into client code. See the official [Supabase API-key guide](https://supabase.com/docs/guides/getting-started/api-keys) for key types and permissions.
+## Connect hosted Supabase
 
-When deploying, set the same variables in the hosting environment and apply the migration to that environment’s database. `npm run build` and `npm start` run the production application; a Node server is required for the API route.
+The [Form schema](docs/form-schema.md), [SQL factories](docs/form-factories.md), and
+[application integration](docs/form-integration.md) ship together. The application now
+calls `insert_or_update_form`; older applications using `save_my_trip_profile` are
+incompatible with the cutover. Existing deployments need a coordinated write-maintenance
+window, a backup and a successful dry run before applying these changes.
+
+1. Create a Supabase project and enable **Anonymous Sign-Ins** in Authentication settings.
+2. Apply unapplied migrations in filename order through `20261205010000_form_activity.sql`.
+   For an existing deployment, follow the [cutover instructions](docs/form-schema.md#verification-and-rollout).
+3. Copy `.env.example` to `.env.local` and set `NEXT_PUBLIC_SUPABASE_URL` and
+   `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` using the project's publishable key
+   (`sb_publishable_…`). Set them before building and in the running environment.
+4. Deploy this application, then verify first/repeated saves before reopening writes.
+   The response `profile.id` is the Supabase user UUID. Each save replaces that user's
+   Form and returns its timestamps and JSON answers. Check two-owner isolation through
+   both the application and Supabase Data API with authenticated user tokens.
+
+Run `npm run test:db` for schema/factory checks and `npm run test:db:concurrency`
+for separate connections against a disposable local PostgreSQL cluster. See the
+[authentication guide](docs/anonymous-auth.md) for session behavior and the
+[integration verification](docs/form-integration.md) for the two security checks.
+Migrations and hosted settings are not applied automatically.
 
 ## Experience
 
@@ -50,11 +72,13 @@ When deploying, set the same variables in the hosting environment and apply the 
 - **Review:** all answers, all eight interest scores and the three favourites; each section can be edited and returned directly to review.
 - **Submit:** server validation, loading state, disabled controls, clear retryable failures and a success screen only after confirmed database storage.
 
-Drafts are saved in `localStorage` under `wayfarers:travel-profile:v1`, with an anonymous UUID under `wayfarers:anonymous-session`. No account is created. Drafts survive refreshes and navigation on the same browser; they do not sync across devices. If browser storage is unavailable, the interface says so and keeps answers in memory for that visit. A successful save removes the draft, and **Plan another trip** starts an empty profile while retaining the anonymous session. To remove an unfinished draft, clear this site’s browser storage. Notes and preferences are stored as plain application data; only enter information you want included in the profile.
+Drafts remain in browser `localStorage`. The shared [draft recovery helper](docs/draft-recovery.md) stores v2 answers, survey step, verified owner, canonical saved baseline and a unique revision. V1 drafts are validated and offered for explicit migration; legacy UUIDs never establish ownership. Opening inspects the session without creating a user. Save establishes an identity only after recorded absence, verifies ownership, and submits the answers. Drafts survive refreshes in the same browser; storage failures preserve current-visit answers in memory. A confirmed Save clears only its submitted draft revision. **Reset answers** changes the current local draft until another Save succeeds. Session loss preserves answers and requires explicit acknowledgement before saving under a new identity. Anonymous profiles do not automatically appear on another device. Notes are plain application data; only enter information you want included in the profile.
 
 ## Structure and important files
 
-Wayfarers is being developed as a **modular monolith**: one Next.js application deployed as a unit. The travel-profile module groups survey UI, types, validation, defaults, choices and server submission. Supabase provides managed PostgreSQL storage through the module's private storage implementation. ESLint enforces access through the module's public entry points.
+See the [file guide](docs/file-guide.md) for each file's purpose, the browser-to-database flow, and where to make common changes.
+
+Wayfarers is being developed as a **modular monolith**: one Next.js application deployed as a unit. The travel-profile module groups survey UI, types, validation, defaults, choices and server submission. Shared infrastructure under `src/lib/supabase` owns cookie clients, session setup and verification helpers; `src/proxy.ts` refreshes sessions. Supabase provides managed PostgreSQL storage through the module's private storage implementation. ESLint enforces access through the module's public entry points.
 
 ```text
 src/
@@ -114,13 +138,13 @@ Application code uses these public entry points:
 | ----------------------------------- | ----------------------- | -------------------------------------------- |
 | `@/modules/travel-profile/contract` | Browser and server code | Profile types and validation schemas         |
 | `@/modules/travel-profile/ui`       | The home page           | Survey component                             |
-| `@/modules/travel-profile/server`   | Server code             | Submission operation and configuration check |
+| `@/modules/travel-profile/server`   | Server code             | Save/load operations and configuration check |
 
 The dependency flow is `survey → /api/trips → server.ts → storage.ts → Supabase`. The contract stays independent of server and storage code. Both server and storage import `server-only`, so Next.js rejects their use in browser code. Generic UI stays shared under `src/components/ui`.
 
 The `architecture/public-travel-profile-imports` rule in `eslint.config.mjs` rejects imports of private implementation files from outside the module. It resolves `@/` aliases and relative paths before checking the destination, including imports, re-exports, literal dynamic imports and TypeScript import types. Public entry points are also accessible through equivalent relative paths and explicit file extensions. Files inside the module may import each other. The only test exceptions allow `tests/fixtures.ts` and `tests/unit/travel-profile/validation.test.ts` to import `travel-options.ts`; they do not allow access to storage or other private files. Run `npm run lint` to check these rules. This uses ESLint's [custom rule support](https://eslint.org/docs/latest/extend/custom-rules).
 
-The endpoint handles HTTP checks and formatting, then calls `submitTravelProfile(body)`. The server interface validates the complete submission, checks database configuration and coordinates persistence. It returns a saved reference or an `invalid`, `unavailable` or `storage-failed` result without HTTP response objects or private database errors. The endpoint maps these results to the existing HTTP responses. The server-rendered home page uses `isDatabaseConfigured()` from the same public server interface. Storage maps fields to PostgreSQL columns and resolves duplicate retries using both profile and session IDs.
+The endpoint handles HTTP checks and formatting, then calls `submitTravelProfile(body)`. The server interface validates the complete submission, checks configuration, verifies cookie authentication and coordinates owner-scoped persistence. It returns a saved reference or an `invalid`, `unavailable`, `unauthenticated`, `auth-unavailable` or `storage-failed` result without HTTP response objects or private database errors. The endpoint maps these results to the existing HTTP responses. The server-rendered home page uses `isDatabaseConfigured()` from the same public server interface. Storage passes the validated questionnaire to the SQL factory and maps the returned user UUID, Form timestamps and Form.json into the existing response. SQL atomically replaces the owner’s current Form and populates its dependent rows. The last successful save wins, including retries of older answers.
 
 `package.json` and `package-lock.json` define the npm toolchain. `tsconfig.json`, `next.config.ts`, `eslint.config.mjs` and `postcss.config.mjs` configure strict TypeScript, Next.js, linting and Tailwind 4. `vitest.config.ts` and `playwright.config.ts` configure the two test suites. Next.js generates `AGENTS.md` with instructions for future development; existing `.idea` files are preserved.
 
@@ -128,14 +152,12 @@ Run `npm run format` to consistently format the source, tests and project config
 
 ## Data and API
 
-See [the personalisation input inventory](docs/personalisation-inputs.md) for every field, default, requirement, allowed value, storage mapping and future AI use. [The complete example request](docs/personalisation-example.json) is checked against the shared submission schema by the unit suite. The current schema already covers every collected profile field; no migration was added for this refinement.
+See [the personalisation input inventory](docs/personalisation-inputs.md) for every field, default, requirement, allowed value, storage mapping and future AI use. [The complete example request](docs/personalisation-example.json) is checked against the shared submission schema by the unit suite. The answer schema still covers every collected profile field. Issue #7 adds a separate migration for verified ownership and update timestamps.
 
 `POST /api/trips` accepts `Content-Type: application/json` with:
 
 ```ts
 {
-  profileId: string; // UUID; idempotency key for an unchanged draft
-  sessionId: string; // Anonymous browser UUID, not an authentication credential
   profile: TravelProfile;
 }
 ```
@@ -144,18 +166,56 @@ Zod validates every field on the server before insertion, trims text, enforces v
 
 | Status          | Meaning                                                                                                                    |
 | --------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| 201             | Stored successfully, or an unchanged request was already stored for this session; returns `{ profile: { id, createdAt } }` |
+| 200 | Profile created or updated; returns `{ profile: { id, createdAt, updatedAt, answers } }` |
 | 400 / 413 / 415 | Invalid JSON, oversized payload or unsupported content type                                                                |
 | 403             | Browser origin does not match the application origin                                                                       |
+| 401 | Missing or invalid authentication; draft retained |
 | 422             | Invalid profile; includes field errors                                                                                     |
-| 503             | Supabase is not configured; nothing saved                                                                                  |
+| 503             | Supabase is not configured or authentication is temporarily unavailable; retry is available                                                                                  |
 | 502             | Database write failed; retry is available                                                                                  |
 
-The `trip_profiles` table stores UUID identifiers, PostgreSQL dates, bounded counts and categorical text values, destination/favourite arrays, JSONB interest scores, optional notes and a `timestamptz` creation time. Duration is derived from the dates. Row Level Security is enabled, direct `anon`/`authenticated` access is revoked, and only the server’s privileged Supabase client inserts and reads confirmation references. There is no public profile-read endpoint. Duplicate primary keys are resolved only for the same anonymous session. Editing an answer generates a fresh profile ID, so retries of an unchanged survey remain idempotent.
+Form stores the complete questionnaire JSON, a generated replaceable BIGINT form_id, the stable Supabase user_id and Form timestamps. Owner-only RLS allows reads; authenticated writes use the restricted factory. Direct table mutations are denied and legacy rows stay in a restricted archive. The API keeps { id, createdAt, updatedAt, answers }: id is user_id, the timestamps belong to the current Form, and answers comes from Form.json. Form IDs remain internal and are never converted to JavaScript numbers. Ordinary saves use a user-scoped publishable-key client. See the [authentication guide](docs/anonymous-auth.md) for the migration and retry rules. One Save operation now creates or updates the profile, and the survey stays editable after saving. Owner-aware draft recovery is described in [the #10 guide](docs/draft-recovery.md); Save API limits and 90-day anonymous retention are described in [the operations guide](docs/profile-retention.md).
 
-The anonymous session ID groups profiles and does not prove ownership. If this MVP is opened to public traffic, add infrastructure-level request throttling to the anonymous write endpoint and establish a retention/deletion policy before collecting real user data.
+`GET /api/trips` independently verifies cookie authentication and reads only the
+current owner's Form through the public profile service and a user-scoped
+`load_my_form` RPC, recording activity without changing saved-answer timestamps. HTTP 200 returns `{ profile: { id, createdAt, updatedAt, answers } }`,
+using the same schema as Save. Answers come directly from `form.json`. A
+successful authenticated no-row query returns `{ profile: null }`. Missing/invalid
+auth returns 401, configuration/auth service failures return 503, and database
+failures, unexpected duplicates or invalid stored profiles return 502. Responses
+are no-store, and caller-supplied owner/profile IDs never select a profile.
+
+On page opening, session inspection records available, absent or lost identity
+without creating an Auth user. Half-filled local answers do not require an Auth
+session. Save creates an identity only after recorded absence, rechecking under
+the existing helper's cross-tab lock to reuse another tab's new session. Failed
+checks stay unknown and never trigger signup. No Form is written until Save.
+When unfinished local answers and a saved Form both exist, the UI offers
+**Resume unfinished answers** or **Load saved version**. The local draft is
+preserved and editing, Save and autosaving pause until selection. Resume keeps
+the draft; Load replaces the local answers with the saved version and clears
+the draft. Neither choice writes to the database. With no unfinished local
+answers, the saved Form opens directly in editable review. Temporary opening/retrieval failures support retry
+while preserving answers. A lost previous identity is not silently replaced;
+explicit recovery remains available when saving. The [shared #8/#10 draft lifecycle](docs/draft-recovery.md) checks verified ownership, warns about changed baselines and preserves newer revisions when an older Save completes.
+
+## Save limits and retention
+
+Save defaults to 10 attempts per verified user in a 60-second window. Excess
+requests return 429 with Retry-After; answers and drafts remain available for retry.
+Anonymous profiles become eligible for cleanup after 90 days without a successful
+load or save. See [counter configuration, cleanup preview and scheduler setup](docs/profile-retention.md).
+Production requires shared Redis unless explicitly running one persistent process.
+This limit covers the Next.js API only; direct Supabase calls are outside its scope.
+
+Your profile is saved in this browser. Clearing site data may delete your saved profile.
 
 ## Checks
+
+Issue #15 adds [selective SQL updates](docs/form-components.md) for every
+questionnaire attribute and individual interest scores, with atomic relational
+synchronization and an automatic Form update timestamp. It is a separate database
+capability; the survey continues using its existing full-save flow.
 
 ```sh
 npm run lint
@@ -163,12 +223,13 @@ npm run typecheck
 npm test
 npx playwright install chromium
 npm run test:e2e
+npm run test:auth
 npm run build
 ```
 
-The browser suite expects Supabase to be unconfigured for its real API failure test. It uses a separate explicit mocked response to verify confirmed-success rendering, retry behaviour, loading and duplicate-click protection without writing to a live database. Unit tests mock the database client to check mapping and retries. Actual Supabase connectivity must be verified using the setup steps above when credentials are available.
+The survey browser suite starts an explicitly unconfigured app for its real API failure test; the separate authentication suite starts an isolated local Supabase protocol fixture. It uses a separate explicit mocked response to verify confirmed-success rendering, retry behaviour, loading and duplicate-click protection without writing to a live database. Unit tests mock the database client to check the factory contract, response ownership and retries. Actual Supabase connectivity must be verified using the setup steps above when credentials are available.
 
-Issue #3 verification (2 December 2026): the storage column mapping matches the existing SQL migration, which is unchanged. Live Supabase connectivity was not checked because this workspace has no configured Supabase URL and server key. No database records or schema were changed.
+Issue #14 verification: the application uses the #13 SQL factory and preserves the existing response, UI and drafts. See [integration and security evidence](docs/form-integration.md). Hosted Supabase verification remains a release prerequisite; no hosted configuration or migration was changed by this work.
 
 Playwright covers all four steps in desktop, tablet and mobile Chromium, required fields, date ordering, interest presets and selection, retained values, refresh restoration, review edits, the exact full submitted profile, unconfigured storage, failure/retry, a simulated successful response and viewport overflow at 320, 768, 1024 and 1440 px. It also checks that the local scenic image loads, its layer covers the viewport and the form panel is not filtered. Browser screenshots/traces are written to ignored `test-results/`.
 
