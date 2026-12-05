@@ -1,4 +1,4 @@
-import type { InterestKey } from "@/types/travel";
+import type { InterestKey } from "@/modules/travel-profile/contract";
 import type { CategoryConfiguration, RecommendationCategory } from "@/types/recommendations";
 
 export const recommendationCategories: readonly CategoryConfiguration[] = [

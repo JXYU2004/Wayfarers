@@ -1,0 +1,113 @@
+# Stage 2 Vercel deployment readiness audit
+
+Audit date: 5 December 2026 (Asia/Singapore). Target: <https://wayfarersai.vercel.app/>. This is a point-in-time audit; inspect the latest deployment before releasing.
+
+## A. Repository status
+
+- Local root: `C:\Users\yujix\Wayfarers`.
+- Fetch and push remote: `https://github.com/JXYU2004/Wayfarers.git`.
+- Starting branch: `codex/stage-2-recommendations`, clean and identical to `origin/codex/stage-2-recommendations` at `52d967e3c739663edef6d05c3587ef3dd8b36dd9`.
+- Fetched remote references before comparing branches. GitHub identifies `feature/stage-1-final` as the default branch.
+- Stage 2 was already pushed and has since been merged through [pull request #19](https://github.com/JXYU2004/Wayfarers/pull/19). The fetched default-branch tip is `020d25d`, which includes both Stage 2 and the Stage 1 modular refactor.
+- Created local branch `codex/stage-2-vercel-readiness` from `origin/feature/stage-1-final` to audit the combined application. No branch was merged and no existing work was discarded. The fixes in this audit are uncommitted and unpushed.
+
+## B. Stage 2 route and navigation
+
+The actual route is `/recommendations`, defined by `src/app/recommendations/page.tsx`.
+
+It uses static data passed to a client presentation component. It needs no Stage 1 completion, login, AI service, recommendation endpoint, Supabase records or environment variables. Missing or inaccessible browser drafts use the existing isolated sample-preferences configuration. No authentication or authorisation check was removed or weakened.
+
+The original homepage had no link to this route. The readiness change adds **Explore places** beside **How it works**, with a second navigation row on narrow screens. It does not change survey state, validation, submission, saving, session handling or the existing dialog. Direct route access remains supported.
+
+All eight categories and 40 mock places remain unchanged. Three explicit starred categories appear first and initially expanded; remaining categories start collapsed. Navigation, active-section tracking, independent horizontal rails, arrows, keyboard controls and responsive layouts retain their existing implementation. See [the Stage 2 guide](stage-2-recommendations.md) for preference fallback and image details.
+
+## C. Build blocker and local fix
+
+The merged default branch had two stale imports after the Stage 1 files moved:
+
+| Consumer                                 | Stale import       | Correct public entry point          |
+| ---------------------------------------- | ------------------ | ----------------------------------- |
+| `src/lib/recommendations/preferences.ts` | `@/lib/validation` | `@/modules/travel-profile/contract` |
+| `src/lib/recommendations/categories.ts`  | `@/types/travel`   | `@/modules/travel-profile/contract` |
+
+An unmodified production build of that merged code failed with `Module not found: Can't resolve '@/lib/validation'`. The two imports now use the public contract and comply with the repository's module-boundary lint rule. No compatibility shim, duplicate schema, dependency, API route or database change was needed.
+
+The fixed local code builds successfully and emits `/recommendations` as a static route. The homepage and existing `/api/trips` route retain their dynamic behaviour. Readiness checks are recorded below.
+
+### Production build
+
+`npm run build` passes after the fix. The original merged revision failed before the fix.
+
+### Lint
+
+`npm run lint` passes, including the public travel-profile import boundary.
+
+### TypeScript
+
+`npm run typecheck` passes.
+
+### Unit tests
+
+`npm test` passes: 55 tests across four files, including preference mapping and existing profile/API checks.
+
+### Production browser tests
+
+The built application is served with `npm run start -- --hostname 127.0.0.1 --port 3000`. `npm run test:e2e` reuses this server, so the browser checks exercise production output rather than a development compilation. Result: **29 passed, four intentionally skipped duplicate viewport sweeps**, across desktop, tablet and mobile Chromium. Coverage includes the new homepage link, direct route reload, all category interactions, independent scrolling, responsive widths, image/storage fallbacks and existing Stage 1 flows. No browser test failed.
+
+### Configuration and assets
+
+- Next.js App Router, standard `next build`/`next start` scripts, strict TypeScript and the existing npm lockfile are suitable for a Next.js deployment.
+- Dependencies were already installed; no installation or lockfile change was necessary. Verification uses local Node.js `24.17.0`, which satisfies the existing engines range. Vercel's actual runtime selection still needs dashboard/build-log verification; the engines range also permits newer supported majors.
+- No `vercel.json`, `vercel.toml`, local `.vercel/project.json`, proxy or middleware override was found. No custom configuration is needed to expose the route through the Next.js preset. Vercel supports standard Next.js applications without custom deployment configuration. [Vercel Next.js documentation](https://vercel.com/docs/frameworks/full-stack/nextjs)
+- Use the repository root as Root Directory, Next.js as Framework Preset, the lockfile-driven npm install, `npm run build` as Build Command, and the default framework Output Directory. Do not configure an `out` export: the homepage and existing profile API need server support.
+- Fonts, the scenic photograph and the eight category illustrations are local assets with root-relative paths. Stage 2 needs no external image-host configuration or image API.
+- No environment variable was introduced or changed. Stage 1 already references server-only `SUPABASE_URL` and either `SUPABASE_SECRET_KEY` or the legacy `SUPABASE_SERVICE_ROLE_KEY`. Preserve existing values and scopes privately. Missing database configuration does not block the UI, but Stage 1 cannot save profiles in that state.
+
+## D. Live deployment and Vercel connection
+
+Direct public HTTP checks returned:
+
+| URL                                              | Result during this audit            |
+| ------------------------------------------------ | ----------------------------------- |
+| `https://wayfarersai.vercel.app/`                | HTTP 200, existing Stage 1 homepage |
+| `https://wayfarersai.vercel.app/recommendations` | HTTP 404                            |
+
+GitHub's status for canonical-repository commit `020d25d` reports a failed **Vercel** deployment and links to [deployment 7wx7zT8s5ZizNsVqVkAm5DS1kCBP in nusc-o-week/wayfarersai](https://vercel.com/nusc-o-week/wayfarersai/7wx7zT8s5ZizNsVqVkAm5DS1kCBP).
+
+This is evidence that the named Vercel project is receiving deployment activity for the canonical repository. It does not prove the exact production branch, current production commit or domain assignment. The live 404 is consistent with the latest build failing and an earlier Stage 1 build still being served; that explanation is an inference. The local stale-import failure was reproduced, but the private Vercel build logs could not be read to establish whether they contain additional errors.
+
+The available Vercel connector is disabled by the workspace administrator, and the deployment-detail browser URL redirects to Vercel sign-in. Consequently the following require an authorised project member to inspect manually:
+
+1. Open the existing **nusc-o-week / wayfarersai** project, not a new project with a similar name.
+2. Under **Settings → Git**, check **Connected Git Repository** is `JXYU2004/Wayfarers`.
+3. Under **Settings → Environments → Production → Branch Tracking**, check the intended production branch. The expected team release branch for this audit is `feature/stage-1-final`, the current GitHub default. Do not assume the original Stage 2 feature branch is the production branch. [Vercel production-branch documentation](https://vercel.com/docs/git#production-branch)
+4. Inspect build settings, Node.js selection, existing environment-variable scopes, and the production deployment's source commit. Vercel documents its supported Node.js majors and the precedence of the package engines field. [Node.js version documentation](https://vercel.com/docs/functions/runtimes/node-js/node-js-versions)
+5. Under **Settings → Domains**, confirm this project serves `wayfarersai.vercel.app`, and inspect the failed deployment's Build Logs.
+
+No project setting, environment value, Git integration, production alias or deployment was changed during this audit.
+
+## E. Exact release steps, requiring approval
+
+1. Review the readiness diff and its checks. With explicit approval, commit and push `codex/stage-2-vercel-readiness` as its own branch; do not push to the default branch directly.
+2. Create a pull request targeting `feature/stage-1-final`. Confirm the preview deployment uses the new fix commit and reaches **Ready**. Test `/` → **Explore places**, open `/recommendations` directly, and refresh it on the preview URL.
+3. Have an authorised project member verify the Vercel settings in section D. If they already match, keep the Git integration and production branch unchanged.
+4. With team approval, merge the reviewed fix into the actual configured production branch. Vercel normally creates a production deployment when that branch changes. If automatic deployment is unavailable, use the project's Deployments page to create a deployment from the **new fixed commit**, or redeploy that revision. Rebuilding the old `020d25d` commit repeats the import failure. [Vercel Git deployment documentation](https://vercel.com/docs/git)
+5. Wait for the fixed production deployment to reach **Ready** and confirm it is assigned to `wayfarersai.vercel.app`. Then open <https://wayfarersai.vercel.app/>, select **Explore places**, and verify <https://wayfarersai.vercel.app/recommendations> also survives a direct refresh.
+
+### If the project still points at an old repository
+
+Do not reconnect on the basis of the project name alone. The canonical repository already has a Vercel status associated with this project, so first resolve any discrepancy between that evidence and the dashboard.
+
+If the dashboard does confirm an old `wayfarersai` Git repository, ask for approval before changing the integration. Record the existing project's domains, framework/root/build settings, production branch, deployment protection and environment-variable **names and scopes**. Preserve values privately in the existing project; do not paste them into chat, source files, issues or logs. Keep the existing project and production domain. An authorised owner can use **Settings → Git → Connected Git Repository** to disconnect the old repository and connect `JXYU2004/Wayfarers`, then recheck the recorded settings and deploy the fixed revision. Do not delete or recreate the project, clear its variables, or remove the old GitHub repository. Vercel documents the disconnect control under project Git settings. [Vercel Git settings](https://vercel.com/docs/project-configuration/git-settings)
+
+This conditional integration change was not performed. Committing, pushing, creating a PR, merging, redeploying and changing settings remain separate approval steps under this task's checkpoint.
+
+## Files changed by this readiness follow-up
+
+- `src/lib/recommendations/preferences.ts`: fix the schema import.
+- `src/lib/recommendations/categories.ts`: fix the interest type import.
+- `src/modules/travel-profile/ui/Onboarding.tsx`: add the Stage 2 navigation link without changing the form workflow.
+- `src/app/globals.css`: scope styles to the new header actions and make navigation fit narrow screens.
+- `tests/e2e/recommendations.spec.ts`: verify homepage navigation, direct reload and returning to Stage 1.
+- `docs/stage-2-recommendations.md`: update the navigation and public-contract integration notes.
+- `docs/vercel-deployment-readiness.md`: this report and the release instructions.

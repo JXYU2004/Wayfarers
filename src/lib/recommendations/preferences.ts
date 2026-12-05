@@ -1,4 +1,4 @@
-import { persistedDraftSchema } from "@/lib/validation";
+import { persistedDraftSchema } from "@/modules/travel-profile/contract";
 import type { RecommendationPreferences } from "@/types/recommendations";
 import { stageOneCategoryMap } from "./categories";
 
