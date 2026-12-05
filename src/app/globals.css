@@ -211,6 +211,33 @@ svg {
   color: var(--forest-dark);
   text-decoration: underline;
 }
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.discovery-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  color: var(--forest);
+  font-size: 12px;
+}
+.discovery-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (max-width: 520px) {
+  .site-header {
+    flex-wrap: wrap;
+    padding-top: 12px;
+  }
+  .header-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
 .page-container {
   padding: 0 36px 28px;
 }

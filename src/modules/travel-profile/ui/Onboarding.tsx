@@ -482,13 +482,19 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
             <BrandMark />
             <span>WAYFARERS</span>
           </Link>
-          <button
-            className="about-button"
-            type="button"
-            onClick={() => aboutRef.current?.showModal()}
-          >
-            <span>How it works</span>
-          </button>
+          <nav className="header-actions" aria-label="Main navigation">
+            <Link href="/recommendations" className="discovery-link">
+              <Icon name="compass" size={15} />
+              Explore places
+            </Link>
+            <button
+              className="about-button"
+              type="button"
+              onClick={() => aboutRef.current?.showModal()}
+            >
+              <span>How it works</span>
+            </button>
+          </nav>
         </header>
         <main className="page-container">
           <div className="page-intro">
