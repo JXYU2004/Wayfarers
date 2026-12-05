@@ -1,6 +1,6 @@
 # WAYFARERS
 
-A calm, minimal travel personalisation interface. This implementation covers **Stage 1 only**: a four-step survey, editable review and anonymous travel-profile storage. There are no AI integrations, recommendation searches, itinerary generation, maps, authentication or booking services.
+A calm, minimal travel personalisation interface. **Stage 1** provides a four-step survey, editable review and anonymous travel-profile storage. **Stage 2** provides a place-discovery dashboard using static sample recommendations. There are no AI integrations, live recommendation searches, itinerary generation, maps, authentication or booking services.
 
 ## Run locally
 
@@ -12,6 +12,8 @@ npm run dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000). Fonts are served locally; the running interface does not need third-party font or image requests.
+
+Open [the Stage 2 dashboard](http://localhost:3000/recommendations) to explore eight categories of sample Japan places. The dashboard reads your three starred interests from the existing browser draft, or uses clearly labelled sample preferences when that draft is unavailable. Stage 1's routes and save behaviour are unchanged. See [the Stage 2 integration guide](docs/stage-2-recommendations.md) for the data source, category mapping, fallback behaviour and future backend integration point.
 
 ## Scenic interface
 
