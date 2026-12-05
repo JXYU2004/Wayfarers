@@ -180,7 +180,7 @@ test(
         "cleanup skips an in-flight load and preserves its freshly active profile",
         async () => {
           await pg.query(`update public.form set created_at=now()-interval '91 days' where user_id='${owner}';
-          update wayfarers_private.profile_activity set last_active_at=now()-interval '91 days' where user_id='${owner}';`);
+          update public.form set last_active_at=now()-interval '91 days' where user_id='${owner}';`);
           const reader = pg.session(
             begin() + "select public.load_my_form();\n\\echo LOADED\n",
             "wayfarers-retention-reader",

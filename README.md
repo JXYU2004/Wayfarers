@@ -45,7 +45,7 @@ incompatible with the cutover. Existing deployments need a coordinated write-mai
 window, a backup and a successful dry run before applying these changes.
 
 1. Create a Supabase project and enable **Anonymous Sign-Ins** in Authentication settings.
-2. Apply unapplied migrations in filename order through `20261205000000_profile_retention.sql`.
+2. Apply unapplied migrations in filename order through `20261205010000_form_activity.sql`.
    For an existing deployment, follow the [cutover instructions](docs/form-schema.md#verification-and-rollout).
 3. Copy `.env.example` to `.env.local` and set `NEXT_PUBLIC_SUPABASE_URL` and
    `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` using the project's publishable key

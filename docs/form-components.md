@@ -93,10 +93,12 @@ are inserted. Shared Location inserts use the same sorted conflict-skipping
 pattern as full saves. Unused Locations remain for separate cleanup.
 
 `form_id`, `user_id`, `created_at`, Auth users and archived profiles are preserved.
-The private `set_form_updated_at()` trigger function runs BEFORE UPDATE on Form,
-setting `updated_at` from the database clock at the actual update, including time
-spent waiting. Accepted same-value updates also refresh it. INSERT defaults are
-unchanged. These timestamps are not account age or optimistic version tokens.
+The private `set_form_updated_at()` trigger function runs BEFORE UPDATE OF json on Form,
+setting `updated_at` and `last_active_at` from the database clock at the actual
+answer update, including time spent waiting. Accepted same-value updates also
+refresh both. Activity-only loads update `last_active_at` without changing
+`updated_at`; see [retention](profile-retention.md). These timestamps are not
+account age or optimistic version tokens.
 
 Missing Forms or incomplete affected relational rows raise `P0002`. Missing
 authentication raises `42501`; invalid paths/values fail with data exceptions.

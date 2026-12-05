@@ -42,20 +42,28 @@ in place; this is not sign-in or direct-Supabase abuse protection.
 
 ## Activity and expiry
 
-The private `wayfarers_private.profile_activity` table stores server-generated
-activity per stable Auth user, independently of replaceable Form IDs. Successful
-authenticated loads use the owner-scoped `load_my_form` RPC, which reads and
-records activity in one transaction. A successful no-profile load also records
-activity for that identity. Form saves record activity transactionally through a
-trigger (including the existing component-write function). Failed database
-transactions roll back activity. Loading does not update Form JSON, `created_at`
-or `updated_at`, preserving draft comparison baselines.
+The `public.form.last_active_at` column stores server-generated activity on the
+current Form. Successful authenticated loads use the owner-scoped `load_my_form`
+RPC, which refreshes activity and reads the profile in one transaction. Loading
+leaves the answers, `created_at` and `updated_at` unchanged, preserving draft
+comparison baselines. First saves and replacement Forms receive a fresh activity
+timestamp by default; component saves refresh both `updated_at` and
+`last_active_at` through the answer-update trigger. Failed transactions roll back
+activity. Clients cannot supply or directly update activity timestamps.
 
 A profile is eligible when its last activity is **at least 90 days ago**, using
-server time. If no activity exists, use Form creation time; an identity without a
-Form falls back to Auth creation time. Migration does not invent activity or reset
-the retention period. Old data can therefore be immediately eligible: review the
-preview before enabling deletion.
+server time. Existing Forms without activity history use their creation time.
+Anonymous accounts without a Form use Auth creation time: loading an empty profile
+does not extend their lifetime or create a Form. Saving or loading an existing
+Form restarts the 90-day inactivity period.
+
+The follow-up migration `20261205010000_form_activity.sql` copies timestamps from
+the former private activity table, falls back to Form creation time, and removes
+the old table and its recording trigger/function in one transaction. Backfilling
+does not change saved answers or their `updated_at` baseline. Former activity for
+accounts without Forms is deliberately discarded in favor of the account-age
+rule. Migration does not reset retention to deployment time; old data can be
+immediately eligible, so review the preview before enabling deletion.
 
 Only anonymous identities qualify. Permanent users and their profiles remain.
 The job also protects any current Form or owned legacy archive younger than 90
@@ -66,8 +74,9 @@ profiles remain the migration responsibility of #9.
 
 ## Cleanup and scheduling
 
-Apply `20261205000000_profile_retention.sql` before deploying this application's
-new load RPC. Run these as the database administrator, never through browser or
+Apply migrations in order through `20261205010000_form_activity.sql`. The existing
+load RPC and scheduled cleanup interface stay compatible; an already installed
+cleanup schedule does not need to be recreated. Run these as the database administrator, never through browser or
 ordinary API credentials:
 
 ```sql
@@ -82,7 +91,7 @@ Batch sizes are 1–1000. The bound covers candidate identities plus unowned arc
 rows; foreign-key cascades also remove each expired identity's dependent records.
 Busy owners are skipped. The job rechecks eligibility under the same owner lock as
 loads/saves, then locks the Auth row to prevent a concurrent conversion to a
-permanent account. Deleting Auth users cascades Forms, their detail rows, activity
+permanent account. Deleting Auth users cascades Forms, their detail rows
 and owned legacy records in the same database transaction. Shared Location lookup
 entries are retained. Errors roll the batch back; reruns are safe.
 
@@ -105,9 +114,9 @@ consistently fills batches. Disable with:
 select cron.unschedule('wayfarers-profile-retention');
 ```
 
-The cleanup function and private activity table are unavailable to `anon`,
-`authenticated` and `service_role`. Only the administrator/cron role executes
-cleanup. No new privileged credential is needed in ordinary Next.js requests.
+The cleanup function is unavailable to `anon`, `authenticated` and `service_role`.
+Only the administrator/cron role executes cleanup. Existing owner-only RLS and
+restricted write functions protect Forms, including their activity timestamps. No new privileged credential is needed in ordinary Next.js requests.
 
 Live release prerequisites: provision the counter for the actual topology, apply
 the migration, verify saves/loads and cross-instance limiting, inspect a cleanup

@@ -76,6 +76,11 @@ ownership through Form and SELECT RLS policies; they have no independently
 supplied owner column. The original application profile UUIDs remain preserved in
 the legacy archive, not reinterpreted as Supabase user IDs.
 
+The follow-up `20261205010000_form_activity.sql` migration adds
+`Form.last_active_at` for successful loads and saves. It preserves historical
+activity without changing saved-answer timestamps and removes the former private
+activity table. See [retention and upgrade details](profile-retention.md).
+
 The diagram shows what the schema itself enforces: at most one form per user,
 and at most one Trip/Travel_Style/Practical_Preference per form. The #13 factory
 creates complete related records; foreign keys alone do not require a parent

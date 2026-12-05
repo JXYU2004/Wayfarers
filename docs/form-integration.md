@@ -46,8 +46,8 @@ otherwise it opens in editable review. Session inspection is recorded on page
 opening; identity creation stays on Save after recorded absence.
 #10 compares Form timestamps for saved baselines without treating the owner UUID
 as a Form revision; see [shared draft recovery](draft-recovery.md). The separate
-[#11 retention policy](profile-retention.md) records activity independently of
-replacement Forms and defines account/archive age handling.
+[#11 retention policy](profile-retention.md) records `Form.last_active_at` separately
+from saved-answer timestamps and defines account/archive age handling.
 
 ## Verification
 

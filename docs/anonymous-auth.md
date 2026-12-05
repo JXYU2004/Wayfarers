@@ -22,7 +22,7 @@ Request limits, origin checks, safe errors and no-store responses remain in plac
 3. For an existing deployment, stop writes, back up and dry-run the cutover on a
    disposable copy. Resolve reported legacy incompatibilities explicitly.
 4. Apply unapplied migrations in filename order through
-   `20261205000000_profile_retention.sql`, then deploy the application before
+   `20261205010000_form_activity.sql`, then deploy the application before
    reopening writes. Fresh installs apply all six migrations. Never rerun applied
    history. See the [schema rollout](form-schema.md#verification-and-rollout).
 5. Save, edit and save again. Confirm one current Form per user, the same response
@@ -101,8 +101,8 @@ leaves at most one current Form. Last successful save wins, including older-answ
 retries; there is no stale-write prevention. Full-save Form timestamps use database insertion
 defaults and must not be used as account age. #8 loads the current Form by verified
 owner into this same response. #10 uses its Form timestamps for draft baselines;
-#11 records activity independently of Forms and uses persistent account/archive
-metadata when evaluating identity age; see [the retention guide](profile-retention.md).
+#11 records activity in `Form.last_active_at` separately from saved-answer
+timestamps and uses persistent account/archive metadata when evaluating identity age; see [the retention guide](profile-retention.md).
 
 The separate [#15 component RPC](form-components.md) preserves Form identity and
 creation time while a BEFORE UPDATE trigger refreshes updated_at. It uses the same

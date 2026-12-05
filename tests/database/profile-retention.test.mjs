@@ -43,35 +43,60 @@ test("successful loads and replacements record activity without changing answers
   const db = await database();
   try {
     await save(db);
-    const before = (await db.query("select * from public.form")).rows;
-    await db.exec(
-      "update wayfarers_private.profile_activity set last_active_at = now() - interval '91 days'",
-    );
+    await db.exec("update public.form set last_active_at = now() - interval '91 days'");
+    const before = (
+      await db.query("select form_id, user_id, json, created_at, updated_at from public.form")
+    ).rows;
     const [loaded] = await authenticated(db, owner, "select public.load_my_form() as profile");
     assert.deepEqual(loaded.profile.json, questionnaire());
-    assert.deepEqual((await db.query("select * from public.form")).rows, before);
+    assert.deepEqual(
+      (await db.query("select form_id, user_id, json, created_at, updated_at from public.form"))
+        .rows,
+      before,
+    );
     assert.equal(
       (
         await db.query(
-          "select last_active_at > now() - interval '1 minute' as active from wayfarers_private.profile_activity",
+          "select last_active_at > now() - interval '1 minute' as active from public.form",
         )
       ).rows[0].active,
       true,
     );
     await save(db);
+    assert.equal(
+      (
+        await db.query(
+          "select last_active_at > now() - interval '1 minute' as active from public.form",
+        )
+      ).rows[0].active,
+      true,
+    );
     assert.notEqual(
       (await db.query("select form_id from public.form")).rows[0].form_id,
       before[0].form_id,
     );
-    assert.equal(
-      (await db.query("select count(*)::int n from wayfarers_private.profile_activity")).rows[0].n,
-      1,
+    assert.equal((await db.query("select count(*)::int n from public.form")).rows[0].n, 1);
+    await db.exec("update public.form set last_active_at = now() - interval '91 days'");
+    await authenticated(
+      db,
+      owner,
+      "select * from public.update_form_component('styleNotes', $1::jsonb)",
+      [JSON.stringify("Updated")],
     );
+    const updated = (await db.query("select * from public.form")).rows;
+    assert.equal(updated[0].last_active_at.getTime(), updated[0].updated_at.getTime());
+    assert.ok(updated[0].last_active_at > before[0].updated_at);
+    await assert.rejects(
+      authenticated(db, owner, "select * from public.update_form_component('walking', $1::jsonb)", [
+        JSON.stringify("invalid"),
+      ]),
+    );
+    assert.deepEqual((await db.query("select * from public.form")).rows, updated);
     assert.deepEqual(await authenticated(db, stranger, "select public.load_my_form() as profile"), [
       { profile: null },
     ]);
     await assert.rejects(
-      authenticated(db, owner, "select * from wayfarers_private.profile_activity"),
+      authenticated(db, owner, "update public.form set last_active_at = now()"),
       { code: "42501" },
     );
     await assert.rejects(
@@ -88,7 +113,7 @@ test("expiry uses activity or creation, with an inclusive 90-day boundary", asyn
   try {
     await save(db);
     await db.exec(
-      "delete from wayfarers_private.profile_activity; update public.form set created_at = '2026-01-01Z'",
+      "update public.form set created_at = '2026-01-01Z', last_active_at = '2026-01-01Z'",
     );
     for (const [cutoff, expired] of [
       ["2025-12-31T23:59:59.999Z", false],
@@ -110,6 +135,7 @@ test("expiry uses activity or creation, with an inclusive 90-day boundary", asyn
     await db.exec(
       `update auth.users set created_at = now() - interval '91 days' where id = '${stranger}'`,
     );
+    await authenticated(db, stranger, "select public.load_my_form()");
     assert.equal((await cleanup(db)).eligible_users, 1);
     await db.exec(`update auth.users set is_anonymous = false where id = '${stranger}'`);
     assert.equal((await cleanup(db)).eligible_users, 0);
@@ -131,7 +157,7 @@ test("cleanup previews, bounds batches, cascades expired data and preserves reta
     await save(db, stranger);
     await save(db, permanent);
     await db.exec(
-      "update public.form set created_at=now()-interval '91 days'; update wayfarers_private.profile_activity set last_active_at=now()-interval '91 days'",
+      "update public.form set created_at=now()-interval '91 days'; update public.form set last_active_at=now()-interval '91 days'",
     );
     await authenticated(db, stranger, "select public.load_my_form()");
     assert.equal((await cleanup(db)).eligible_users, 2);
@@ -211,6 +237,38 @@ test("unowned legacy records expire by creation age without being reassigned", a
       [{ id: stranger, user_id: null }],
     );
     assert.equal((await db.query("select count(*)::int n from auth.users")).rows[0].n, 2);
+  } finally {
+    await db.close();
+  }
+});
+
+test("upgrade preserves existing activity, falls back to creation and removes the activity table", async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(bootstrap + migrations.slice(0, -1).join("\n"));
+    await save(db);
+    await save(db, stranger);
+    await db.exec(`update public.form set created_at='2026-01-01Z';
+      update wayfarers_private.profile_activity set last_active_at='2026-02-01Z' where user_id='${owner}';
+      delete from wayfarers_private.profile_activity where user_id='${stranger}';`);
+    const before = (await db.query("select * from public.form order by user_id")).rows;
+    await db.exec(migrations.at(-1));
+    const after = (await db.query("select * from public.form order by user_id")).rows;
+    assert.deepEqual(
+      (
+        await db.query(
+          "select form_id, user_id, json, created_at, updated_at from public.form order by user_id",
+        )
+      ).rows,
+      before,
+    );
+    assert.equal(after[0].last_active_at.toISOString(), "2026-02-01T00:00:00.000Z");
+    assert.equal(after[1].last_active_at.toISOString(), "2026-01-01T00:00:00.000Z");
+    assert.equal(
+      (await db.query("select to_regclass('wayfarers_private.profile_activity') as old")).rows[0]
+        .old,
+      null,
+    );
   } finally {
     await db.close();
   }
