@@ -218,7 +218,7 @@ test("four steps validate, preserve answers, review, edit and report unconfigure
   expect(pageErrors).toEqual([]);
 });
 
-test("simulated save failure, retry, loading, duplicate prevention and confirmed success", async ({
+test("throttled save retains drafts across refresh, then retries with duplicate prevention", async ({
   page,
 }, testInfo) => {
   await page.addInitScript(
@@ -227,10 +227,11 @@ test("simulated save failure, retry, loading, duplicate prevention and confirmed
   );
   await page.route("**/api/trips", (route) =>
     route.fulfill({
-      status: 502,
+      status: 429,
+      headers: { "Retry-After": "1" },
       contentType: "application/json",
       body: JSON.stringify({
-        message: "We couldn’t save your profile right now. Please try again.",
+        message: "Too many save attempts. Please try again in 1 second.",
       }),
     }),
   );
@@ -238,6 +239,10 @@ test("simulated save failure, retry, loading, duplicate prevention and confirmed
   await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
   await expect(page.getByRole("main").getByRole("alert")).toContainText("Please try again");
   await expect(page.getByRole("heading", { name: "Review your trip" })).toBeVisible();
+  expect((await latestDraft(page))?.profile).toEqual(validProfile());
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Review your trip" })).toBeVisible();
+  expect((await latestDraft(page))?.profile).toEqual(validProfile());
   await page.unroute("**/api/trips");
   let requests = 0;
   await page.route("**/api/trips", async (route) => {
@@ -258,6 +263,14 @@ test("simulated save failure, retry, loading, duplicate prevention and confirmed
   await expect(page.getByRole("button", { name: "Saving profile…", exact: true })).toBeDisabled();
   await expect(page.getByRole("heading", { name: "Your travel profile is ready." })).toBeVisible();
   expect(requests).toBe(1);
+  await expect(
+    page
+      .getByText(
+        "Your profile is saved in this browser. Clearing site data may delete your saved profile.",
+        { exact: true },
+      )
+      .first(),
+  ).toBeVisible();
   expect(await storedDrafts(page)).toEqual([]);
   await noOverflow(page);
   await page.screenshot({

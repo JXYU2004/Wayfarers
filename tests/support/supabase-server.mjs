@@ -164,6 +164,12 @@ const server = http.createServer(async (request, response) => {
       ),
     );
   }
+  if (url.pathname === "/rest/v1/rpc/load_my_form") {
+    const userId = identity(request);
+    if (!userId) return send(401, { code: "42501" });
+    if (readFailure) return send(503, { message: "Simulated private read failure" });
+    return send(200, forms.find((form) => form.user_id === userId) ?? null);
+  }
   if (url.pathname === "/rest/v1/rpc/insert_or_update_form") {
     const userId = identity(request);
     if (!userId) return send(401, { code: "42501" });

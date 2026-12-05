@@ -22,12 +22,8 @@ export async function readTripProfile(
   supabase: SupabaseClient,
   verifiedUserId: string,
 ): Promise<SavedProfile | null> {
-  const { data, error } = await supabase
-    .from("form")
-    .select("user_id,created_at,updated_at,json")
-    .eq("user_id", verifiedUserId)
-    .maybeSingle<Record<string, unknown>>();
-  // Zero rows is an empty profile; duplicate rows and query errors must fail.
+  // The owner-scoped RPC reads and records activity under the cleanup/save lock.
+  const { data, error } = await supabase.rpc("load_my_form");
   if (error) throw new Error("Profile retrieval failed", { cause: error });
   return data === null ? null : savedProfileFromRow(data, verifiedUserId);
 }

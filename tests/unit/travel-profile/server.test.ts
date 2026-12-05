@@ -6,13 +6,11 @@ const mocks = vi.hoisted(() => ({
   cookies: vi.fn(),
   getClaims: vi.fn(),
   rpc: vi.fn(),
-  from: vi.fn(),
-  select: vi.fn(),
-  eq: vi.fn(),
-  maybeSingle: vi.fn(),
+  consumeSaveAttempt: vi.fn(),
 }));
 vi.mock("@supabase/ssr", () => ({ createServerClient: mocks.createServerClient }));
 vi.mock("next/headers", () => ({ cookies: mocks.cookies }));
+vi.mock("@/lib/request-limit", () => ({ consumeSaveAttempt: mocks.consumeSaveAttempt }));
 import {
   isDatabaseConfigured,
   loadTravelProfile,
@@ -20,6 +18,7 @@ import {
 } from "@/modules/travel-profile/server";
 
 beforeEach(() => {
+  mocks.consumeSaveAttempt.mockResolvedValue({ allowed: true });
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test");
   mocks.cookies.mockResolvedValue({ getAll: () => [], set: vi.fn() });
@@ -27,11 +26,7 @@ beforeEach(() => {
   mocks.createServerClient.mockReturnValue({
     auth: { getClaims: mocks.getClaims },
     rpc: mocks.rpc,
-    from: mocks.from,
   });
-  mocks.from.mockReturnValue({ select: mocks.select });
-  mocks.select.mockReturnValue({ eq: mocks.eq });
-  mocks.eq.mockReturnValue({ maybeSingle: mocks.maybeSingle });
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -44,6 +39,7 @@ describe("authenticated profile saving", () => {
       kind: "unauthenticated",
     });
     expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(mocks.consumeSaveAttempt).not.toHaveBeenCalled();
   });
   it("validates answers before authenticating, including when configuration is missing", async () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
@@ -103,7 +99,7 @@ function database(data: object | null = savedRow, error: object | null = null) {
 describe("single owner profile retrieval", () => {
   it("does not query storage without independently verified authentication", async () => {
     expect(await loadTravelProfile()).toEqual({ kind: "unauthenticated" });
-    expect(mocks.from).not.toHaveBeenCalled();
+    expect(mocks.rpc).not.toHaveBeenCalled();
   });
   it.each([
     { error: { code: "refresh_token_not_found" }, kind: "unauthenticated" },
@@ -112,31 +108,30 @@ describe("single owner profile retrieval", () => {
   ])("does not read on authentication failures: $kind", async ({ error, kind }) => {
     mocks.getClaims.mockResolvedValue({ data: null, error });
     expect(await loadTravelProfile()).toEqual({ kind });
-    expect(mocks.from).not.toHaveBeenCalled();
+    expect(mocks.rpc).not.toHaveBeenCalled();
   });
   it("safely reports unavailable configuration and thrown authentication failures", async () => {
     mocks.getClaims.mockRejectedValue(new Error("private auth details"));
     expect(await loadTravelProfile()).toEqual({ kind: "auth-unavailable" });
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "");
     expect(await loadTravelProfile()).toEqual({ kind: "unavailable" });
-    expect(mocks.from).not.toHaveBeenCalled();
+    expect(mocks.rpc).not.toHaveBeenCalled();
   });
   it("reads the verified owner's complete JSON and metadata through the user client", async () => {
     database();
-    mocks.maybeSingle.mockResolvedValue({ data: savedRow, error: null });
+    mocks.rpc.mockResolvedValue({ data: savedRow, error: null });
     expect(await loadTravelProfile()).toEqual({ kind: "loaded", profile: confirmedProfile() });
-    expect(mocks.from).toHaveBeenCalledWith("form");
-    expect(mocks.eq).toHaveBeenCalledWith("user_id", userId);
+    expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("load_my_form");
     expect(mocks.createServerClient).toHaveBeenCalledWith(
       "https://example.supabase.co",
       "sb_publishable_test",
       expect.any(Object),
     );
-    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(mocks.consumeSaveAttempt).not.toHaveBeenCalled();
   });
   it("returns null for a successful authenticated no-row query", async () => {
     database();
-    mocks.maybeSingle.mockResolvedValue({ data: null, error: null });
+    mocks.rpc.mockResolvedValue({ data: null, error: null });
     expect(await loadTravelProfile()).toEqual({ kind: "loaded", profile: null });
   });
   it.each([
@@ -147,12 +142,31 @@ describe("single owner profile retrieval", () => {
     { data: { ...savedRow, updated_at: null }, error: null },
   ])("does not turn query failures or invalid results into an empty profile", async (result) => {
     database();
-    mocks.maybeSingle.mockResolvedValue(result);
+    mocks.rpc.mockResolvedValue(result);
     expect(await loadTravelProfile()).toEqual({ kind: "storage-failed" });
   });
 });
 
 describe("single owner profile saving", () => {
+  it("counts failed writes and stops throttled requests before persistence", async () => {
+    database(null, { code: "write_failed" });
+    expect(await submitTravelProfile({ profile: validProfile() })).toEqual({
+      kind: "storage-failed",
+    });
+    expect(mocks.consumeSaveAttempt).toHaveBeenCalledExactlyOnceWith(userId);
+    mocks.rpc.mockClear();
+    mocks.consumeSaveAttempt.mockResolvedValue({ allowed: false, retryAfter: 12 });
+    expect(await submitTravelProfile({ profile: validProfile() })).toEqual({
+      kind: "rate-limited",
+      retryAfter: 12,
+    });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    mocks.consumeSaveAttempt.mockRejectedValue(new Error("private limiter details"));
+    expect(await submitTravelProfile({ profile: validProfile() })).toEqual({
+      kind: "limiter-unavailable",
+    });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
   it("saves by verified owner without requiring a browser profile ID", async () => {
     database();
     expect(await submitTravelProfile({ profile: validProfile() })).toEqual({

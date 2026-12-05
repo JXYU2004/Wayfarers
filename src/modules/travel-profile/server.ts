@@ -4,6 +4,7 @@ import type { FieldErrors, SavedProfile } from "./contract";
 import { isDatabaseConfigured, readTripProfile, saveTripProfile } from "./storage";
 import { createRequestClient } from "@/lib/supabase/server";
 import { isLostSessionError } from "@/lib/supabase/errors";
+import { consumeSaveAttempt } from "@/lib/request-limit";
 
 export { isDatabaseConfigured };
 
@@ -35,6 +36,8 @@ export async function loadTravelProfile(): Promise<RetrievalResult> {
 }
 
 export type SubmissionResult =
+  | { kind: "rate-limited"; retryAfter: number }
+  | { kind: "limiter-unavailable" }
   | { kind: "saved"; profile: SavedProfile }
   | { kind: "invalid"; errors: FieldErrors }
   | { kind: "unavailable" }
@@ -59,6 +62,12 @@ export async function submitTravelProfile(body: unknown): Promise<SubmissionResu
     if (!userId) return { kind: "unauthenticated" };
   } catch {
     return { kind: "auth-unavailable" };
+  }
+  try {
+    const allowance = await consumeSaveAttempt(userId);
+    if (!allowance.allowed) return { kind: "rate-limited", retryAfter: allowance.retryAfter };
+  } catch {
+    return { kind: "limiter-unavailable" };
   }
   try {
     const profile = await saveTripProfile(client, result.data.profile, userId);

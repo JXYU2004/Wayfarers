@@ -182,8 +182,9 @@ local answers and a saved Form both exist. It preserves the draft until selectio
 without unfinished local answers, the saved Form opens in editable review.
 `GET /api/trips` calls public `loadTravelProfile()` and private
 `readTripProfile()`; storage validates `form.json` and metadata using the existing
-Save response schema. Auth verification and owner-only RLS apply independently
-to reads. Failed opening/retrieval supports retry without resetting local answers.
+Save response schema. The owner-scoped `load_my_form` RPC records activity in the
+same transaction without updating Form timestamps. Auth verification, RPC ownership
+checks and existing owner-only RLS preserve read isolation. Failed opening/retrieval supports retry without resetting local answers.
 
 See [draft recovery](draft-recovery.md) for the v2 format, safe v1 migration,
 owner verification, stale-version warning and revision-scoped Save cleanup.

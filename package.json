@@ -11,7 +11,7 @@
     "format": "prettier --write src tests *.ts *.mjs *.json README.md",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:db": "node --test --test-concurrency=1 tests/database/form-schema.test.mjs tests/database/form-factories.test.mjs tests/database/form-components.test.mjs",
+    "test:db": "node --test --test-concurrency=1 tests/database/form-schema.test.mjs tests/database/form-factories.test.mjs tests/database/form-components.test.mjs tests/database/profile-retention.test.mjs",
     "test:db:concurrency": "node --test tests/database/form-concurrency.test.mjs",
     "test:e2e": "playwright test",
     "test:auth": "playwright test --config playwright.auth.config.ts",

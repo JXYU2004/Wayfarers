@@ -22,7 +22,7 @@ Request limits, origin checks, safe errors and no-store responses remain in plac
 3. For an existing deployment, stop writes, back up and dry-run the cutover on a
    disposable copy. Resolve reported legacy incompatibilities explicitly.
 4. Apply unapplied migrations in filename order through
-   `20261204020000_form_components.sql`, then deploy the #14 application before
+   `20261205000000_profile_retention.sql`, then deploy the application before
    reopening writes. Fresh installs apply all six migrations. Never rerun applied
    history. See the [schema rollout](form-schema.md#verification-and-rollout).
 5. Save, edit and save again. Confirm one current Form per user, the same response
@@ -33,8 +33,8 @@ Request limits, origin checks, safe errors and no-store responses remain in plac
 The application does not apply migrations or hosted settings itself. An
 application-only rollback to the retired RPC is incompatible with the cutover.
 Loading on return (#8) and owner-aware draft recovery (#10) share the existing
-Save envelope and [draft lifecycle](draft-recovery.md). Public-launch
-CAPTCHA/throttling/retention (#11) remains separate work.
+Save envelope and [draft lifecycle](draft-recovery.md). See [Save limits and retention](profile-retention.md)
+for #11 counter configuration and scheduled cleanup. CAPTCHA remains deferred.
 
 ## Database behavior and legacy records
 
@@ -51,12 +51,13 @@ Application roles can execute the public factory but cannot directly mutate tabl
 or call its private helper. Owner-only SELECT RLS protects Form and its dependent
 rows. Authenticated users can read shared Location strings as specified by #12.
 The restricted `wayfarers_legacy.trip_profiles` archive preserves original records
-and UUIDs, including unowned records. Retention policy still determines which users
+and UUIDs, including unowned records. The [90-day inactivity policy](profile-retention.md) determines which anonymous users
 may be deleted; ending/expiring a session does not delete its user or Forms.
 
 The database entry point itself enforces ownership for direct Data API clients.
 It does not require all authenticated traffic to traverse Next.js or reproduce all
-application Zod rules. Additional non-bypassable validation/quotas belong to #11.
+application Zod rules. #11 limits only the Next.js API; direct Data API/function
+quotas and additional sign-in protection remain outside its scope.
 
 ## Sessions, drafts and retries
 
@@ -100,7 +101,8 @@ leaves at most one current Form. Last successful save wins, including older-answ
 retries; there is no stale-write prevention. Full-save Form timestamps use database insertion
 defaults and must not be used as account age. #8 loads the current Form by verified
 owner into this same response. #10 uses its Form timestamps for draft baselines;
-#11 must use persistent account/archive metadata when evaluating identity age.
+#11 records activity independently of Forms and uses persistent account/archive
+metadata when evaluating identity age; see [the retention guide](profile-retention.md).
 
 The separate [#15 component RPC](form-components.md) preserves Form identity and
 creation time while a BEFORE UPDATE trigger refreshes updated_at. It uses the same

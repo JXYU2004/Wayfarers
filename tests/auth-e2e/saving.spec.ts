@@ -230,7 +230,14 @@ test("opening only checks; first Save creates one identity and reload reuses it"
   expect((await state(page)).forms).toHaveLength(0);
   await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Your travel profile is ready." })).toBeVisible();
-  await expect(page.getByRole("main").getByText(/Clearing site data or/)).toBeVisible();
+  await expect(
+    page
+      .getByRole("main")
+      .getByText(
+        "Your profile is saved in this browser. Clearing site data may delete your saved profile.",
+        { exact: true },
+      ),
+  ).toBeVisible();
   const first = await state(page);
   expect(first.users).toHaveLength(1);
   expect(first.forms[0].user_id).toBe(first.users[0].id);

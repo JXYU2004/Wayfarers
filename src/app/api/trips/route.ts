@@ -100,6 +100,22 @@ export async function POST(request: NextRequest) {
         },
         { status: 503, headers },
       );
+    case "rate-limited":
+      return NextResponse.json(
+        {
+          code: "SAVE_RATE_LIMITED",
+          message: `Too many save attempts. Your answers are still here. Try again in ${result.retryAfter} seconds.`,
+        },
+        { status: 429, headers: { ...headers, "Retry-After": String(result.retryAfter) } },
+      );
+    case "limiter-unavailable":
+      return NextResponse.json(
+        {
+          message:
+            "We couldn’t save right now. Your draft is still here. Please try again shortly.",
+        },
+        { status: 503, headers },
+      );
     case "saved":
       return NextResponse.json({ profile: result.profile }, { status: 200, headers });
     case "unauthenticated":

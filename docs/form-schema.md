@@ -121,8 +121,9 @@ The archive is nonexposed historical storage, not a supported second representat
 for application writes. Both owned and unowned source records remain intact.
 Its auth.users foreign key also uses ON DELETE CASCADE, so deleting an account
 removes that owner's archived profiles without blocking deletion of the live Form.
-Unowned archive rows and other owners' records remain. #11 still determines when
-an account is eligible for retention cleanup; no automatic cleanup is scheduled.
+Unowned archive rows and other owners' records remain during this migration.
+The [90-day retention policy](profile-retention.md) defines subsequent cleanup;
+the administrator installs its schedule separately after a preview.
 Nothing is automatically deleted when authentication sessions end.
 
 If an owned record cannot be represented faithfully, the migration reports the

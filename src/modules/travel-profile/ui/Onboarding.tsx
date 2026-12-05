@@ -556,9 +556,8 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
                 This is your travel profile. No itinerary or recommendations have been generated.
               </p>
               <p className="success-footnote">
-                Keep this browser’s session to access your saved profile. Clearing site data or
-                losing the session removes access. Your profile does not automatically appear on
-                another device.
+                Your profile is saved in this browser. Clearing site data may delete your saved
+                profile.
               </p>
               <p className="success-footnote">
                 Resetting clears this form. Your saved answers change only when you save again.
@@ -709,8 +708,8 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
         </p>
         <p>
           Your draft is saved on this device when browser storage is available. No account is
-          needed. Saving creates an anonymous identity remembered by this browser’s session.
-          Clearing site data or losing that session removes access to saved profiles.
+          needed. Saving creates an anonymous identity remembered by this browser’s session. Your
+          profile is saved in this browser. Clearing site data may delete your saved profile.
         </p>
         <p>This stage only collects your preferences. It does not generate an itinerary.</p>
         <button className="button-primary" type="button" onClick={() => aboutRef.current?.close()}>

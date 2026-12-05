@@ -101,6 +101,17 @@ describe("POST /api/trips", () => {
     });
     expect(response.headers.get("cache-control")).toBe("no-store");
   });
+  it("returns a safe uncached 429 with the retry interval", async () => {
+    submission.submitTravelProfile.mockResolvedValue({ kind: "rate-limited", retryAfter: 12 });
+    const response = await POST(request());
+    expect(response.status).toBe(429);
+    expect(response.headers.get("retry-after")).toBe("12");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.json()).toMatchObject({
+      code: "SAVE_RATE_LIMITED",
+      message: expect.stringContaining("12 seconds"),
+    });
+  });
   it("maps module storage failure to the existing retryable error", async () => {
     submission.submitTravelProfile.mockResolvedValue({ kind: "storage-failed" });
     const response = await POST(request());

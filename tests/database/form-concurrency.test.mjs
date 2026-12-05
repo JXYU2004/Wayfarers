@@ -176,6 +176,28 @@ test(
           );
         },
       );
+      await t.test(
+        "cleanup skips an in-flight load and preserves its freshly active profile",
+        async () => {
+          await pg.query(`update public.form set created_at=now()-interval '91 days' where user_id='${owner}';
+          update wayfarers_private.profile_activity set last_active_at=now()-interval '91 days' where user_id='${owner}';`);
+          const reader = pg.session(
+            begin() + "select public.load_my_form();\n\\echo LOADED\n",
+            "wayfarers-retention-reader",
+            true,
+          );
+          await waitFor(() => reader.output().includes("LOADED"), "load holding owner lock");
+          const run = "select wayfarers_private.cleanup_anonymous_profiles(false,100);";
+          assert.equal(JSON.parse(await pg.query(run)).deleted_users, 0);
+          reader.child.stdin.end("commit;\n\\q\n");
+          await reader.done;
+          assert.equal(JSON.parse(await pg.query(run)).deleted_users, 0);
+          assert.equal(
+            await pg.query(`select count(*) from public.form where user_id='${owner}';`),
+            "1",
+          );
+        },
+      );
     } finally {
       await pg.close();
     }

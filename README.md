@@ -45,7 +45,7 @@ incompatible with the cutover. Existing deployments need a coordinated write-mai
 window, a backup and a successful dry run before applying these changes.
 
 1. Create a Supabase project and enable **Anonymous Sign-Ins** in Authentication settings.
-2. Apply unapplied migrations in filename order through `20261204020000_form_components.sql`.
+2. Apply unapplied migrations in filename order through `20261205000000_profile_retention.sql`.
    For an existing deployment, follow the [cutover instructions](docs/form-schema.md#verification-and-rollout).
 3. Copy `.env.example` to `.env.local` and set `NEXT_PUBLIC_SUPABASE_URL` and
    `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` using the project's publishable key
@@ -172,11 +172,11 @@ Zod validates every field on the server before insertion, trims text, enforces v
 | 503             | Supabase is not configured or authentication is temporarily unavailable; retry is available                                                                                  |
 | 502             | Database write failed; retry is available                                                                                  |
 
-Form stores the complete questionnaire JSON, a generated replaceable BIGINT form_id, the stable Supabase user_id and Form timestamps. Owner-only RLS allows reads; authenticated writes use the restricted factory. Direct table mutations are denied and legacy rows stay in a restricted archive. The API keeps { id, createdAt, updatedAt, answers }: id is user_id, the timestamps belong to the current Form, and answers comes from Form.json. Form IDs remain internal and are never converted to JavaScript numbers. Ordinary saves use a user-scoped publishable-key client. See the [authentication guide](docs/anonymous-auth.md) for the migration and retry rules. One Save operation now creates or updates the profile, and the survey stays editable after saving. Owner-aware draft recovery is described in [the #10 guide](docs/draft-recovery.md); abuse/retention controls (#11) remain follow-ups.
+Form stores the complete questionnaire JSON, a generated replaceable BIGINT form_id, the stable Supabase user_id and Form timestamps. Owner-only RLS allows reads; authenticated writes use the restricted factory. Direct table mutations are denied and legacy rows stay in a restricted archive. The API keeps { id, createdAt, updatedAt, answers }: id is user_id, the timestamps belong to the current Form, and answers comes from Form.json. Form IDs remain internal and are never converted to JavaScript numbers. Ordinary saves use a user-scoped publishable-key client. See the [authentication guide](docs/anonymous-auth.md) for the migration and retry rules. One Save operation now creates or updates the profile, and the survey stays editable after saving. Owner-aware draft recovery is described in [the #10 guide](docs/draft-recovery.md); Save API limits and 90-day anonymous retention are described in [the operations guide](docs/profile-retention.md).
 
 `GET /api/trips` independently verifies cookie authentication and reads only the
-current owner's Form through the public profile service and a user-scoped client
-with RLS. HTTP 200 returns `{ profile: { id, createdAt, updatedAt, answers } }`,
+current owner's Form through the public profile service and a user-scoped
+`load_my_form` RPC, recording activity without changing saved-answer timestamps. HTTP 200 returns `{ profile: { id, createdAt, updatedAt, answers } }`,
 using the same schema as Save. Answers come directly from `form.json`. A
 successful authenticated no-row query returns `{ profile: null }`. Missing/invalid
 auth returns 401, configuration/auth service failures return 503, and database
@@ -196,6 +196,17 @@ the draft. Neither choice writes to the database. With no unfinished local
 answers, the saved Form opens directly in editable review. Temporary opening/retrieval failures support retry
 while preserving answers. A lost previous identity is not silently replaced;
 explicit recovery remains available when saving. The [shared #8/#10 draft lifecycle](docs/draft-recovery.md) checks verified ownership, warns about changed baselines and preserves newer revisions when an older Save completes.
+
+## Save limits and retention
+
+Save defaults to 10 attempts per verified user in a 60-second window. Excess
+requests return 429 with Retry-After; answers and drafts remain available for retry.
+Anonymous profiles become eligible for cleanup after 90 days without a successful
+load or save. See [counter configuration, cleanup preview and scheduler setup](docs/profile-retention.md).
+Production requires shared Redis unless explicitly running one persistent process.
+This limit covers the Next.js API only; direct Supabase calls are outside its scope.
+
+Your profile is saved in this browser. Clearing site data may delete your saved profile.
 
 ## Checks
 
