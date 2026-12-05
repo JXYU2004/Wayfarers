@@ -70,7 +70,7 @@ Migrations and hosted settings are not applied automatically.
 - **Review:** all answers, all eight interest scores and the three favourites; each section can be edited and returned directly to review.
 - **Submit:** server validation, loading state, disabled controls, clear retryable failures and a success screen only after confirmed database storage.
 
-Drafts are saved in `localStorage` under `wayfarers:travel-profile:v1`, with a legacy draft UUID under `wayfarers:anonymous-session` that is never used as proof of ownership. Saving establishes a Supabase anonymous user, remembered through authentication cookies. Drafts survive refreshes and navigation on the same browser; they do not sync across devices. If browser storage is unavailable, the interface says so and keeps answers in memory for that visit. A successful save removes the draft, and **Reset answers** clears the form while retaining the authenticated identity and saved profile. The database answers change only after another successful Save. Clearing cookies/site data or losing that session removes access to saved profiles; profiles do not automatically appear on other devices. Session errors preserve drafts and do not silently replace the identity. To remove an unfinished draft, clear this site’s browser storage. Notes and preferences are stored as plain application data; only enter information you want included in the profile.
+Drafts remain in browser `localStorage`. The shared [draft recovery helper](docs/draft-recovery.md) stores v2 answers, survey step, verified owner, canonical saved baseline and a unique revision. V1 drafts are validated and offered for explicit migration; legacy UUIDs never establish ownership. Opening inspects the session without creating a user. Save establishes an identity only after recorded absence, verifies ownership, and submits the answers. Drafts survive refreshes in the same browser; storage failures preserve current-visit answers in memory. A confirmed Save clears only its submitted draft revision. **Reset answers** changes the current local draft until another Save succeeds. Session loss preserves answers and requires explicit acknowledgement before saving under a new identity. Anonymous profiles do not automatically appear on another device. Notes are plain application data; only enter information you want included in the profile.
 
 ## Structure and important files
 
@@ -136,7 +136,7 @@ Application code uses these public entry points:
 | ----------------------------------- | ----------------------- | -------------------------------------------- |
 | `@/modules/travel-profile/contract` | Browser and server code | Profile types and validation schemas         |
 | `@/modules/travel-profile/ui`       | The home page           | Survey component                             |
-| `@/modules/travel-profile/server`   | Server code             | Submission operation and configuration check |
+| `@/modules/travel-profile/server`   | Server code             | Save/load operations and configuration check |
 
 The dependency flow is `survey → /api/trips → server.ts → storage.ts → Supabase`. The contract stays independent of server and storage code. Both server and storage import `server-only`, so Next.js rejects their use in browser code. Generic UI stays shared under `src/components/ui`.
 
@@ -172,7 +172,30 @@ Zod validates every field on the server before insertion, trims text, enforces v
 | 503             | Supabase is not configured or authentication is temporarily unavailable; retry is available                                                                                  |
 | 502             | Database write failed; retry is available                                                                                  |
 
-Form stores the complete questionnaire JSON, a generated replaceable BIGINT form_id, the stable Supabase user_id and Form timestamps. Owner-only RLS allows reads; authenticated writes use the restricted factory. Direct table mutations are denied and legacy rows stay in a restricted archive. The API keeps { id, createdAt, updatedAt, answers }: id is user_id, the timestamps belong to the current Form, and answers comes from Form.json. Form IDs remain internal and are never converted to JavaScript numbers. Ordinary saves use a user-scoped publishable-key client. See the [authentication guide](docs/anonymous-auth.md) for the migration and retry rules. One Save operation now creates or updates the profile, and the survey stays editable after saving. Loading on return (#8), owner-aware draft recovery (#10), and abuse/retention controls (#11) remain follow-ups.
+Form stores the complete questionnaire JSON, a generated replaceable BIGINT form_id, the stable Supabase user_id and Form timestamps. Owner-only RLS allows reads; authenticated writes use the restricted factory. Direct table mutations are denied and legacy rows stay in a restricted archive. The API keeps { id, createdAt, updatedAt, answers }: id is user_id, the timestamps belong to the current Form, and answers comes from Form.json. Form IDs remain internal and are never converted to JavaScript numbers. Ordinary saves use a user-scoped publishable-key client. See the [authentication guide](docs/anonymous-auth.md) for the migration and retry rules. One Save operation now creates or updates the profile, and the survey stays editable after saving. Owner-aware draft recovery is described in [the #10 guide](docs/draft-recovery.md); abuse/retention controls (#11) remain follow-ups.
+
+`GET /api/trips` independently verifies cookie authentication and reads only the
+current owner's Form through the public profile service and a user-scoped client
+with RLS. HTTP 200 returns `{ profile: { id, createdAt, updatedAt, answers } }`,
+using the same schema as Save. Answers come directly from `form.json`. A
+successful authenticated no-row query returns `{ profile: null }`. Missing/invalid
+auth returns 401, configuration/auth service failures return 503, and database
+failures, unexpected duplicates or invalid stored profiles return 502. Responses
+are no-store, and caller-supplied owner/profile IDs never select a profile.
+
+On page opening, session inspection records available, absent or lost identity
+without creating an Auth user. Half-filled local answers do not require an Auth
+session. Save creates an identity only after recorded absence, rechecking under
+the existing helper's cross-tab lock to reuse another tab's new session. Failed
+checks stay unknown and never trigger signup. No Form is written until Save.
+When unfinished local answers and a saved Form both exist, the UI offers
+**Resume unfinished answers** or **Load saved version**. The local draft is
+preserved and editing, Save and autosaving pause until selection. Resume keeps
+the draft; Load replaces the local answers with the saved version and clears
+the draft. Neither choice writes to the database. With no unfinished local
+answers, the saved Form opens directly in editable review. Temporary opening/retrieval failures support retry
+while preserving answers. A lost previous identity is not silently replaced;
+explicit recovery remains available when saving. The [shared #8/#10 draft lifecycle](docs/draft-recovery.md) checks verified ownership, warns about changed baselines and preserves newer revisions when an older Save completes.
 
 ## Checks
 

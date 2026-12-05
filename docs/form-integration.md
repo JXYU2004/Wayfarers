@@ -39,9 +39,13 @@ owner lock. A failure preserves the prior complete form. Reset still changes onl
 local answers until another Save. The existing lost-session acknowledgement and
 draft preservation behavior remain intact.
 
-#8 should load the current Form for the verified owner into this same response.
-#10 can compare Form timestamps for saved baselines without treating the owner UUID
-as a Form revision. #11 must distinguish persistent account/archive age from
+#8 loads the current Form for the verified owner into this same response through
+`GET /api/trips` when a usable session exists. With unfinished local answers,
+the server snapshot is held for an explicit resume-draft/load-saved choice;
+otherwise it opens in editable review. Session inspection is recorded on page
+opening; identity creation stays on Save after recorded absence.
+#10 compares Form timestamps for saved baselines without treating the owner UUID
+as a Form revision; see [shared draft recovery](draft-recovery.md). #11 must distinguish persistent account/archive age from
 replacement Form age; no retention policy or cleanup is introduced here.
 
 ## Verification

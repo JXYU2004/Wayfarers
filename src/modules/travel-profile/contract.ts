@@ -5,6 +5,7 @@ export {
   interestKeySchema,
   interestsSchema,
   persistedDraftSchema,
+  recoveryDraftSchema,
   practicalSchema,
   profileSchema,
   savedProfileSchema,

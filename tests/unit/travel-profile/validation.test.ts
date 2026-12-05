@@ -5,15 +5,40 @@ import {
   draftProfileSchema,
   interestsSchema,
   persistedDraftSchema,
+  recoveryDraftSchema,
   profileSchema,
   savedProfileSchema,
   submissionSchema,
   tripDetailsSchema,
 } from "@/modules/travel-profile/contract";
 import { defaultProfile, formatDate, tripDuration } from "@/modules/travel-profile/travel-options";
-import { confirmedProfile, profileId, sessionId, validProfile } from "../../fixtures";
+import {
+  confirmedProfile,
+  profileId,
+  sessionId,
+  validProfile,
+  unfinishedDraft,
+  userId,
+} from "../../fixtures";
 
 describe("travel profile validation", () => {
+  it("validates owner-bound recovery metadata without treating legacy IDs as ownership", () => {
+    const saved = confirmedProfile();
+    const baseline = { id: saved.id, createdAt: saved.createdAt, updatedAt: saved.updatedAt };
+    expect(recoveryDraftSchema.safeParse(unfinishedDraft()).success).toBe(true);
+    expect(
+      recoveryDraftSchema.safeParse(unfinishedDraft(validProfile(), userId, baseline)).success,
+    ).toBe(true);
+    expect(
+      recoveryDraftSchema.safeParse(unfinishedDraft(validProfile(), sessionId, baseline)).success,
+    ).toBe(false);
+    expect(recoveryDraftSchema.safeParse({ ...unfinishedDraft(), ownerId: userId }).success).toBe(
+      false,
+    );
+    expect(
+      recoveryDraftSchema.safeParse({ ...unfinishedDraft(), revision: "invalid" }).success,
+    ).toBe(false);
+  });
   it("keeps the documented complete request valid and its Markdown example in sync", () => {
     expect(submissionSchema.safeParse(example).success).toBe(true);
     expect(Object.keys(example.profile).sort()).toEqual(Object.keys(defaultProfile).sort());

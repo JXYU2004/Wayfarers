@@ -1,11 +1,38 @@
 import "server-only";
 import { submissionSchema, validationErrors } from "./contract";
 import type { FieldErrors, SavedProfile } from "./contract";
-import { isDatabaseConfigured, saveTripProfile } from "./storage";
+import { isDatabaseConfigured, readTripProfile, saveTripProfile } from "./storage";
 import { createRequestClient } from "@/lib/supabase/server";
 import { isLostSessionError } from "@/lib/supabase/errors";
 
 export { isDatabaseConfigured };
+
+export type RetrievalResult =
+  | { kind: "loaded"; profile: SavedProfile | null }
+  | { kind: "unavailable" }
+  | { kind: "unauthenticated" }
+  | { kind: "auth-unavailable" }
+  | { kind: "storage-failed" };
+
+export async function loadTravelProfile(): Promise<RetrievalResult> {
+  if (!isDatabaseConfigured()) return { kind: "unavailable" };
+  let client;
+  let userId;
+  try {
+    client = await createRequestClient();
+    const { data, error } = await client.auth.getClaims();
+    if (error) return { kind: isLostSessionError(error) ? "unauthenticated" : "auth-unavailable" };
+    userId = data?.claims.sub;
+    if (!userId) return { kind: "unauthenticated" };
+  } catch {
+    return { kind: "auth-unavailable" };
+  }
+  try {
+    return { kind: "loaded", profile: await readTripProfile(client, userId) };
+  } catch {
+    return { kind: "storage-failed" };
+  }
+}
 
 export type SubmissionResult =
   | { kind: "saved"; profile: SavedProfile }

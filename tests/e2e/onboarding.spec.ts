@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
-import { confirmedProfile, profileId, sessionId, validProfile } from "../fixtures";
+import { confirmedProfile, unfinishedDraft, validProfile } from "../fixtures";
 
-const DRAFT_KEY = "wayfarers:travel-profile:v1";
+import { DRAFT_PREFIX, latestDraft, storedDrafts } from "../support/drafts";
 async function start(page: Page) {
   await page.goto("/");
   await expect(page.getByRole("button", { name: "Continue", exact: true })).toBeEnabled();
@@ -165,11 +165,7 @@ test("four steps validate, preserve answers, review, edit and report unconfigure
   await page.getByRole("button", { name: "Save & return to review", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Review your trip" })).toBeVisible();
   await expect(page.getByText("Draft saved on this device")).toBeVisible();
-  await expect
-    .poll(() =>
-      page.evaluate((key) => JSON.parse(localStorage.getItem(key) || "{}").step, DRAFT_KEY),
-    )
-    .toBe(4);
+  await expect.poll(() => latestDraft(page).then((draft) => draft?.step)).toBe(4);
   await page.reload();
   await expect(page.getByRole("heading", { name: "Review your trip" })).toBeVisible();
   await noOverflow(page);
@@ -225,10 +221,10 @@ test("four steps validate, preserve answers, review, edit and report unconfigure
 test("simulated save failure, retry, loading, duplicate prevention and confirmed success", async ({
   page,
 }, testInfo) => {
-  await page.addInitScript(({ key, draft }) => localStorage.setItem(key, JSON.stringify(draft)), {
-    key: DRAFT_KEY,
-    draft: { version: 1, profileId, sessionId, profile: validProfile(), step: 4 },
-  });
+  await page.addInitScript(
+    ({ prefix, draft }) => localStorage.setItem(prefix + draft.revision, JSON.stringify(draft)),
+    { prefix: DRAFT_PREFIX, draft: unfinishedDraft() },
+  );
   await page.route("**/api/trips", (route) =>
     route.fulfill({
       status: 502,
@@ -262,7 +258,7 @@ test("simulated save failure, retry, loading, duplicate prevention and confirmed
   await expect(page.getByRole("button", { name: "Saving profile…", exact: true })).toBeDisabled();
   await expect(page.getByRole("heading", { name: "Your travel profile is ready." })).toBeVisible();
   expect(requests).toBe(1);
-  expect(await page.evaluate((key) => localStorage.getItem(key), DRAFT_KEY)).toBeNull();
+  expect(await storedDrafts(page)).toEqual([]);
   await noOverflow(page);
   await page.screenshot({
     path: `test-results/${testInfo.project.name}-success.png`,

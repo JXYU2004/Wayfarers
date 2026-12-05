@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   createBrowserClient: vi.fn(),
   getSession: vi.fn(),
+  getUser: vi.fn(),
   signInAnonymously: vi.fn(),
   signOut: vi.fn(),
 }));
@@ -37,6 +38,62 @@ afterEach(() => {
 });
 
 describe("browser anonymous session", () => {
+  it("gets draft ownership from the Auth server instead of cached cookie user data", async () => {
+    mocks.getUser.mockResolvedValue({ data: { user: { id: "verified-owner" } }, error: null });
+    const { getVerifiedOwnerId } = await import("@/lib/supabase/client");
+    expect(await getVerifiedOwnerId()).toBe("verified-owner");
+    expect(mocks.getSession).not.toHaveBeenCalled();
+    expect(mocks.signInAnonymously).not.toHaveBeenCalled();
+  });
+  it("does not return an owner when Auth rejects or cannot verify the user", async () => {
+    const { getVerifiedOwnerId } = await import("@/lib/supabase/client");
+    mocks.getUser.mockResolvedValueOnce({
+      data: { user: null },
+      error: { code: "session_not_found" },
+    });
+    await expect(getVerifiedOwnerId()).rejects.toThrow("previous browser session");
+    mocks.getUser.mockResolvedValueOnce({
+      data: { user: null },
+      error: { name: "AuthRetryableFetchError" },
+    });
+    await expect(getVerifiedOwnerId()).rejects.toThrow("verify");
+    expect(mocks.signInAnonymously).not.toHaveBeenCalled();
+  });
+  it("records no session for a returning unsaved draft without creating an identity", async () => {
+    window.localStorage.setItem(
+      "wayfarers:anonymous-session",
+      "bf552f08-5af8-4c45-a4b9-632aa5e2a06d",
+    );
+    const { inspectAnonymousSession } = await import("@/lib/supabase/client");
+    expect(await inspectAnonymousSession()).toBe("absent");
+    expect(await inspectAnonymousSession()).toBe("absent");
+    expect(mocks.signInAnonymously).not.toHaveBeenCalled();
+    expect(mocks.signOut).not.toHaveBeenCalled();
+  });
+  it("records usable and lost identities separately from ordinary absence", async () => {
+    const { inspectAnonymousSession } = await import("@/lib/supabase/client");
+    mocks.getSession.mockResolvedValueOnce({
+      data: { session: { user: { id: "owner" } } },
+      error: null,
+    });
+    expect(await inspectAnonymousSession()).toBe("available");
+    expect(await inspectAnonymousSession()).toBe("lost");
+    expect(mocks.signInAnonymously).not.toHaveBeenCalled();
+  });
+  it("does not record temporary auth failures as absence or replace an identity", async () => {
+    const { inspectAnonymousSession } = await import("@/lib/supabase/client");
+    mocks.getSession.mockResolvedValueOnce({
+      data: { session: null },
+      error: { name: "AuthRetryableFetchError" },
+    });
+    await expect(inspectAnonymousSession()).rejects.toThrow("try again");
+    mocks.getSession.mockResolvedValueOnce({
+      data: { session: null },
+      error: { code: "refresh_token_not_found" },
+    });
+    expect(await inspectAnonymousSession()).toBe("lost");
+    expect(mocks.signInAnonymously).not.toHaveBeenCalled();
+  });
   it("creates an identity only on demand and reuses an existing session", async () => {
     const { ensureAnonymousSession } = await import("@/lib/supabase/client");
     expect(mocks.signInAnonymously).not.toHaveBeenCalled();

@@ -6,10 +6,18 @@ const mocks = vi.hoisted(() => ({
   cookies: vi.fn(),
   getClaims: vi.fn(),
   rpc: vi.fn(),
+  from: vi.fn(),
+  select: vi.fn(),
+  eq: vi.fn(),
+  maybeSingle: vi.fn(),
 }));
 vi.mock("@supabase/ssr", () => ({ createServerClient: mocks.createServerClient }));
 vi.mock("next/headers", () => ({ cookies: mocks.cookies }));
-import { isDatabaseConfigured, submitTravelProfile } from "@/modules/travel-profile/server";
+import {
+  isDatabaseConfigured,
+  loadTravelProfile,
+  submitTravelProfile,
+} from "@/modules/travel-profile/server";
 
 beforeEach(() => {
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");
@@ -19,7 +27,11 @@ beforeEach(() => {
   mocks.createServerClient.mockReturnValue({
     auth: { getClaims: mocks.getClaims },
     rpc: mocks.rpc,
+    from: mocks.from,
   });
+  mocks.from.mockReturnValue({ select: mocks.select });
+  mocks.select.mockReturnValue({ eq: mocks.eq });
+  mocks.eq.mockReturnValue({ maybeSingle: mocks.maybeSingle });
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -87,6 +99,58 @@ function database(data: object | null = savedRow, error: object | null = null) {
   mocks.getClaims.mockResolvedValue({ data: { claims: { sub: userId } }, error: null });
   mocks.rpc.mockReturnValue({ single: async () => ({ data, error }) });
 }
+
+describe("single owner profile retrieval", () => {
+  it("does not query storage without independently verified authentication", async () => {
+    expect(await loadTravelProfile()).toEqual({ kind: "unauthenticated" });
+    expect(mocks.from).not.toHaveBeenCalled();
+  });
+  it.each([
+    { error: { code: "refresh_token_not_found" }, kind: "unauthenticated" },
+    { error: { name: "AuthInvalidJwtError" }, kind: "unauthenticated" },
+    { error: { name: "AuthRetryableFetchError" }, kind: "auth-unavailable" },
+  ])("does not read on authentication failures: $kind", async ({ error, kind }) => {
+    mocks.getClaims.mockResolvedValue({ data: null, error });
+    expect(await loadTravelProfile()).toEqual({ kind });
+    expect(mocks.from).not.toHaveBeenCalled();
+  });
+  it("safely reports unavailable configuration and thrown authentication failures", async () => {
+    mocks.getClaims.mockRejectedValue(new Error("private auth details"));
+    expect(await loadTravelProfile()).toEqual({ kind: "auth-unavailable" });
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "");
+    expect(await loadTravelProfile()).toEqual({ kind: "unavailable" });
+    expect(mocks.from).not.toHaveBeenCalled();
+  });
+  it("reads the verified owner's complete JSON and metadata through the user client", async () => {
+    database();
+    mocks.maybeSingle.mockResolvedValue({ data: savedRow, error: null });
+    expect(await loadTravelProfile()).toEqual({ kind: "loaded", profile: confirmedProfile() });
+    expect(mocks.from).toHaveBeenCalledWith("form");
+    expect(mocks.eq).toHaveBeenCalledWith("user_id", userId);
+    expect(mocks.createServerClient).toHaveBeenCalledWith(
+      "https://example.supabase.co",
+      "sb_publishable_test",
+      expect.any(Object),
+    );
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+  it("returns null for a successful authenticated no-row query", async () => {
+    database();
+    mocks.maybeSingle.mockResolvedValue({ data: null, error: null });
+    expect(await loadTravelProfile()).toEqual({ kind: "loaded", profile: null });
+  });
+  it.each([
+    { data: null, error: { code: "PGRST116", details: "multiple rows" } },
+    { data: null, error: { code: "42501", message: "private database details" } },
+    { data: { ...savedRow, user_id: sessionId }, error: null },
+    { data: { ...savedRow, json: {} }, error: null },
+    { data: { ...savedRow, updated_at: null }, error: null },
+  ])("does not turn query failures or invalid results into an empty profile", async (result) => {
+    database();
+    mocks.maybeSingle.mockResolvedValue(result);
+    expect(await loadTravelProfile()).toEqual({ kind: "storage-failed" });
+  });
+});
 
 describe("single owner profile saving", () => {
   it("saves by verified owner without requiring a browser profile ID", async () => {

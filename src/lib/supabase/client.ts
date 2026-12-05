@@ -40,29 +40,49 @@ function browserClient() {
   return client;
 }
 
-async function establishSession(startFresh: boolean) {
+export type BrowserIdentityState = "available" | "absent" | "lost";
+
+// getSession is only a browser hint. Auth verifies this user before local drafts
+// are associated with an owner; profile API requests still verify independently.
+export async function getVerifiedOwnerId(): Promise<string> {
+  const { data, error } = await browserClient().auth.getUser();
+  if (error && isLostSessionError(error)) throw new BrowserSessionLostError();
+  if (error || !data.user?.id)
+    throw new Error("We couldn’t verify your browser identity. Please try again.");
+  return data.user.id;
+}
+
+// Inspect only. A local draft/session UUID is not an authenticated identity.
+export async function inspectAnonymousSession(): Promise<BrowserIdentityState> {
   // Capture evidence before SDK initialization/refresh can remove expired cookies.
   const previouslyUsed =
     hasPreviousIdentity() || /(?:^|;\s*)sb-[^=;]+-auth-token(?:\.\d+)?=/.test(document.cookie);
-  const supabase = browserClient();
-  if (startFresh) {
-    const { error } = await supabase.auth.signOut({ scope: "local" });
-    if (error && !isLostSessionError(error))
-      throw new Error("We couldn’t reset your session. Please try again.");
-  }
-  const { data, error } = await supabase.auth.getSession();
+  const { data, error } = await browserClient().auth.getSession();
   if (error) {
-    if (isLostSessionError(error)) throw new BrowserSessionLostError();
+    if (isLostSessionError(error)) return "lost";
     throw new Error(
       "We couldn’t check your browser session. Your draft is still here. Please try again.",
     );
   }
   if (data.session) {
     rememberIdentity();
-    return;
+    return "available";
   }
-  if (previouslyUsed && !startFresh) throw new BrowserSessionLostError();
-  const signedIn = await supabase.auth.signInAnonymously();
+  return previouslyUsed ? "lost" : "absent";
+}
+
+async function establishSession(startFresh: boolean) {
+  if (startFresh) {
+    const { error } = await browserClient().auth.signOut({ scope: "local" });
+    if (error && !isLostSessionError(error))
+      throw new Error("We couldn’t reset your session. Please try again.");
+  }
+  // Recheck under the browser lock: another tab may have signed in since the
+  // page recorded absence. Reuse that session instead of creating another user.
+  const identity = await inspectAnonymousSession();
+  if (identity === "available") return;
+  if (identity === "lost" && !startFresh) throw new BrowserSessionLostError();
+  const signedIn = await browserClient().auth.signInAnonymously();
   if (signedIn.error || !signedIn.data.session)
     throw new Error(
       "We couldn’t start your browser session. Your draft is still here. Please try again.",
@@ -70,7 +90,8 @@ async function establishSession(startFresh: boolean) {
   rememberIdentity();
 }
 
-// One initialization per tab, plus a browser lock to serialize first saves across tabs.
+// Used on Save after recorded absence, or explicit recovery. Share in-flight
+// initialization within a tab and serialize creation across tabs with Web Locks.
 export function ensureAnonymousSession(startFresh = false): Promise<void> {
   if (!pending) {
     const initialize = () => establishSession(startFresh);

@@ -1,13 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import type { SubmissionResult } from "@/modules/travel-profile/server";
+import type { RetrievalResult, SubmissionResult } from "@/modules/travel-profile/server";
 import { confirmedProfile, profileId, sessionId, validProfile } from "../fixtures";
 
 const submission = vi.hoisted(() => ({
   submitTravelProfile: vi.fn<(body: unknown) => Promise<SubmissionResult>>(),
+  loadTravelProfile: vi.fn<() => Promise<RetrievalResult>>(),
 }));
 vi.mock("@/modules/travel-profile/server", () => submission);
-import { POST } from "@/app/api/trips/route";
+import { GET, POST } from "@/app/api/trips/route";
 
 function request(
   body: unknown = { profileId, sessionId, profile: validProfile() },
@@ -19,6 +20,44 @@ function request(
     body: JSON.stringify(body),
   });
 }
+
+describe("GET /api/trips", () => {
+  beforeEach(() => vi.resetAllMocks());
+  it.each([null, confirmedProfile()])(
+    "returns the module's profile without a caller-supplied owner",
+    async (profile) => {
+      submission.loadTravelProfile.mockResolvedValue({ kind: "loaded", profile });
+      const response = await GET(
+        new NextRequest(`http://localhost:3000/api/trips?user_id=${sessionId}`),
+      );
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ profile });
+      expect(response.headers.get("cache-control")).toContain("no-store");
+      expect(submission.loadTravelProfile).toHaveBeenCalledExactlyOnceWith();
+    },
+  );
+  it.each([
+    { kind: "unauthenticated" as const, status: 401 },
+    { kind: "unavailable" as const, status: 503 },
+    { kind: "auth-unavailable" as const, status: 503 },
+    { kind: "storage-failed" as const, status: 502 },
+  ])("returns a safe uncached error for $kind", async ({ kind, status }) => {
+    submission.loadTravelProfile.mockResolvedValue({ kind });
+    const response = await GET(new NextRequest("http://localhost:3000/api/trips"));
+    expect(response.status).toBe(status);
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    expect(await response.json()).not.toHaveProperty("profile");
+  });
+  it("rejects a mismatched Origin before reading", async () => {
+    const response = await GET(
+      new NextRequest("http://localhost:3000/api/trips", {
+        headers: { origin: "https://other.example" },
+      }),
+    );
+    expect(response.status).toBe(403);
+    expect(submission.loadTravelProfile).not.toHaveBeenCalled();
+  });
+});
 
 describe("POST /api/trips", () => {
   beforeEach(() => {

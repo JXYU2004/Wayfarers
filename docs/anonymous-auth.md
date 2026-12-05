@@ -1,11 +1,12 @@
 # Anonymous profile saving
 
-The browser establishes a Supabase anonymous user on first Save, or reuses its
-existing session. The Next.js service independently verifies the cookie JWT with
+Opening the configured survey inspects the existing Supabase session and records
+whether identity is available, absent or lost, without creating a user. Save
+creates an anonymous identity only after recorded absence, then sends the answers.
+The Next.js service independently verifies the cookie JWT with
 `auth.getClaims()` before invoking storage. A publishable-key client carries that
 user's token to the database; submitted owner IDs and legacy draft UUIDs never
-establish identity. Session setup, cookie refresh, the UI and v1 drafts are unchanged
-by #14.
+establish identity. Cookie refresh is unchanged; [v2 drafts and legacy migration](draft-recovery.md) stay private to the profile module.
 
 The application remains a modular monolith: the thin HTTP adapter calls the public
 travel-profile server interface, and persistence remains in its private server-only
@@ -31,8 +32,9 @@ Request limits, origin checks, safe errors and no-store responses remain in plac
 
 The application does not apply migrations or hosted settings itself. An
 application-only rollback to the retired RPC is incompatible with the cutover.
-Loading on return (#8), owner-aware draft recovery (#10), and public-launch
-CAPTCHA/throttling/retention (#11) remain separate work.
+Loading on return (#8) and owner-aware draft recovery (#10) share the existing
+Save envelope and [draft lifecycle](draft-recovery.md). Public-launch
+CAPTCHA/throttling/retention (#11) remains separate work.
 
 ## Database behavior and legacy records
 
@@ -71,8 +73,9 @@ a new identity. It cannot restore the previous owner's access. Clearing all site
 data removes credentials and the previous-identity marker, yielding a fresh visitor.
 Anonymous profiles do not automatically appear on another device.
 
-The UI and v1 draft format are unchanged. Legacy `profileId` and `sessionId` draft
-values are not submitted as owner selectors or authentication credentials. Reset
+V2 drafts record verified ownership and a saved baseline. V1 `profileId` and
+`sessionId` values are used only for legacy validation, never as authentication
+credentials or owner selectors. Reset
 changes only local answers until another Save succeeds.
 
 `POST /api/trips` still accepts `{ profile: TravelProfile }` and returns HTTP 200:
@@ -95,14 +98,50 @@ to a JavaScript number. No live profile table or separate profile timestamps exi
 If a response is lost, retrying replaces the Form again under the same owner and
 leaves at most one current Form. Last successful save wins, including older-answer
 retries; there is no stale-write prevention. Full-save Form timestamps use database insertion
-defaults and must not be used as account age. #8 can load the current Form by verified
-owner into this same response. #10 can use its Form timestamps for draft baselines;
+defaults and must not be used as account age. #8 loads the current Form by verified
+owner into this same response. #10 uses its Form timestamps for draft baselines;
 #11 must use persistent account/archive metadata when evaluating identity age.
 
 The separate [#15 component RPC](form-components.md) preserves Form identity and
 creation time while a BEFORE UPDATE trigger refreshes updated_at. It uses the same
 authenticated owner lock and function-only write restrictions, and is not called
 by the questionnaire's full-save flow.
+
+## Page opening and retrieval — issue #8
+
+The page invokes `inspectAnonymousSession()` on opening, including when there
+are half-filled local answers but no Auth session yet. It records the result in
+memory: available, absent or lost. A failed check stays unknown rather than
+becoming absence. Local draft UUIDs never count as a previous authenticated
+identity. First visits and unsaved return visits create no Auth user or Form.
+When Save sees recorded absence, it invokes `ensureAnonymousSession()`; that
+helper rechecks under its cross-tab lock before creating a user, so another tab's
+new session can be reused. Shared authentication verifies owner identity through
+`auth.getUser()` before attaching or saving drafts, including when no Form exists.
+Lost/unknown states never silently create users; explicit recovery remains available.
+
+After session inspection, `GET /api/trips` retrieves the current Form when a
+usable session exists. With unfinished local answers and a saved Form, the UI
+offers **Resume unfinished answers** or **Load saved version**. Editing, Save and
+draft autosaving pause until selection. Resume keeps the local answers and draft;
+Load restores the server answers into editable review and clears the local draft.
+Neither choice changes the database. Matching pre-auth drafts remain editable
+without creating an identity. Unknown legacy drafts require explicit confirmation;
+other owners’ drafts are retained separately. Changed saved baselines carry a
+warning in the same choice UI. See [draft recovery](draft-recovery.md). Without unfinished local answers,
+the saved Form opens directly. The route calls the public
+server interface; private storage reads `form.json` with the user-scoped client
+and owner-only RLS. Answers and metadata use the same validated envelope as Save.
+Only a successful authenticated no-row query returns `profile: null`. Duplicate
+rows, invalid stored data and query failures are safe errors. All responses are
+no-store. No schema migration or profile selector is needed.
+
+Inspection/retrieval failures retain answers and offer retry. Retrying preserves
+in-memory edits, including when local storage is unavailable. Lost previous
+credentials do not silently create a replacement identity or show a page-load
+recovery warning. The existing explicitly acknowledged recovery action remains
+available after a rejected Save. The server independently verifies credentials
+on every GET/POST; the page's recorded state never authorizes database access.
 
 ## Verification
 

@@ -13,6 +13,8 @@ const refreshTokens = new Map();
 let attempts = 0;
 let refreshes = 0;
 let signupFailure = false;
+let readFailure = false;
+let userFailure = false;
 
 function session(user, lifetime = 3600) {
   const now = Math.floor(Date.now() / 1000);
@@ -98,6 +100,8 @@ const server = http.createServer(async (request, response) => {
     attempts = 0;
     refreshes = 0;
     signupFailure = false;
+    readFailure = false;
+    userFailure = false;
     return send(200, {});
   }
   if (url.pathname === "/__test/state") return send(200, { forms, users, attempts, refreshes });
@@ -107,6 +111,8 @@ const server = http.createServer(async (request, response) => {
   }
   if (url.pathname === "/__test/failure") {
     if (body.signup !== undefined) signupFailure = body.signup;
+    if (body.read !== undefined) readFailure = body.read;
+    if (body.user !== undefined) userFailure = body.user;
     return send(200, {});
   }
   if (url.pathname.endsWith("/.well-known/jwks.json")) return send(200, { keys: [jwk] });
@@ -137,8 +143,26 @@ const server = http.createServer(async (request, response) => {
   }
   if (url.pathname === "/auth/v1/logout") return send(204, null);
   if (url.pathname === "/auth/v1/user") {
+    if (userFailure)
+      return send(401, {
+        code: "user_not_found",
+        error_code: "user_not_found",
+        msg: "User not found",
+      });
     const user = users.find((u) => u.id === identity(request));
     return user ? send(200, user) : send(401, { code: "bad_jwt", msg: "Invalid token" });
+  }
+  if (url.pathname === "/rest/v1/form" && request.method === "GET") {
+    const userId = identity(request);
+    if (!userId) return send(401, { code: "42501" });
+    if (readFailure) return send(503, { message: "Simulated private read failure" });
+    const filter = url.searchParams.get("user_id");
+    return send(
+      200,
+      forms.filter(
+        (form) => form.user_id === userId && (!filter || filter === `eq.${form.user_id}`),
+      ),
+    );
   }
   if (url.pathname === "/rest/v1/rpc/insert_or_update_form") {
     const userId = identity(request);

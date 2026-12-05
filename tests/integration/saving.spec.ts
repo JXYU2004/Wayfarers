@@ -2,6 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { createServerClient } from "@supabase/ssr";
 import { validProfile } from "../fixtures";
+import { latestDraft } from "../support/drafts";
 import { localTestDatabase, withLocalTestData } from "./support/test-data";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
@@ -95,9 +96,23 @@ test("real survey -> Next.js -> Supabase Auth -> factory -> PostgreSQL", async (
       expect(result.count).toBe(count);
     }
 
+    const readPromise = page.waitForResponse(
+      (response) => response.url().endsWith("/api/trips") && response.request().method() === "GET",
+    );
+    await page.reload();
+    const readResponse = await readPromise;
+    expect(readResponse.status()).toBe(200);
+    expect(readResponse.headers()["cache-control"]).toContain("no-store");
+    expect(await readResponse.json()).toEqual({ profile: saved });
+    await expect(page.getByRole("heading", { name: "Review your trip" })).toBeVisible();
     await page.getByRole("button", { name: "Edit Practical preferences", exact: true }).click();
     await page.getByText("Premium", { exact: true }).click();
     await page.getByRole("button", { name: "Save & return to review", exact: true }).click();
+    await expect.poll(async () => (await latestDraft(page))?.profile.budget).toBe("premium");
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Choose which answers to use" })).toBeVisible();
+    await page.getByRole("button", { name: "Resume unfinished answers", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Review your trip" })).toBeVisible();
     const replacementPromise = page.waitForResponse(
       (response) => response.url().endsWith("/api/trips") && response.request().method() === "POST",
     );

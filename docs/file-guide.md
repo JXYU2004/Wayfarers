@@ -7,8 +7,8 @@ Wayfarers runs as one Next.js application. Its travel-profile module contains th
 ```mermaid
 flowchart TD
     Page["app/page.tsx: home page"] --> UI["ui/Onboarding.tsx: browser form"]
-    UI -->|"POST JSON to /api/trips"| Route["app/api/trips/route.ts: HTTP endpoint"]
-    Route --> Server["server.ts: submission service"]
+    UI -->|"GET saved profile / POST answers"| Route["app/api/trips/route.ts: HTTP endpoint"]
+    Route --> Server["server.ts: profile service"]
     Server --> Storage["storage.ts: database repository"]
     Storage --> DB[(Supabase PostgreSQL)]
     UI -.-> Contract["contract.ts: shared public exports"]
@@ -25,10 +25,11 @@ Paths in this section are relative to `src/modules/travel-profile/`, unless they
 
 | File | Role | What it does |
 | --- | --- | --- |
-| [ui/Onboarding.tsx](../src/modules/travel-profile/ui/Onboarding.tsx) | Browser onboarding controller | Owns survey answers, current step, field errors, review edits, loading and success states. Restores and saves browser drafts using `localStorage`, validates steps, and submits the profile with `fetch`. It is a React client component, rather than a web server. |
-| [src/app/api/trips/route.ts](../src/app/api/trips/route.ts) | HTTP endpoint | Receives `POST /api/trips`, checks origin, content type and payload size, and converts JSON text into a JavaScript value with `JSON.parse`. Calls the submission service and converts its result into an HTTP status and JSON response. |
-| [server.ts](../src/modules/travel-profile/server.ts) | Backend submission service | Exposes `submitTravelProfile(body: unknown)`. Validates the submission, verifies cookie authentication, checks configuration and calls owner-scoped storage. Returns typed success, validation, authentication or storage results. Re-exports `isDatabaseConfigured`. Runs only on the server, within the Next.js application. |
-| [storage.ts](../src/modules/travel-profile/storage.ts) | Database repository | Uses the request-scoped authenticated client to submit the complete questionnaire to insert_or_update_form. Checks the returned owner against the verified user and maps user_id, Form timestamps and Form.json into the existing response. SQL owns decomposition and atomic replacement. Contains the database configuration check and stays server-only. |
+| [ui/Onboarding.tsx](../src/modules/travel-profile/ui/Onboarding.tsx) | Browser onboarding controller | Owns answers, steps, validation, local drafts and request states. Records the session check on opening and retrieves the saved Form for an existing identity. Offers an explicit resume/load choice when local and saved answers both exist. Creates an identity on Save only after recorded absence or explicit recovery. |
+| [src/app/api/trips/route.ts](../src/app/api/trips/route.ts) | HTTP endpoint | Handles GET and POST at `/api/trips` through the public server interface. Shares origin checks and no-store responses; POST also checks content type, JSON syntax and payload size. Maps service results to safe HTTP responses. |
+| [server.ts](../src/modules/travel-profile/server.ts) | Backend profile service | Exposes `loadTravelProfile()`, `submitTravelProfile(body: unknown)` and `isDatabaseConfigured`. Independently verifies cookie authentication for each operation, validates submissions and coordinates owner-scoped storage. Returns typed results without HTTP objects or private database errors. |
+| [storage.ts](../src/modules/travel-profile/storage.ts) | Database repository | Uses the request-scoped authenticated client to read the owner's Form or save through `insert_or_update_form`. Validates ownership and maps `user_id`, Form timestamps and `form.json` into the shared saved-profile response. SQL owns decomposition and atomic replacement. Stays server-only. |
+| [drafts.ts](../src/modules/travel-profile/drafts.ts) | Private browser draft helper | Validates v2 snapshots and legacy imports, selects owner-matching drafts, compares saved baselines and stores immutable revision keys so late Save responses preserve newer edits. Shared by loading, choices, Save and Reset. |
 | [contract.ts](../src/modules/travel-profile/contract.ts) | Shared public interface | Re-exports the profile types and validation schemas that other parts of the app may import. Keeps callers independent of the module's internal file layout. The rules themselves live in `types.ts` and `validation.ts`. |
 | [types.ts](../src/modules/travel-profile/types.ts) | TypeScript data definitions | Defines `TravelProfile`, `InterestKey`, `FieldErrors`, `StepProps` and `SavedProfile`. Uses string literal unions, such as `"solo" \| "friends" \| "family" \| "partner" \| "other"`, to restrict values during development and type checking. These are union types, not TypeScript `enum` declarations. |
 | [validation.ts](../src/modules/travel-profile/validation.ts) | Runtime validation and parsing | Defines Zod schemas that check actual data in the browser and backend. Enforces allowed categorical values, required fields, dates, score ranges, three unique favourites and other rules. Schema parsing can also trim text and produce validated data. `validationErrors` turns schema issues into field messages. |
@@ -170,3 +171,19 @@ Update the relevant tests when changing these behaviours. Code outside the modul
 Shared cookie/session clients live under `src/lib/supabase`; `src/proxy.ts` refreshes sessions. Profile rules and database queries stay inside the travel-profile module. The ownership migration adds verified users and owner-only RLS without claiming legacy records. See [anonymous authentication setup](anonymous-auth.md) for deployment and verification, including the separate protocol-fixture browser suite and SQL ownership checks.
 
 The Form migration and factories retain one current Form per Supabase user. Save returns HTTP 200 with id=user_id, the replacement Form timestamps and answers=Form.json. The BIGINT form_id stays internal. UI and draft code are unchanged by #14; Reset answers changes only local answers until another save succeeds.
+
+Issue #8 inspects and records anonymous authentication state on page opening,
+including for visitors with a local draft who have never saved. Issue #10 adds
+verified-owner drafts and baseline/revision handling in the same private helper. Opening creates
+no identity. Save creates one only after recorded absence, rechecking under the
+existing helper's cross-tab lock, and otherwise uses existing credentials. With
+an available session, `Onboarding.tsx` offers an explicit choice when unfinished
+local answers and a saved Form both exist. It preserves the draft until selection;
+without unfinished local answers, the saved Form opens in editable review.
+`GET /api/trips` calls public `loadTravelProfile()` and private
+`readTripProfile()`; storage validates `form.json` and metadata using the existing
+Save response schema. Auth verification and owner-only RLS apply independently
+to reads. Failed opening/retrieval supports retry without resetting local answers.
+
+See [draft recovery](draft-recovery.md) for the v2 format, safe v1 migration,
+owner verification, stale-version warning and revision-scoped Save cleanup.
