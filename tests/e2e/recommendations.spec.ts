@@ -2,6 +2,25 @@ import { expect, test } from "@playwright/test";
 import { profileId, sessionId, validProfile } from "../fixtures";
 
 const DRAFT_KEY = "wayfarers:travel-profile:v1";
+test("homepage navigation opens the preview and direct refresh needs no profile", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Trip details", exact: true })).toBeVisible();
+  const navigation = page.getByRole("navigation", { name: "Main navigation", exact: true });
+  const discover = navigation.getByRole("link", { name: "Explore places", exact: true });
+  await expect(discover).toHaveAttribute("href", "/recommendations");
+  await discover.click();
+  await expect(page).toHaveURL(/\/recommendations$/);
+  await expect(page.getByRole("heading", { name: "Discover your next adventure." })).toBeVisible();
+  const response = await page.reload();
+  expect(response?.status()).toBe(200);
+  await expect(page.locator("main section")).toHaveCount(8);
+  await expect(page.locator("main button[aria-expanded=true]")).toHaveCount(3);
+  await page.getByRole("link", { name: "Wayfarers trip preferences" }).click();
+  await expect(page.getByRole("heading", { name: "Trip details", exact: true })).toBeVisible();
+});
+
 const defaultOrder = [
   "food",
   "nature",
