@@ -11,6 +11,7 @@
     "format": "prettier --write src tests *.ts *.mjs *.json README.md",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "ai:test": "node --conditions=react-server --import tsx scripts/ai-test.ts",
     "test:db": "node --test --test-concurrency=1 tests/database/form-schema.test.mjs tests/database/form-factories.test.mjs tests/database/form-components.test.mjs tests/database/profile-retention.test.mjs",
     "test:db:concurrency": "node --test tests/database/form-concurrency.test.mjs",
     "test:e2e": "playwright test",
@@ -26,6 +27,7 @@
   },
   "dependencies": {
     "@fontsource/dm-sans": "^5.3.0",
+    "@google/genai": "3.7.0",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.120.0",
     "lucide-react": "^1.84.0",
@@ -46,6 +48,7 @@
     "eslint-config-next": "^16.4.6",
     "prettier": "^3.10.1",
     "tailwindcss": "^4.3.5",
+    "tsx": "4.23.15",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2"
   }

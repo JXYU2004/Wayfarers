@@ -1,0 +1,68 @@
+{
+  "categories": {
+    "nature_and_scenery": [
+      {
+        "place_name": "Singapore Botanic Gardens",
+        "tags": ["nature", "gardens"],
+        "description": "Lush tropical heritage park featuring ancient trees and vibrant orchid displays.",
+        "personalised_reason": "Matches your high nature interest score and suits your preferred moderate walking pace."
+      }
+    ],
+    "food_and_drinks": [
+      {
+        "place_name": "Maxwell Food Centre",
+        "tags": ["market", "local food"],
+        "description": "Bustling hawker center offering diverse local dishes and vegetarian options.",
+        "personalised_reason": "Directly satisfies your top interest in food and desire for authentic vegetarian meals."
+      }
+    ],
+    "culture_and_heritage": [
+      {
+        "place_name": "Buddha Tooth Relic Temple and Museum",
+        "tags": ["heritage", "temple"],
+        "description": "Ornate Tang-style temple in Chinatown housing significant Buddhist artifacts.",
+        "personalised_reason": "Fulfills your top interest in culture and pairs nicely with your early morning schedule."
+      }
+    ],
+    "attractions_and_sightseeing": [
+      {
+        "place_name": "Cloud Forest at Gardens by the Bay",
+        "tags": ["landmark", "photography"],
+        "description": "Stunning indoor mountain ecosystem featuring the world's tallest indoor waterfall.",
+        "personalised_reason": "Appeals to your photography interest without requiring strenuous mountain hikes or theme parks."
+      }
+    ],
+    "adventure_and_activities": [
+      {
+        "place_name": "Southern Ridges Walk",
+        "tags": ["outdoors", "moderate hike"],
+        "description": "Connected park trails offering elevated canopy views and unique architectural bridges.",
+        "personalised_reason": "Fits your moderate adventure level and early morning start without excessive physical strain."
+      }
+    ],
+    "shopping_and_entertainment": [
+      {
+        "place_name": "Haji Lane",
+        "tags": ["boutiques", "street art"],
+        "description": "Narrow alley filled with independent shops, colorful murals, and creative cafes.",
+        "personalised_reason": "Provides an engaging afternoon browsing experience well-suited to your midrange budget."
+      }
+    ],
+    "relaxation_and_leisure": [
+      {
+        "place_name": "Fort Canning Park",
+        "tags": ["park", "historic site"],
+        "description": "Tranquil hilltop park offering peaceful green lawns and historic plantation relics.",
+        "personalised_reason": "Gives you a calm space for relaxation that easily accommodates your unplanned afternoons."
+      }
+    ],
+    "hidden_gems_and_local_experiences": [
+      {
+        "place_name": "Tiong Bahru neighborhood",
+        "tags": ["local life", "architecture"],
+        "description": "Historic housing estate featuring distinctive art deco buildings and quiet alleys.",
+        "personalised_reason": "Aligns with your top interest in hidden gems and lets you explore local neighborhoods easily."
+      }
+    ]
+  }
+}

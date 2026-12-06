@@ -89,6 +89,7 @@ test("uses real starred interests without changing the Stage 1 draft", async ({ 
   await expect(page.getByText(/Your starred interests set the order/)).toBeVisible();
   expect(await page.evaluate((key) => localStorage.getItem(key), DRAFT_KEY)).toBe(raw);
   await page.getByRole("link", { name: "Wayfarers trip preferences" }).click();
+  await page.getByRole("button", { name: "Resume unfinished answers", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Travel interests", exact: true })).toBeVisible();
   await expect(
     page.getByRole("button", {

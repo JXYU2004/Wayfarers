@@ -1,0 +1,36 @@
+{
+  "profile": {
+    "destinations": ["Kyoto, Japan"],
+    "departureDate": "2027-04-03",
+    "returnDate": "2027-04-10",
+    "travellers": 2,
+    "companions": "partner",
+    "startingLocation": "Kyoto Station, Japan",
+    "endingLocation": "Kyoto Station, Japan",
+    "transport": "public",
+    "interests": {
+      "nature": 5,
+      "adventure": 0,
+      "culture": 9,
+      "food": 8,
+      "shopping": 3,
+      "photography": 5,
+      "relaxation": 9,
+      "hiddenGems": 4
+    },
+    "topInterests": ["culture", "relaxation", "food"],
+    "pace": "relaxed",
+    "adventureLevel": "easy",
+    "touristPreference": "local",
+    "dailySchedule": "late",
+    "freeTime": "spontaneous",
+    "styleNotes": "Keep days light, with late starts and plenty of seated breaks.",
+    "budget": "midrange",
+    "accommodation": "hotels",
+    "dailyTravelTime": "under1",
+    "walking": "minimal",
+    "visitedPlaces": "Visited Kyoto before; happy to revisit familiar places if they suit a gentle pace.",
+    "avoidActivities": "Strenuous hikes, steep staircases and long walking tours.",
+    "additionalInstructions": "Prefer vegetarian meals, short walking stretches and frequent seated breaks."
+  }
+}

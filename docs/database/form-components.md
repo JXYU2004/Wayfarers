@@ -19,7 +19,7 @@ select * from public.update_form_component('destinations', '["Japan","Kyoto, Jap
 Call with a genuine authenticated Supabase user client/token. The function derives
 the owner from `auth.uid()`; there is no user ID or Form ID argument. In pgAdmin,
 use the localhost-only transaction example in
-[`tests/manual-testing/update-form-component.sql`](../tests/manual-testing/update-form-component.sql).
+[`tests/manual-testing/update-form-component.sql`](../../tests/manual-testing/update-form-component.sql).
 It previews an update and rolls back by default, without needing a UUID when
 exactly one local Auth account exists.
 
@@ -97,7 +97,7 @@ The private `set_form_updated_at()` trigger function runs BEFORE UPDATE OF json 
 setting `updated_at` and `last_active_at` from the database clock at the actual
 answer update, including time spent waiting. Accepted same-value updates also
 refresh both. Activity-only loads update `last_active_at` without changing
-`updated_at`; see [retention](profile-retention.md). These timestamps are not
+`updated_at`; see [retention](../operations/profile-retention.md). These timestamps are not
 account age or optimistic version tokens.
 
 Missing Forms or incomplete affected relational rows raise `P0002`. Missing

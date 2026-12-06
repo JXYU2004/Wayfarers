@@ -45,8 +45,8 @@ the server snapshot is held for an explicit resume-draft/load-saved choice;
 otherwise it opens in editable review. Session inspection is recorded on page
 opening; identity creation stays on Save after recorded absence.
 #10 compares Form timestamps for saved baselines without treating the owner UUID
-as a Form revision; see [shared draft recovery](draft-recovery.md). The separate
-[#11 retention policy](profile-retention.md) records `Form.last_active_at` separately
+as a Form revision; see [shared draft recovery](../stage-1/draft-recovery.md). The separate
+[#11 retention policy](../operations/profile-retention.md) records `Form.last_active_at` separately
 from saved-answer timestamps and defines account/archive age handling.
 
 ## Verification
@@ -72,7 +72,7 @@ fixture models replacing Forms with BIGINT-safe IDs and independently generated
 refresh credentials. Browser journeys cover retries, editing, reset, session reuse,
 explicit recovery and the stable owner UUID shown through the unchanged UI.
 Database tests exercise the actual PostgreSQL engine and separate connections.
-The [localhost integration suite](local-supabase.md) also drives the real survey
+The [localhost integration suite](../setup/local-supabase.md) also drives the real survey
 through Next.js and real Supabase Auth/PostgREST into migrated PostgreSQL, with
 no request interception or simulated database service.
 
@@ -136,5 +136,5 @@ and the [factory contract](form-factories.md).
 
 Stop writes, back up, dry-run the legacy cutover, apply unapplied migrations through
 `20261204010000_form_factories.sql`, deploy this application and run the hosted
-checks before reopening writes. See [authentication setup](anonymous-auth.md).
+checks before reopening writes. See [authentication setup](../stage-1/anonymous-auth.md).
 This repository change neither deploys the app nor applies hosted migrations.

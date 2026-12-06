@@ -47,7 +47,7 @@ npm run supabase:migrate
 The pinned CLI's migration command targets the current local stack. This helper
 never supplies a remote target and retains existing accounts and saved Forms.
 The #15 migration adds selective component updates and a Form timestamp trigger;
-it does not rewrite existing answers. See [component contracts](form-components.md).
+it does not rewrite existing answers. See [component contracts](../database/form-components.md).
 
 ## Use the survey yourself
 
@@ -115,7 +115,7 @@ instead of clearing shared tables or unrelated users.
 ## Stop and resume
 
 For pgAdmin queries and one-account deletion, see
-[`tests/manual-testing/`](../tests/manual-testing/README.md). The SQL helpers are
+[`tests/manual-testing/`](../../tests/manual-testing/README.md). The SQL helpers are
 session-local and operate only when explicitly loaded/called in Query Tool.
 
 ```powershell

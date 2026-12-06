@@ -2,9 +2,9 @@
 
 This is the database schema/data cutover for the approved design. The original
 suggestion is preserved unchanged in
-[`supabase/reference/stage-1-database.original.sql`](../supabase/reference/stage-1-database.original.sql).
+[`supabase/reference/stage-1-database.original.sql`](../../supabase/reference/stage-1-database.original.sql).
 That file is a reference, not an executable migration. The new migration is
-[`20261204000000_form_schema.sql`](../supabase/migrations/20261204000000_form_schema.sql).
+[`20261204000000_form_schema.sql`](../../supabase/migrations/20261204000000_form_schema.sql).
 
 ## Release boundary
 
@@ -79,7 +79,7 @@ the legacy archive, not reinterpreted as Supabase user IDs.
 The follow-up `20261205010000_form_activity.sql` migration adds
 `Form.last_active_at` for successful loads and saves. It preserves historical
 activity without changing saved-answer timestamps and removes the former private
-activity table. See [retention and upgrade details](profile-retention.md).
+activity table. See [retention and upgrade details](../operations/profile-retention.md).
 
 The diagram shows what the schema itself enforces: at most one form per user,
 and at most one Trip/Travel_Style/Practical_Preference per form. The #13 factory
@@ -127,7 +127,7 @@ for application writes. Both owned and unowned source records remain intact.
 Its auth.users foreign key also uses ON DELETE CASCADE, so deleting an account
 removes that owner's archived profiles without blocking deletion of the live Form.
 Unowned archive rows and other owners' records remain during this migration.
-The [90-day retention policy](profile-retention.md) defines subsequent cleanup;
+The [90-day retention policy](../operations/profile-retention.md) defines subsequent cleanup;
 the administrator installs its schedule separately after a preview.
 Nothing is automatically deleted when authentication sessions end.
 

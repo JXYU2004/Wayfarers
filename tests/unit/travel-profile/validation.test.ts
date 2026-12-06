@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import example from "../../../docs/personalisation-example.json";
+import example from "../../../docs/stage-1/personalisation-example.json";
 import {
   draftProfileSchema,
   interestsSchema,
@@ -42,7 +42,7 @@ describe("travel profile validation", () => {
   it("keeps the documented complete request valid and its Markdown example in sync", () => {
     expect(submissionSchema.safeParse(example).success).toBe(true);
     expect(Object.keys(example.profile).sort()).toEqual(Object.keys(defaultProfile).sort());
-    const markdown = readFileSync("docs/personalisation-inputs.md", "utf8");
+    const markdown = readFileSync("docs/stage-1/personalisation-inputs.md", "utf8");
     const dictionary = markdown.split("## Calculated, technical and future inferred values")[0];
     const numbers = [...dictionary.matchAll(/^\|\s+(\d+)\s+\|/gm)].map((match) => Number(match[1]));
     expect(numbers).toEqual(Array.from({ length: 29 }, (_, index) => index + 1));

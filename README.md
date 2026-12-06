@@ -13,7 +13,9 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000). Fonts are served locally; the running interface does not need third-party font or image requests.
 
-Open [the Stage 2 dashboard](http://localhost:3000/recommendations) to explore eight categories of sample Japan places. The dashboard reads your three starred interests from the existing browser draft, or uses clearly labelled sample preferences when that draft is unavailable. Stage 1's routes and save behaviour are unchanged. See [the Stage 2 integration guide](docs/stage-2-recommendations.md) for the data source, category mapping, fallback behaviour and future backend integration point.
+Open [the Stage 2 dashboard](http://localhost:3000/recommendations) to explore eight categories of sample Japan places. The dashboard reads your three starred interests from the existing browser draft, or uses clearly labelled sample preferences when that draft is unavailable. Stage 1's routes and save behaviour are unchanged. See [the Stage 2 integration guide](docs/stage-2/stage-2-recommendations.md) for the data source, category mapping, fallback behaviour and future backend integration point.
+
+The [Stage 2.1–2.6 AI integration roadmap](docs/stage-2/stage-2-recommendations.md#ai-integration-roadmap) covers the AI contract, standalone experiment with a terminal runner, saved-profile handoff, recommendation storage, generation endpoint and automatic user experience, with dependencies for each stage. Stage 2.1 is implemented: one fixed prompt, all 23 Stage 1 input fields, an eight-category Zod response schema, a hand-authored example with personalised reasons and [four experiment profiles](docs/stage-2/stage-2-recommendations.md#experiment-profiles-29). Stage 2.2 will test live responses. Input optimisation and place favourites remain future considerations. AI generation and the automatic post-save recommendations flow are planned, not implemented.
 
 ## Scenic interface
 
@@ -36,19 +38,19 @@ This starts real local Auth, PostgREST and migrated PostgreSQL services and runs
 browser save/read/replacement/ownership check. It uses Supabase's experimental
 native Linux runtime inside WSL; no Docker or cloud project is required. The helper
 writes public connection values to ignored `.env.local`. For manual testing, run
-`npm run dev` after startup. See [local setup and lifecycle](docs/local-supabase.md).
+`npm run dev` after startup. See [local setup and lifecycle](docs/setup/local-supabase.md).
 
 ## Connect hosted Supabase
 
-The [Form schema](docs/form-schema.md), [SQL factories](docs/form-factories.md), and
-[application integration](docs/form-integration.md) ship together. The application now
+The [Form schema](docs/database/form-schema.md), [SQL factories](docs/database/form-factories.md), and
+[application integration](docs/database/form-integration.md) ship together. The application now
 calls `insert_or_update_form`; older applications using `save_my_trip_profile` are
 incompatible with the cutover. Existing deployments need a coordinated write-maintenance
 window, a backup and a successful dry run before applying these changes.
 
 1. Create a Supabase project and enable **Anonymous Sign-Ins** in Authentication settings.
 2. Apply unapplied migrations in filename order through `20261205010000_form_activity.sql`.
-   For an existing deployment, follow the [cutover instructions](docs/form-schema.md#verification-and-rollout).
+   For an existing deployment, follow the [cutover instructions](docs/database/form-schema.md#verification-and-rollout).
 3. Copy `.env.example` to `.env.local` and set `NEXT_PUBLIC_SUPABASE_URL` and
    `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` using the project's publishable key
    (`sb_publishable_…`). Set them before building and in the running environment.
@@ -59,8 +61,8 @@ window, a backup and a successful dry run before applying these changes.
 
 Run `npm run test:db` for schema/factory checks and `npm run test:db:concurrency`
 for separate connections against a disposable local PostgreSQL cluster. See the
-[authentication guide](docs/anonymous-auth.md) for session behavior and the
-[integration verification](docs/form-integration.md) for the two security checks.
+[authentication guide](docs/stage-1/anonymous-auth.md) for session behavior and the
+[integration verification](docs/database/form-integration.md) for the two security checks.
 Migrations and hosted settings are not applied automatically.
 
 ## Experience
@@ -72,11 +74,11 @@ Migrations and hosted settings are not applied automatically.
 - **Review:** all answers, all eight interest scores and the three favourites; each section can be edited and returned directly to review.
 - **Submit:** server validation, loading state, disabled controls, clear retryable failures and a success screen only after confirmed database storage.
 
-Drafts remain in browser `localStorage`. The shared [draft recovery helper](docs/draft-recovery.md) stores v2 answers, survey step, verified owner, canonical saved baseline and a unique revision. V1 drafts are validated and offered for explicit migration; legacy UUIDs never establish ownership. Opening inspects the session without creating a user. Save establishes an identity only after recorded absence, verifies ownership, and submits the answers. Drafts survive refreshes in the same browser; storage failures preserve current-visit answers in memory. A confirmed Save clears only its submitted draft revision. **Reset answers** changes the current local draft until another Save succeeds. Session loss preserves answers and requires explicit acknowledgement before saving under a new identity. Anonymous profiles do not automatically appear on another device. Notes are plain application data; only enter information you want included in the profile.
+Drafts remain in browser `localStorage`. The shared [draft recovery helper](docs/stage-1/draft-recovery.md) stores v2 answers, survey step, verified owner, canonical saved baseline and a unique revision. V1 drafts are validated and offered for explicit migration; legacy UUIDs never establish ownership. Opening inspects the session without creating a user. Save establishes an identity only after recorded absence, verifies ownership, and submits the answers. Drafts survive refreshes in the same browser; storage failures preserve current-visit answers in memory. A confirmed Save clears only its submitted draft revision. **Reset answers** changes the current local draft until another Save succeeds. Session loss preserves answers and requires explicit acknowledgement before saving under a new identity. Anonymous profiles do not automatically appear on another device. Notes are plain application data; only enter information you want included in the profile.
 
 ## Structure and important files
 
-See the [file guide](docs/file-guide.md) for each file's purpose, the browser-to-database flow, and where to make common changes.
+Browse the [documentation index](docs/README.md) for guides grouped by topic. See the [file guide](docs/architecture/file-guide.md) for each file's purpose, the browser-to-database flow, and where to make common changes.
 
 Wayfarers is being developed as a **modular monolith**: one Next.js application deployed as a unit. The travel-profile module groups survey UI, types, validation, defaults, choices and server submission. Shared infrastructure under `src/lib/supabase` owns cookie clients, session setup and verification helpers; `src/proxy.ts` refreshes sessions. Supabase provides managed PostgreSQL storage through the module's private storage implementation. ESLint enforces access through the module's public entry points.
 
@@ -126,8 +128,13 @@ tests/
 └── e2e/
     └── onboarding.spec.ts
 docs/
-├── personalisation-inputs.md
-└── personalisation-example.json
+├── README.md                         # Documentation index
+├── architecture/                     # Codebase and file guide
+├── stage-1/                          # Profile inputs, sessions and drafts
+├── stage-2/                          # Discovery UI and AI experiment plan
+├── database/                         # Schema, SQL factories and integration
+├── setup/                            # Local/hosted Supabase and deployment
+└── operations/                       # Save limits and profile retention
 public/
 └── images/                           # Locally served scenic background
 ```
@@ -152,7 +159,7 @@ Run `npm run format` to consistently format the source, tests and project config
 
 ## Data and API
 
-See [the personalisation input inventory](docs/personalisation-inputs.md) for every field, default, requirement, allowed value, storage mapping and future AI use. [The complete example request](docs/personalisation-example.json) is checked against the shared submission schema by the unit suite. The answer schema still covers every collected profile field. Issue #7 adds a separate migration for verified ownership and update timestamps.
+See [the personalisation input inventory](docs/stage-1/personalisation-inputs.md) for every field, default, requirement, allowed value, storage mapping and future AI use. [The complete example request](docs/stage-1/personalisation-example.json) is checked against the shared submission schema by the unit suite. The answer schema still covers every collected profile field. Issue #7 adds a separate migration for verified ownership and update timestamps.
 
 `POST /api/trips` accepts `Content-Type: application/json` with:
 
@@ -174,7 +181,7 @@ Zod validates every field on the server before insertion, trims text, enforces v
 | 503             | Supabase is not configured or authentication is temporarily unavailable; retry is available                                                                                  |
 | 502             | Database write failed; retry is available                                                                                  |
 
-Form stores the complete questionnaire JSON, a generated replaceable BIGINT form_id, the stable Supabase user_id and Form timestamps. Owner-only RLS allows reads; authenticated writes use the restricted factory. Direct table mutations are denied and legacy rows stay in a restricted archive. The API keeps { id, createdAt, updatedAt, answers }: id is user_id, the timestamps belong to the current Form, and answers comes from Form.json. Form IDs remain internal and are never converted to JavaScript numbers. Ordinary saves use a user-scoped publishable-key client. See the [authentication guide](docs/anonymous-auth.md) for the migration and retry rules. One Save operation now creates or updates the profile, and the survey stays editable after saving. Owner-aware draft recovery is described in [the #10 guide](docs/draft-recovery.md); Save API limits and 90-day anonymous retention are described in [the operations guide](docs/profile-retention.md).
+Form stores the complete questionnaire JSON, a generated replaceable BIGINT form_id, the stable Supabase user_id and Form timestamps. Owner-only RLS allows reads; authenticated writes use the restricted factory. Direct table mutations are denied and legacy rows stay in a restricted archive. The API keeps { id, createdAt, updatedAt, answers }: id is user_id, the timestamps belong to the current Form, and answers comes from Form.json. Form IDs remain internal and are never converted to JavaScript numbers. Ordinary saves use a user-scoped publishable-key client. See the [authentication guide](docs/stage-1/anonymous-auth.md) for the migration and retry rules. One Save operation now creates or updates the profile, and the survey stays editable after saving. Owner-aware draft recovery is described in [the #10 guide](docs/stage-1/draft-recovery.md); Save API limits and 90-day anonymous retention are described in [the operations guide](docs/operations/profile-retention.md).
 
 `GET /api/trips` independently verifies cookie authentication and reads only the
 current owner's Form through the public profile service and a user-scoped
@@ -197,14 +204,14 @@ the draft; Load replaces the local answers with the saved version and clears
 the draft. Neither choice writes to the database. With no unfinished local
 answers, the saved Form opens directly in editable review. Temporary opening/retrieval failures support retry
 while preserving answers. A lost previous identity is not silently replaced;
-explicit recovery remains available when saving. The [shared #8/#10 draft lifecycle](docs/draft-recovery.md) checks verified ownership, warns about changed baselines and preserves newer revisions when an older Save completes.
+explicit recovery remains available when saving. The [shared #8/#10 draft lifecycle](docs/stage-1/draft-recovery.md) checks verified ownership, warns about changed baselines and preserves newer revisions when an older Save completes.
 
 ## Save limits and retention
 
 Save defaults to 10 attempts per verified user in a 60-second window. Excess
 requests return 429 with Retry-After; answers and drafts remain available for retry.
 Anonymous profiles become eligible for cleanup after 90 days without a successful
-load or save. See [counter configuration, cleanup preview and scheduler setup](docs/profile-retention.md).
+load or save. See [counter configuration, cleanup preview and scheduler setup](docs/operations/profile-retention.md).
 Production requires shared Redis unless explicitly running one persistent process.
 This limit covers the Next.js API only; direct Supabase calls are outside its scope.
 
@@ -212,7 +219,7 @@ Your profile is saved in this browser. Clearing site data may delete your saved 
 
 ## Checks
 
-Issue #15 adds [selective SQL updates](docs/form-components.md) for every
+Issue #15 adds [selective SQL updates](docs/database/form-components.md) for every
 questionnaire attribute and individual interest scores, with atomic relational
 synchronization and an automatic Form update timestamp. It is a separate database
 capability; the survey continues using its existing full-save flow.
@@ -229,7 +236,7 @@ npm run build
 
 The survey browser suite starts an explicitly unconfigured app for its real API failure test; the separate authentication suite starts an isolated local Supabase protocol fixture. It uses a separate explicit mocked response to verify confirmed-success rendering, retry behaviour, loading and duplicate-click protection without writing to a live database. Unit tests mock the database client to check the factory contract, response ownership and retries. Actual Supabase connectivity must be verified using the setup steps above when credentials are available.
 
-Issue #14 verification: the application uses the #13 SQL factory and preserves the existing response, UI and drafts. See [integration and security evidence](docs/form-integration.md). Hosted Supabase verification remains a release prerequisite; no hosted configuration or migration was changed by this work.
+Issue #14 verification: the application uses the #13 SQL factory and preserves the existing response, UI and drafts. See [integration and security evidence](docs/database/form-integration.md). Hosted Supabase verification remains a release prerequisite; no hosted configuration or migration was changed by this work.
 
 Playwright covers all four steps in desktop, tablet and mobile Chromium, required fields, date ordering, interest presets and selection, retained values, refresh restoration, review edits, the exact full submitted profile, unconfigured storage, failure/retry, a simulated successful response and viewport overflow at 320, 768, 1024 and 1440 px. It also checks that the local scenic image loads, its layer covers the viewport and the form panel is not filtered. Browser screenshots/traces are written to ignored `test-results/`.
 

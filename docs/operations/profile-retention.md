@@ -102,7 +102,7 @@ in preview and deleted rows during execution. A preview is a snapshot, not a
 promise that the next run will delete the same rows.
 
 After reviewing a preview on the target database, run
-[`supabase/retention-schedule.sql`](../supabase/retention-schedule.sql) to install a
+[`supabase/retention-schedule.sql`](../../supabase/retention-schedule.sql) to install a
 daily 03:17 UTC Supabase Cron job with a 100-candidate batch. This setup is separate
 from migrations so local databases do not need pg_cron and deployment does not
 silently enable deletion. Supabase Cron must be enabled/available. Re-running the
