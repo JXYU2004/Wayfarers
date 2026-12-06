@@ -1,0 +1,36 @@
+{
+  "profile": {
+    "destinations": ["Kyoto, Japan", "Osaka, Japan"],
+    "departureDate": "2027-04-03",
+    "returnDate": "2027-04-10",
+    "travellers": 1,
+    "companions": "solo",
+    "startingLocation": "Kyoto Station, Japan",
+    "endingLocation": "Kansai International Airport, Japan",
+    "transport": "public",
+    "interests": {
+      "nature": 10,
+      "adventure": 9,
+      "culture": 3,
+      "food": 4,
+      "shopping": 2,
+      "photography": 8,
+      "relaxation": 2,
+      "hiddenGems": 5
+    },
+    "topInterests": ["adventure", "nature", "food"],
+    "pace": "packed",
+    "adventureLevel": "adventurous",
+    "touristPreference": "mixture",
+    "dailySchedule": "early",
+    "freeTime": "structured",
+    "styleNotes": "Start early and favour active days, leaving time for food stops.",
+    "budget": "midrange",
+    "accommodation": "hotels",
+    "dailyTravelTime": "2to3",
+    "walking": "extensive",
+    "visitedPlaces": "Tokyo and Nara on a previous trip. Happy to revisit Kyoto.",
+    "avoidActivities": "Theme parks.",
+    "additionalInstructions": "Prefer vegetarian meals and hotels near a train station."
+  }
+}

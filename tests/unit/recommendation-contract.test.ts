@@ -1,17 +1,27 @@
 import { expect, it } from "vitest";
 import sampleRequest from "../../docs/stage-1/personalisation-example.json";
+import adventureRequest from "../../docs/stage-2/profiles/japan-adventure.json";
+import relaxedRequest from "../../docs/stage-2/profiles/kyoto-relaxed.json";
+import singaporeRequest from "../../docs/stage-2/profiles/singapore.json";
 import example from "../../docs/stage-2/recommendation-example.json";
 import { recommendationResponseSchema } from "@/modules/recommendations/contract";
 import { prepareRecommendationRequest } from "@/modules/recommendations/request";
 import { submissionSchema } from "@/modules/travel-profile/contract";
 
-it("prepares the full validated profile separately from the fixed instructions", () => {
-  const { profile } = submissionSchema.parse(sampleRequest);
+it.each([
+  ["baseline Kyoto and Osaka", sampleRequest],
+  ["adventurous Kyoto and Osaka", adventureRequest],
+  ["relaxed Kyoto", relaxedRequest],
+  ["Singapore", singaporeRequest],
+])("prepares the complete %s profile with the same fixed instructions", (_, sample) => {
+  const { profile } = submissionSchema.parse(sample);
   const request = prepareRecommendationRequest(profile);
 
-  expect(JSON.parse(request.input)).toEqual(sampleRequest);
+  expect(JSON.parse(request.input)).toEqual(sample);
   expect(Object.keys(JSON.parse(request.input).profile)).toHaveLength(23);
   expect(request.instructions.trim()).not.toBe("");
+  const baseline = submissionSchema.parse(sampleRequest);
+  expect(request.instructions).toBe(prepareRecommendationRequest(baseline.profile).instructions);
 });
 
 it("accepts the hand-authored recommendation example", () => {

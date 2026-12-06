@@ -31,7 +31,7 @@ The public frontend contracts live in `src/types/recommendations.ts`. Keep the e
 
 ## AI integration roadmap
 
-Planning decisions recorded on 6 December 2026. The six implementation parts correspond directly to Stages 2.1–2.6 below. The core Stage 2.1 contract is implemented in #28; contrasting profile fixtures remain in #29. Live generation and application integration remain planned, and the application still uses the static recommendations described above.
+Planning decisions recorded on 6 December 2026. The six implementation parts correspond directly to Stages 2.1–2.6 below. The Stage 2.1 contract and four experiment profiles are implemented in #28–29. Live generation and application integration remain planned, and the application still uses the static recommendations described above.
 
 Stage 2 gives travellers personalised **recommendation inspiration**: places to consider and reasons they might enjoy them. It does not yet create a scheduled itinerary, routes or bookings. Suggestions should still refer to real places within the requested destinations; the experiment must evaluate accuracy as well as presentation.
 
@@ -68,7 +68,20 @@ Run the concise local checks without credentials, a database or model calls:
 npm test -- tests/unit/recommendation-contract.test.ts
 ```
 
-These checks cover preservation of the complete input, acceptance of the response example and rejection of missing fields and incorrect types. Contrasting traveller fixtures belong to #29; the live terminal runner belongs to Stage 2.2.
+These checks validate all four complete profile requests, preserve their input data and verify that they use the same fixed instructions. They also cover acceptance of the response example and rejection of missing response fields and incorrect types. Existing profile-validation tests cover malformed requests. The live terminal runner belongs to Stage 2.2.
+
+### Experiment profiles (#29)
+
+Use these four hand-authored requests with the same fixed prompt. Each file contains all 23 fields in the existing `{ "profile": ... }` envelope; validate it with `submissionSchema` before preparing the request. The baseline stays in its existing Stage 1 file.
+
+| Profile | Key differences | Inspect during the live experiment |
+| --- | --- | --- |
+| [Baseline: Kyoto + Osaka](../stage-1/personalisation-example.json) | Balanced pace; moderate walking; food, culture and hidden gems starred; vegetarian preference. | Look for suitable suggestions across both destinations and reasons linked to those priorities; dietary suitability must not be presented as verified. |
+| [Adventure: Kyoto + Osaka](profiles/japan-adventure.json) | Same destinations and dates; packed pace, extensive walking and high nature/adventure scores. Stars are adventure, nature and food; food scores 4 while unstarred photography scores 8. | Compare places and reasons with the baseline: expect more active outdoor choices while retaining the independently starred food preference and excluding theme parks. |
+| [Relaxed: Kyoto](profiles/kyoto-relaxed.json) | Two partners; minimal walking, easy activities, late starts and short travel tolerance; culture, relaxation and food starred. Explicitly welcomes Kyoto revisits; excludes strenuous hikes, steep stairs and long walking tours. | Look for gentle Kyoto options with short walking stretches and breaks. Prior visits should not automatically exclude familiar places; the suggestion should explain suitability for a revisit. |
+| [Singapore](profiles/singapore.json) | Retains the baseline's scores, stars, dates and travel style; changes destinations, trip endpoints and prior-visit context. | Suggestions should move to Singapore and retain the same food/culture/local-experience preferences, with no Kyoto, Osaka or other Japan recommendations. |
+
+The existing [worked response](recommendation-example.json) illustrates the baseline only. Local checks validate input and response structure; they do not establish that an AI responds differently or that suggested places are real and suitable. During Stage 2.2, also inspect repeated places across the three starred categories, the allowed overlap involving unstarred categories, and the prompt's one-sentence descriptions (20 words maximum) and reasons (25 words maximum). Keep the provisional count, empty-category and tag policies described above until experiment results support a change.
 
 ### Agreed input
 
