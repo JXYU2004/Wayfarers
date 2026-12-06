@@ -31,7 +31,7 @@ The public frontend contracts live in `src/types/recommendations.ts`. Keep the e
 
 ## AI integration roadmap
 
-Planning decisions recorded on 6 December 2026. The six implementation parts correspond directly to Stages 2.1–2.6 below. These stages describe intended work; the application still uses the static recommendations described above.
+Planning decisions recorded on 6 December 2026. The six implementation parts correspond directly to Stages 2.1–2.6 below. The core Stage 2.1 contract is implemented in #28; contrasting profile fixtures remain in #29. Live generation and application integration remain planned, and the application still uses the static recommendations described above.
 
 Stage 2 gives travellers personalised **recommendation inspiration**: places to consider and reasons they might enjoy them. It does not yet create a scheduled itinerary, routes or bookings. Suggestions should still refer to real places within the requested destinations; the experiment must evaluate accuracy as well as presentation.
 
@@ -51,6 +51,22 @@ These stages do not all need to run sequentially. Stage 2.3 can proceed alongsid
 **Dependencies:** None.
 
 Draft the fixed prompt, define the input/output contract and create a Zod schema, sample traveller profiles and an example response. Zod validates actual response structure and value types; it does not verify place accuracy. No live LLM call is needed to complete this stage.
+
+### Using the implemented contract (#28)
+
+The public [`request.ts`](../../src/modules/recommendations/request.ts) entry point exposes `prepareRecommendationRequest(profile)`. Pass the already validated `savedProfile.answers` returned by `loadTravelProfile()`; it serializes `{ profile }` into `input` and returns the fixed `instructions` separately. Profile retrieval already validates the stored JSON, so this helper does not validate it again. For sample files, validate the parsed request once with the existing public `submissionSchema` before passing its `profile` to the helper.
+
+The fixed instructions live in [`prompt.ts`](../../src/modules/recommendations/prompt.ts). The public [`contract.ts`](../../src/modules/recommendations/contract.ts) exposes `recommendationResponseSchema` and its inferred `RecommendationResponse` type. After parsing response JSON, pass the resulting value to `recommendationResponseSchema.parse(...)` or `.safeParse(...)`. All eight categories and all four place fields are required; unknown fields and blank text are rejected. Validation checks structure, not factual accuracy, duplicates or how well a reason matches the profile.
+
+Use the existing [complete sample request](../stage-1/personalisation-example.json) with the [hand-authored response example](recommendation-example.json). This response illustrates one place per category for that profile; it is not model output or a verified collection. **Provisional policy:** category arrays and tag arrays may be empty, counts are unrestricted, tags have no fixed vocabulary, and text has no maximum length. The prompt prefers confident, suitable suggestions over filling a quota. The experiment will inform final coverage and length policies.
+
+Run the concise local checks without credentials, a database or model calls:
+
+```sh
+npm test -- tests/unit/recommendation-contract.test.ts
+```
+
+These checks cover preservation of the complete input, acceptance of the response example and rejection of missing fields and incorrect types. Contrasting traveller fixtures belong to #29; the live terminal runner belongs to Stage 2.2.
 
 ### Agreed input
 
