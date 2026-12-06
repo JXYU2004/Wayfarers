@@ -1,0 +1,161 @@
+{
+  "experimentDate": "2026-12-07",
+  "timeZone": "Asia/Singapore",
+  "model": "gemini-3.5-flash-lite",
+  "sdk": "@google/genai 3.7.0",
+  "requestsAttempted": 4,
+  "automaticRetries": 0,
+  "automaticContinuations": false,
+  "promptRevision": "Approved A + B compression and writing preferences",
+  "wordCountMethod": "Whitespace-separated words; review aid, not a Zod constraint",
+  "original": [
+    {
+      "profile": "baseline",
+      "elapsedMs": 3092,
+      "prompt": 789,
+      "output": 560,
+      "total": 1349
+    },
+    {
+      "profile": "japan-adventure",
+      "elapsedMs": 4729,
+      "prompt": 781,
+      "output": 1080,
+      "total": 1861
+    },
+    {
+      "profile": "kyoto-relaxed",
+      "elapsedMs": 3487,
+      "prompt": 787,
+      "output": 712,
+      "total": 1499
+    },
+    {
+      "profile": "singapore",
+      "elapsedMs": 3034,
+      "prompt": 780,
+      "output": 817,
+      "total": 1597
+    }
+  ],
+  "optimised": [
+    {
+      "profile": "baseline",
+      "model": "gemini-3.5-flash-lite",
+      "elapsedMs": 3403,
+      "outcome": "success",
+      "usage": {
+        "promptTokenCount": 739,
+        "candidatesTokenCount": 819,
+        "totalTokenCount": 1558
+      },
+      "schemaValidation": "pass",
+      "recommendationCount": 8,
+      "categoryCounts": {
+        "nature_and_scenery": 1,
+        "food_and_drinks": 1,
+        "culture_and_heritage": 1,
+        "attractions_and_sightseeing": 1,
+        "adventure_and_activities": 1,
+        "shopping_and_entertainment": 1,
+        "relaxation_and_leisure": 1,
+        "hidden_gems_and_local_experiences": 1
+      },
+      "descriptionWordRange": [11, 13],
+      "reasonWordRange": [12, 16],
+      "descriptionLimitViolations": 0,
+      "reasonLimitViolations": 0,
+      "tagsPerPlace": [2]
+    },
+    {
+      "profile": "japan-adventure",
+      "model": "gemini-3.5-flash-lite",
+      "elapsedMs": 4317,
+      "outcome": "success",
+      "usage": {
+        "promptTokenCount": 731,
+        "candidatesTokenCount": 818,
+        "totalTokenCount": 1549
+      },
+      "schemaValidation": "pass",
+      "recommendationCount": 8,
+      "categoryCounts": {
+        "nature_and_scenery": 1,
+        "food_and_drinks": 1,
+        "culture_and_heritage": 1,
+        "attractions_and_sightseeing": 1,
+        "adventure_and_activities": 1,
+        "shopping_and_entertainment": 1,
+        "relaxation_and_leisure": 1,
+        "hidden_gems_and_local_experiences": 1
+      },
+      "descriptionWordRange": [11, 13],
+      "reasonWordRange": [13, 16],
+      "descriptionLimitViolations": 0,
+      "reasonLimitViolations": 0,
+      "tagsPerPlace": [2]
+    },
+    {
+      "profile": "kyoto-relaxed",
+      "model": "gemini-3.5-flash-lite",
+      "elapsedMs": 2679,
+      "outcome": "success",
+      "usage": {
+        "promptTokenCount": 737,
+        "candidatesTokenCount": 684,
+        "totalTokenCount": 1421
+      },
+      "schemaValidation": "pass",
+      "recommendationCount": 7,
+      "categoryCounts": {
+        "nature_and_scenery": 1,
+        "food_and_drinks": 1,
+        "culture_and_heritage": 1,
+        "attractions_and_sightseeing": 1,
+        "adventure_and_activities": 0,
+        "shopping_and_entertainment": 1,
+        "relaxation_and_leisure": 1,
+        "hidden_gems_and_local_experiences": 1
+      },
+      "descriptionWordRange": [9, 12],
+      "reasonWordRange": [16, 17],
+      "descriptionLimitViolations": 0,
+      "reasonLimitViolations": 0,
+      "tagsPerPlace": [2]
+    },
+    {
+      "profile": "singapore",
+      "model": "gemini-3.5-flash-lite",
+      "elapsedMs": 5297,
+      "outcome": "success",
+      "usage": {
+        "promptTokenCount": 730,
+        "candidatesTokenCount": 781,
+        "totalTokenCount": 1511
+      },
+      "schemaValidation": "pass",
+      "recommendationCount": 8,
+      "categoryCounts": {
+        "nature_and_scenery": 1,
+        "food_and_drinks": 1,
+        "culture_and_heritage": 1,
+        "attractions_and_sightseeing": 1,
+        "adventure_and_activities": 1,
+        "shopping_and_entertainment": 1,
+        "relaxation_and_leisure": 1,
+        "hidden_gems_and_local_experiences": 1
+      },
+      "descriptionWordRange": [9, 11],
+      "reasonWordRange": [11, 15],
+      "descriptionLimitViolations": 0,
+      "reasonLimitViolations": 0,
+      "tagsPerPlace": [2]
+    }
+  ],
+  "averages": {
+    "prompt": 734.25,
+    "output": 775.5,
+    "total": 1509.75,
+    "elapsedMs": 3924
+  }
+}

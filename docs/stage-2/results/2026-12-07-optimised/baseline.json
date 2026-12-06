@@ -1,0 +1,68 @@
+{
+  "categories": {
+    "nature_and_scenery": [
+      {
+        "place_name": "Arashiyama Bamboo Grove, Kyoto",
+        "tags": ["nature", "scenery"],
+        "description": "Towering green bamboo stalks create a serene walking path with filtered morning light.",
+        "personalised_reason": "Matches your high nature score and fits your early morning start time for peaceful solitude."
+      }
+    ],
+    "food_and_drinks": [
+      {
+        "place_name": "Nishiki Market, Kyoto",
+        "tags": ["food", "market"],
+        "description": "A bustling narrow alleyway lined with specialized food stalls and local delicacies.",
+        "personalised_reason": "Directly serves your top interest in food and accommodates vegetarian preferences with unique local bites."
+      }
+    ],
+    "culture_and_heritage": [
+      {
+        "place_name": "Gion District, Kyoto",
+        "tags": ["culture", "heritage"],
+        "description": "Traditional wooden machiya houses preserve the historic ambiance of Japan's geisha district.",
+        "personalised_reason": "Fulfills your strong interest in culture while offering a gentle walk fitting your moderate activity level."
+      }
+    ],
+    "attractions_and_sightseeing": [
+      {
+        "place_name": "Fushimi Inari Shrine, Kyoto",
+        "tags": ["attractions", "photography"],
+        "description": "Thousands of vibrant vermilion torii gates wind up a sacred wooded mountain trail.",
+        "personalised_reason": "Provides exceptional photography opportunities that complement your interest in historic sightseeing landmarks."
+      }
+    ],
+    "adventure_and_activities": [
+      {
+        "place_name": "Uji River Boat Tour, Kyoto",
+        "tags": ["adventure", "leisure"],
+        "description": "A peaceful traditional wooden boat ride offering scenic views of the surrounding riverside.",
+        "personalised_reason": "Offers a moderate activity level that avoids strenuous mountain hikes while keeping travel times short."
+      }
+    ],
+    "shopping_and_entertainment": [
+      {
+        "place_name": "Kyoto Handicraft Center, Kyoto",
+        "tags": ["shopping", "crafts"],
+        "description": "A multi-level venue showcasing traditional Japanese arts, crafts, and locally made souvenirs.",
+        "personalised_reason": "Matches your balanced shopping interest without involving overwhelming crowds or commercial theme parks."
+      }
+    ],
+    "relaxation_and_leisure": [
+      {
+        "place_name": "Tofukuji Temple Gardens, Kyoto",
+        "tags": ["relaxation", "gardens"],
+        "description": "Minimalist Zen rock gardens and moss layouts designed for quiet contemplation.",
+        "personalised_reason": "Supports your relaxation preference and leaves ample time for your requested long lunches."
+      }
+    ],
+    "hidden_gems_and_local_experiences": [
+      {
+        "place_name": "Pontocho Alley, Kyoto",
+        "tags": ["hidden_gems", "local_experience"],
+        "description": "A atmospheric lantern-lit alleyway packed with intimate dining spots alongside the river.",
+        "personalised_reason": "Aligns with your top hidden gems interest and easily accommodates your preference for vegetarian dining."
+      }
+    ]
+  }
+}
