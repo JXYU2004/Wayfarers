@@ -22,9 +22,9 @@ The [complete profile request example](stage-1/personalisation-example.json) acc
 
 | Guide | Covers |
 | --- | --- |
-| [Place discovery and AI plan](stage-2/stage-2-recommendations.md) | Current sample dashboard, eight categories, frontend integration and the planned Stage 2.1 AI experiment. |
+| [Place discovery and AI plan](stage-2/stage-2-recommendations.md) | Current sample dashboard, eight categories and the Stage 2.1–2.6 AI integration roadmap with dependencies and future considerations. |
 
-For the next AI milestone, start with the [Stage 2.1 experiment plan](stage-2/stage-2-recommendations.md#stage-21-ai-integration-experiment).
+Start with the [AI integration roadmap](stage-2/stage-2-recommendations.md#ai-integration-roadmap). [Stage 2.1](stage-2/stage-2-recommendations.md#stage-21-define-the-ai-contract) defines the contract; Stage 2.2 runs the standalone experiment with a terminal runner.
 
 ## Database
 

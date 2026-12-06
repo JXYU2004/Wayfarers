@@ -29,15 +29,28 @@ All 40 recommendations remain Japan examples regardless of the user's actual des
 
 The public frontend contracts live in `src/types/recommendations.ts`. Keep the eight stable category IDs and stable place IDs. Optional future fields can be added to the place interface and displayed in `PlaceCard` without changing category ordering or rail behaviour. Replace the sample-collection notice and illustrative image caption when real personalised content/photos are introduced. No future fields, API routes, database models, migrations or LLM calls are implemented here.
 
-## Stage 2.1: AI integration experiment
+## AI integration roadmap
 
-Planning decisions recorded on 6 December 2026. This section describes intended work; the application still uses the static recommendations described above.
-
-### Goal and scope
+Planning decisions recorded on 6 December 2026. The six implementation parts correspond directly to Stages 2.1–2.6 below. These stages describe intended work; the application still uses the static recommendations described above.
 
 Stage 2 gives travellers personalised **recommendation inspiration**: places to consider and reasons they might enjoy them. It does not yet create a scheduled itinerary, routes or bookings. Suggestions should still refer to real places within the requested destinations; the experiment must evaluate accuracy as well as presentation.
 
-Stage 2.1 comes first: build a standalone AI integration to see how the model uses traveller data and whether it returns useful, consistently structured recommendations. Start with sample profiles and inspect the responses before wiring generation into the dashboard and database.
+| Stage | Work and intended result | Dependencies |
+| --- | --- | --- |
+| [2.1: Define the AI contract](#stage-21-define-the-ai-contract) | Fixed prompt, all 23 input fields, eight-category output schema, sample profiles and an example response. | None. |
+| [2.2: Build the standalone AI experiment](#stage-22-build-the-standalone-ai-experiment) | A terminal runner calls the selected LLM with sample profiles and displays or saves validated JSON. | Stage 2.1; experiment results may lead to contract revisions. |
+| [2.3: Connect Stage 2 to the saved profile](#stage-23-connect-stage-2-to-the-saved-profile) | Saved destinations and starred interests drive dashboard preferences. | Independent of the AI stages; reuses existing saved-profile retrieval. |
+| [2.4: Add recommendation storage](#stage-24-add-recommendation-storage) | Owner-scoped persistence and retrieval of recommendations and the profile input used. | Stage 2.1 defines the shape; finalise storage after Stage 2.2 confirms suitable output. |
+| [2.5: Build the generation endpoint](#stage-25-build-the-generation-endpoint) | Retrieve the saved profile, generate, validate and store recommendations. | Stages 2.2 and 2.4; frontend work in Stage 2.3 is not required. |
+| [2.6: Connect the automatic experience](#stage-26-connect-the-automatic-experience) | Successful profile saving leads to loading or generating recommendations on the recommendations page. | Stages 2.3 and 2.5, with duplicate-generation protection before enabling automatic requests. |
+
+These stages do not all need to run sequentially. Stage 2.3 can proceed alongside Stages 2.1–2.2, and storage design can begin once the contract is defined. The immediate AI experiment spans Stages 2.1 and 2.2; review its results before connecting live generation to the application.
+
+## Stage 2.1: Define the AI contract
+
+**Dependencies:** None.
+
+Draft the fixed prompt, define the input/output contract and create a Zod schema, sample traveller profiles and an example response. Zod validates actual response structure and value types; it does not verify place accuracy. No live LLM call is needed to complete this stage.
 
 ### Agreed input
 
@@ -104,6 +117,18 @@ The following is a structural example, not a generated recommendation. Empty arr
 
 The AI response is a separate contract from the existing frontend `PlaceRecommendation[]`. Later integration must flatten category arrays, map category IDs and `place_name` to `name`, assign stable application place IDs, and support displaying `personalised_reason`. The current frontend type does not yet include that field.
 
+**Completion:** An example response passes the Zod schema, invalid examples are rejected, and the prompt and sample profiles are ready for the experiment.
+
+## Stage 2.2: Build the standalone AI experiment
+
+**Dependencies:** Stage 2.1. Revise the contract if the experiment reveals a problem.
+
+Evaluate an initial provider and model, including Gemini API's free tier, obtain credentials and configure server-side environment variables. Provider selection remains open; the trial results can inform the longer-term choice.
+
+Create a **terminal runner**: a small program launched from the terminal that reads a sample profile JSON file, combines it with the fixed prompt, calls the selected LLM, parses and validates the response, and displays or saves the returned JSON for inspection. A command such as `npm run ai:test` could launch it; that command is an example and does not exist yet.
+
+Keep generation logic reusable so the runner and the Stage 2.5 endpoint can share it. The experiment should run without the survey, dashboard or recommendation database storage.
+
 ### Experiment and evaluation
 
 - Create the fixed prompt, package sample profiles, call the selected provider and inspect the returned JSON.
@@ -114,13 +139,54 @@ The AI response is a separate contract from the existing frontend `PlaceRecommen
 
 Two places per category (16 total) was suggested as an initial test setting, but has not been agreed. Other open decisions include equal versus profile-weighted category coverage, when fewer results are acceptable, tag vocabulary and exact text lengths. Input optimisation will follow observations from the experiment.
 
-### Intended full Stage 2 flow after the experiment
+**Completion:** A repeatable terminal command produces validated recommendations for sample profiles, with observations about quality, response time and failures.
+
+## Stage 2.3: Connect Stage 2 to the saved profile
+
+**Dependencies:** None of the AI stages. The existing profile retrieval is already available, so this stage can run alongside Stages 2.1–2.2.
+
+Replace the legacy v1 browser-draft dependency in `src/lib/recommendations/preferences.ts` and `RecommendationExperience` with saved-profile retrieval. Reuse the public travel-profile interfaces: `loadTravelProfile()` on the server or `GET /api/trips` from the browser. Derive destinations and category ordering from saved answers, preserving the existing interest-to-category mapping.
+
+Handle a missing saved profile, an unavailable database and session/retrieval failures explicitly. Recommendations can remain clearly labelled samples during this stage; saved profile preferences do not make the sample places AI-generated or destination-specific.
+
+**Completion:** The dashboard reflects saved destinations and starred interests, including after Stage 1 clears its submitted draft.
+
+## Stage 2.4: Add recommendation storage
+
+**Dependencies:** Stage 2.1 defines the data shape. Storage design can begin then; finalise it after Stage 2.2 confirms the output is suitable.
+
+Review the shared Supabase schema before adding migrations. Store recommendation generations and places with owner-scoped access, the profile input used and retrieval of previously saved results. Give generations their own IDs: Stage 1's full save deletes and replaces the current Form, so recommendation ownership and lifetime must not depend solely on that replaceable Form row. Keep returned results associated with the input snapshot used to generate them.
+
+**Completion:** Recommendations survive refreshes, can be retrieved only by their owner and retain their association with the correct profile input.
+
+## Stage 2.5: Build the generation endpoint
+
+**Dependencies:** Stages 2.2 and 2.4. Stage 2.3's frontend changes are not required because the endpoint can reuse existing profile retrieval.
+
+Create a backend generation endpoint that retrieves the authenticated user's saved profile, calls the reusable generation logic, validates the output with Zod and stores the recommendations. Reuse the public travel-profile server interface instead of importing its private storage implementation. Return clear success, missing-profile and failure responses.
+
+Keep generation separate from `POST /api/trips`: an AI failure must not undo a successful profile save. Add generation-specific request limits and duplicate-request protection before the Stage 2.6 automatic flow is enabled. Loading saved results should not itself start a new generation.
+
+**Completion:** An authenticated request generates, validates and saves recommendations, failures leave the saved profile intact, and overlapping requests for the same input reuse existing work.
+
+## Stage 2.6: Connect the automatic experience
+
+**Dependencies:** Stages 2.3 and 2.5, including storage from Stage 2.4. Duplicate-generation protection must be in place before automatic requests are enabled.
 
 The intended experience is to save Stage 1 successfully, navigate to the recommendations page and automatically generate recommendations behind the scenes. A separate **Discover Places** click is unnecessary in this flow. **Save & Discover Places** was suggested as a clearer button label; it is not implemented.
 
-The page should show that the profile was saved and recommendations are loading. If generation fails, preserve the saved profile and offer a generation retry. After successful generation, show the recommendations across the eight categories. Store and retrieve previous generations so refreshes and return visits do not automatically trigger a new request. Keep saved-place favourites separate from generation records so they survive later regeneration; these are distinct from Stage 1's starred interest categories.
+On opening, retrieve existing results for the saved profile input or request generation when needed. The page should show that the profile was saved and recommendations are loading. If generation fails, preserve the saved profile and offer a generation retry. After successful generation, show the recommendations across the eight categories, including personalised reasons. Map the AI response to the existing dashboard contract and replace the sample-collection notice for generated results. Refreshes and return visits should retrieve existing results rather than automatically start a new generation.
 
-Before the experiment, evaluate an initial provider and model (including Gemini API's free tier), obtain credentials and configure server-side environment variables. Provider selection remains open; the trial results can inform the longer-term choice. Later work covers a backend generation endpoint using the saved profile, Zod validation, review of the shared Supabase schema, storage/retrieval, frontend loading/success/error states, persistent favourites, duplicate-request handling and Vercel verification. These are planned follow-ups, not capabilities added by this document.
+**Completion:** The complete save-to-recommendations journey works, with loading, success and retry states, personalised reasons and persistent results.
+
+Verify each stage as it is implemented. Before release, test contrasting profiles and destinations, response validation, owner isolation, generation failures, duplicate requests, post-save navigation and refresh behaviour, then deploy and verify on Vercel.
+
+## Future considerations
+
+- **Save/unsave places:** Add bookmark controls and persistent place favourites separately from the six stages. Keep these separate from profile saving and Stage 1's starred interests, and preserve them across later generations.
+- **Generations:** Decide when travellers can request a new set, whether they can browse older sets and how profile changes affect which results are shown. Stage 2.4 supplies basic generation records; a full history/regeneration experience remains a later decision.
+- **Duplicate generation:** Account for refreshes, retries and multiple tabs. Although listed here as a design consideration, baseline protection is required in Stage 2.5 before enabling the Stage 2.6 automatic flow.
+- **Optimising input/output:** Use experiment results to refine the prompt, field selection, recommendation count, tag vocabulary and text lengths. Begin with all 23 input fields as agreed.
 
 ## File inventory
 

@@ -15,7 +15,7 @@ Open [http://localhost:3000](http://localhost:3000). Fonts are served locally; t
 
 Open [the Stage 2 dashboard](http://localhost:3000/recommendations) to explore eight categories of sample Japan places. The dashboard reads your three starred interests from the existing browser draft, or uses clearly labelled sample preferences when that draft is unavailable. Stage 1's routes and save behaviour are unchanged. See [the Stage 2 integration guide](docs/stage-2/stage-2-recommendations.md) for the data source, category mapping, fallback behaviour and future backend integration point.
 
-The [Stage 2.1 AI experiment plan](docs/stage-2/stage-2-recommendations.md#stage-21-ai-integration-experiment) records the next milestone: test one fixed prompt with all 23 Stage 1 profile fields and structured recommendations across eight categories, including a personalised reason for each place. Input optimisation comes later. AI generation and the automatic post-save recommendations flow are planned, not implemented.
+The [Stage 2.1–2.6 AI integration roadmap](docs/stage-2/stage-2-recommendations.md#ai-integration-roadmap) covers the AI contract, standalone experiment with a terminal runner, saved-profile handoff, recommendation storage, generation endpoint and automatic user experience, with dependencies for each stage. Stage 2.1 defines one fixed prompt and all 23 Stage 1 input fields, with eight output categories and a personalised reason for each place; Stage 2.2 tests live responses. Input optimisation and place favourites remain future considerations. AI generation and the automatic post-save recommendations flow are planned, not implemented.
 
 ## Scenic interface
 
