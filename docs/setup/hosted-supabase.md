@@ -72,7 +72,7 @@ historical reference material. The CLI tracks applied migrations, so future
 pushes apply pending migrations rather than rerunning the whole history.
 
 If the hosted project already contains Wayfarers data, follow the
-[existing-database rollout](form-schema.md#verification-and-rollout) before
+[existing-database rollout](../database/form-schema.md#verification-and-rollout) before
 applying the cutover: stop writes, back up and dry-run on a disposable copy.
 
 See the [Supabase CLI reference](https://supabase.com/docs/reference/cli/supabase-db-push).
@@ -112,7 +112,7 @@ Form per owner, with the same Supabase user UUID across saves.
 Check that a separate private browser session does not load the first session's
 answers. Before a public release, also verify owner isolation through the Data
 API using two real users, including denied cross-owner reads and direct mutations;
-see the [hosted security verification](form-integration.md#security-sanity-check).
+see the [hosted security verification](../database/form-integration.md#security-sanity-check).
 The automated localhost integration suite rejects hosted project URLs and is not
 a hosted verification command.
 
@@ -137,7 +137,7 @@ shared limiter, saves return HTTP 503. Explicit memory mode supports only one
 persistent application process, not serverless instances or multiple replicas.
 
 After redeploying, repeat the save, edit, reload and owner-isolation checks at the
-deployed URL. See [save limiter configuration](profile-retention.md#save-limit).
+deployed URL. See [save limiter configuration](../operations/profile-retention.md#save-limit).
 
 ## 7. Enable the existing retention policy
 
@@ -148,7 +148,7 @@ select wayfarers_private.cleanup_anonymous_profiles();
 ```
 
 The default call previews eligibility without deleting data. After reviewing the
-result, run [supabase/retention-schedule.sql](../supabase/retention-schedule.sql)
+result, run [supabase/retention-schedule.sql](../../supabase/retention-schedule.sql)
 to enable the existing daily cleanup. Supabase Cron must be available/enabled.
 The job runs at 03:17 UTC with a batch of 100 candidates and removes eligible
 anonymous accounts and their dependent profiles after 90 days of inactivity.
@@ -156,4 +156,4 @@ Verify its first run and monitor subsequent job results.
 
 This schedule runs inside Supabase and does not require your laptop or the
 Next.js server to stay running. See the full
-[retention policy and scheduling instructions](profile-retention.md#cleanup-and-scheduling).
+[retention policy and scheduling instructions](../operations/profile-retention.md#cleanup-and-scheduling).

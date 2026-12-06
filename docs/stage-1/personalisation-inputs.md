@@ -6,17 +6,17 @@ Persistence integration updated on 4 December 2026. This document describes the 
 
 | Concern                                               | Implementation                                                                                                                  |
 | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Profile keys and TypeScript types                     | [`src/modules/travel-profile/types.ts`](../src/modules/travel-profile/types.ts)                                                 |
-| Defaults, option labels, presets and date helpers     | [`src/modules/travel-profile/travel-options.ts`](../src/modules/travel-profile/travel-options.ts)                               |
-| Shared frontend and API validation                    | [`src/modules/travel-profile/contract.ts`](../src/modules/travel-profile/contract.ts)                                           |
-| Four steps, draft state, review navigation and submit | [`src/modules/travel-profile/ui/Onboarding.tsx`](../src/modules/travel-profile/ui/Onboarding.tsx) and sibling step components   |
-| Request validation and response codes                 | [`src/app/api/trips/route.ts`](../src/app/api/trips/route.ts)                                                                   |
-| Server submission validation and coordination         | [`src/modules/travel-profile/server.ts`](../src/modules/travel-profile/server.ts)                                               |
-| Whole-questionnaire RPC and response mapping          | [`src/modules/travel-profile/storage.ts`](../src/modules/travel-profile/storage.ts)                                             |
-| Current schema, relational mappings and access controls | [Form schema](form-schema.md) and [factories](form-factories.md) |
-| Copyable, complete request example                    | [`personalisation-example.json`](./personalisation-example.json)                                                                |
+| Profile keys and TypeScript types                     | [`src/modules/travel-profile/types.ts`](../../src/modules/travel-profile/types.ts)                                                 |
+| Defaults, option labels, presets and date helpers     | [`src/modules/travel-profile/travel-options.ts`](../../src/modules/travel-profile/travel-options.ts)                               |
+| Shared frontend and API validation                    | [`src/modules/travel-profile/contract.ts`](../../src/modules/travel-profile/contract.ts)                                           |
+| Four steps, draft state, review navigation and submit | [`src/modules/travel-profile/ui/Onboarding.tsx`](../../src/modules/travel-profile/ui/Onboarding.tsx) and sibling step components   |
+| Request validation and response codes                 | [`src/app/api/trips/route.ts`](../../src/app/api/trips/route.ts)                                                                   |
+| Server submission validation and coordination         | [`src/modules/travel-profile/server.ts`](../../src/modules/travel-profile/server.ts)                                               |
+| Whole-questionnaire RPC and response mapping          | [`src/modules/travel-profile/storage.ts`](../../src/modules/travel-profile/storage.ts)                                             |
+| Current schema, relational mappings and access controls | [Form schema](../database/form-schema.md) and [factories](../database/form-factories.md) |
+| Copyable, complete request example                    | [`personalisation-example.json`](personalisation-example.json)                                                                |
 
-SQL owns the current JSON-to-relational mapping, documented in [form-schema.md](form-schema.md#field-mapping). The older snake_case column names in the inventory tables below describe the legacy questionnaire representation; they are not application-side RPC arguments. The current application sends all 23 camelCase questionnaire keys together as p_json.
+SQL owns the current JSON-to-relational mapping, documented in [form-schema.md](../database/form-schema.md#field-mapping). The older snake_case column names in the inventory tables below describe the legacy questionnaire representation; they are not application-side RPC arguments. The current application sends all 23 camelCase questionnaire keys together as p_json.
 
 ## Inventory and intended-scope comparison
 
@@ -151,7 +151,7 @@ Adventure **interest** measures how much a user likes the category; adventure **
 6. A valid response returns `{ "profile": { "id": "…", "createdAt": "…", "updatedAt": "…", "answers": { "…": "…" } } }`. Only after response validation does the browser show success and clear the submitted draft revision, preserving newer edits from other tabs. Failures retain answers and allow retry. The frontend guards against duplicate in-flight requests and uses a 20-second timeout.
 7. A future AI consumer could read authorised stored profiles, derive duration and rankings, and combine constraints with weighted interests. No such consumer is added by this work.
 
-The complete JSON below is also available as [`personalisation-example.json`](./personalisation-example.json). It represents one fictional solo traveller and is valid for the **current** API; all 29 intended fields plus the existing extra `topInterests` control are included, with no speculative keys or migrated formats. It deliberately uses the current camelCase API envelope, rather than mislabelling a snake_case database row as a valid HTTP request.
+The complete JSON below is also available as [`personalisation-example.json`](personalisation-example.json). It represents one fictional solo traveller and is valid for the **current** API; all 29 intended fields plus the existing extra `topInterests` control are included, with no speculative keys or migrated formats. It deliberately uses the current camelCase API envelope, rather than mislabelling a snake_case database row as a valid HTTP request.
 
 ```json
 {
@@ -208,7 +208,7 @@ For 422 responses, the API returns field errors, but the current frontend submis
 
 ## Historical database structure (before #12)
 
-The table below documents the old trip_profiles representation preserved in the restricted archive. It is historical reference only. The current schema stores the complete questionnaire in Form.json and uses SQL factories to populate related tables; see [the current field mapping](form-schema.md#field-mapping). No application-side column decomposition remains.
+The table below documents the old trip_profiles representation preserved in the restricted archive. It is historical reference only. The current schema stores the complete questionnaire in Form.json and uses SQL factories to populate related tables; see [the current field mapping](../database/form-schema.md#field-mapping). No application-side column decomposition remains.
 
 | Column                    | PostgreSQL type    | Nullability / SQL default     | Source and constraint                               |
 | ------------------------- | ------------------ | ----------------------------- | --------------------------------------------------- |
@@ -257,7 +257,7 @@ These are documented recommendations, **not migrations or new collection fields 
 
 ## Verification and practical limits
 
-The same Zod schemas serve steps and the submission endpoint. Unit tests cover invalid dates/counts/enums/scores, trimming, incomplete drafts, API responses, whole-questionnaire RPC arguments, response mapping, owner matching and retry behaviour. The documented request is checked against the real submission schema and its Markdown copy is compared with the JSON file. Browser checks exercise desktop/tablet/mobile navigation, values retained across all steps and refresh, presets/sliders/stars, review edits, the exact full submitted profile, loading, failure and retry. Survey success rendering is explicitly simulated and unit database clients are mocked. The authentication suite exercises the real SDK/JWT boundary; separate PostgreSQL/WASM and multi-connection PostgreSQL suites verify actual database behavior. See [integration verification](form-integration.md) for evidence and limits.
+The same Zod schemas serve steps and the submission endpoint. Unit tests cover invalid dates/counts/enums/scores, trimming, incomplete drafts, API responses, whole-questionnaire RPC arguments, response mapping, owner matching and retry behaviour. The documented request is checked against the real submission schema and its Markdown copy is compared with the JSON file. Browser checks exercise desktop/tablet/mobile navigation, values retained across all steps and refresh, presets/sliders/stars, review edits, the exact full submitted profile, loading, failure and retry. Survey success rendering is explicitly simulated and unit database clients are mocked. The authentication suite exercises the real SDK/JWT boundary; separate PostgreSQL/WASM and multi-connection PostgreSQL suites verify actual database behavior. See [integration verification](../database/form-integration.md) for evidence and limits.
 
 Live Supabase verification requires NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, anonymous sign-ins enabled, and all migrations applied. See [anonymous authentication setup](anonymous-auth.md) for release order and checks. The authentication browser suite runs the real SDK against a local protocol fixture; ownership SQL can run against a disposable database. These checks do not replace live Supabase verification.
 

@@ -19,7 +19,7 @@ It uses static data passed to a client presentation component. It needs no Stage
 
 The original homepage had no link to this route. The readiness change adds **Explore places** beside **How it works**, with a second navigation row on narrow screens. It does not change survey state, validation, submission, saving, session handling or the existing dialog. Direct route access remains supported.
 
-All eight categories and 40 mock places remain unchanged. Three explicit starred categories appear first and initially expanded; remaining categories start collapsed. Navigation, active-section tracking, independent horizontal rails, arrows, keyboard controls and responsive layouts retain their existing implementation. See [the Stage 2 guide](stage-2-recommendations.md) for preference fallback and image details.
+All eight categories and 40 mock places remain unchanged. Three explicit starred categories appear first and initially expanded; remaining categories start collapsed. Navigation, active-section tracking, independent horizontal rails, arrows, keyboard controls and responsive layouts retain their existing implementation. See [the Stage 2 guide](../stage-2/stage-2-recommendations.md) for preference fallback and image details.
 
 ## C. Build blocker and local fix
 
@@ -109,5 +109,5 @@ This conditional integration change was not performed. Committing, pushing, crea
 - `src/modules/travel-profile/ui/Onboarding.tsx`: add the Stage 2 navigation link without changing the form workflow.
 - `src/app/globals.css`: scope styles to the new header actions and make navigation fit narrow screens.
 - `tests/e2e/recommendations.spec.ts`: verify homepage navigation, direct reload and returning to Stage 1.
-- `docs/stage-2-recommendations.md`: update the navigation and public-contract integration notes.
-- `docs/vercel-deployment-readiness.md`: this report and the release instructions.
+- `docs/stage-2/stage-2-recommendations.md`: update the navigation and public-contract integration notes.
+- `docs/setup/vercel-deployment-readiness.md`: this report and the release instructions.

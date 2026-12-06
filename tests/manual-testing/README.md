@@ -41,7 +41,7 @@ ROLLBACK with COMMIT only when you want to keep the change. Missing/multiple
 accounts or a missing Form fail explicitly. This administrator-only local preview
 does not replace real JWT authentication in the application.
 
-See [supported paths and values](../../docs/form-components.md) for the complete
+See [supported paths and values](../../docs/database/form-components.md) for the complete
 questionnaire contract, including `interests.hiddenGems` and whole arrays/objects.
 
 ## Schema information

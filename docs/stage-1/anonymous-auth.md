@@ -24,7 +24,7 @@ Request limits, origin checks, safe errors and no-store responses remain in plac
 4. Apply unapplied migrations in filename order through
    `20261205010000_form_activity.sql`, then deploy the application before
    reopening writes. Fresh installs apply all six migrations. Never rerun applied
-   history. See the [schema rollout](form-schema.md#verification-and-rollout).
+   history. See the [schema rollout](../database/form-schema.md#verification-and-rollout).
 5. Save, edit and save again. Confirm one current Form per user, the same response
    UUID, a new internal Form ID, and replacement Form timestamps/answers. Reset alone
    must leave the stored Form unchanged. Verify owner isolation with a second user
@@ -33,7 +33,7 @@ Request limits, origin checks, safe errors and no-store responses remain in plac
 The application does not apply migrations or hosted settings itself. An
 application-only rollback to the retired RPC is incompatible with the cutover.
 Loading on return (#8) and owner-aware draft recovery (#10) share the existing
-Save envelope and [draft lifecycle](draft-recovery.md). See [Save limits and retention](profile-retention.md)
+Save envelope and [draft lifecycle](draft-recovery.md). See [Save limits and retention](../operations/profile-retention.md)
 for #11 counter configuration and scheduled cleanup. CAPTCHA remains deferred.
 
 ## Database behavior and legacy records
@@ -51,7 +51,7 @@ Application roles can execute the public factory but cannot directly mutate tabl
 or call its private helper. Owner-only SELECT RLS protects Form and its dependent
 rows. Authenticated users can read shared Location strings as specified by #12.
 The restricted `wayfarers_legacy.trip_profiles` archive preserves original records
-and UUIDs, including unowned records. The [90-day inactivity policy](profile-retention.md) determines which anonymous users
+and UUIDs, including unowned records. The [90-day inactivity policy](../operations/profile-retention.md) determines which anonymous users
 may be deleted; ending/expiring a session does not delete its user or Forms.
 
 The database entry point itself enforces ownership for direct Data API clients.
@@ -102,9 +102,9 @@ retries; there is no stale-write prevention. Full-save Form timestamps use datab
 defaults and must not be used as account age. #8 loads the current Form by verified
 owner into this same response. #10 uses its Form timestamps for draft baselines;
 #11 records activity in `Form.last_active_at` separately from saved-answer
-timestamps and uses persistent account/archive metadata when evaluating identity age; see [the retention guide](profile-retention.md).
+timestamps and uses persistent account/archive metadata when evaluating identity age; see [the retention guide](../operations/profile-retention.md).
 
-The separate [#15 component RPC](form-components.md) preserves Form identity and
+The separate [#15 component RPC](../database/form-components.md) preserves Form identity and
 creation time while a BEFORE UPDATE trigger refreshes updated_at. It uses the same
 authenticated owner lock and function-only write restrictions, and is not called
 by the questionnaire's full-save flow.
@@ -148,7 +148,7 @@ on every GET/POST; the page's recorded state never authorizes database access.
 ## Verification
 
 Run unit, database, browser/authentication, lint, typecheck and build checks as
-listed in the [integration guide](form-integration.md). Run the browser suites and
+listed in the [integration guide](../database/form-integration.md). Run the browser suites and
 production build sequentially because they own the same Next.js output directory.
 
 The authentication suite uses the real Supabase SDK, cookies and RSA signature/
@@ -159,9 +159,9 @@ PostgreSQL suites verify database roles, RLS and factory behavior.
 
 `supabase/tests/trip_profiles_ownership.sql` targets the historical three-migration
 schema only. Use `npm run test:db` and `npm run test:db:concurrency` after the cutover.
-The [localhost integration test](local-supabase.md) additionally verifies the
+The [localhost integration test](../setup/local-supabase.md) additionally verifies the
 actual Auth/Data API/database path through the survey. Hosted JWT/Data API settings
-still need verification before a hosted release. See the [two security checks](form-integration.md#security-sanity-check).
+still need verification before a hosted release. See the [two security checks](../database/form-integration.md#security-sanity-check).
 
 Official references: [Supabase Next.js integration](https://supabase.com/docs/guides/auth/server-side/creating-a-client?framework=nextjs),
 [anonymous sign-ins](https://supabase.com/docs/guides/auth/auth-anonymous), and
