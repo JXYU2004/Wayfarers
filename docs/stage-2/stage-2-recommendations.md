@@ -60,6 +60,8 @@ The fixed instructions live in [`prompt.ts`](../../src/modules/recommendations/p
 
 Use the existing [complete sample request](../stage-1/personalisation-example.json) with the [hand-authored response example](recommendation-example.json). This response illustrates one place per category for that profile; it is not model output or a verified collection. **Provisional policy:** category arrays and tag arrays may be empty, counts are unrestricted, tags have no fixed vocabulary, and text has no maximum length. The prompt prefers confident, suitable suggestions over filling a quota. The experiment will inform final coverage and length policies.
 
+Places may repeat across categories, but each place must appear only once across the traveller's three starred categories from `topInterests` (`photography` maps to `attractions_and_sightseeing`). Repetition between a starred and an unstarred category, or between unstarred categories, is allowed. Each category lists a place only once. In the example, Nijo Castle appears in starred culture and unstarred sightseeing; the three starred categories (food, culture and hidden gems) share no places. This is a prompt rule for evaluation during Stage 2.2; the structural schema does not know the traveller's stars.
+
 Run the concise local checks without credentials, a database or model calls:
 
 ```sh
@@ -94,7 +96,7 @@ Every response contains all eight categories, each holding an array of recommend
 | Relaxation and Leisure | `relaxation_and_leisure` | `relaxation` |
 | Hidden Gems and Local Experiences | `hidden_gems_and_local_experiences` | `hiddenGems` |
 
-Suggested category boundaries: nature focuses on surroundings, while adventure focuses on active experiences; culture focuses on cultural or historical significance, while sightseeing covers general landmarks and visitor attractions. Shopping and entertainment covers browsing and lively experiences, while relaxation covers slower, restful experiences. Hidden gems can overlap with other categories: assign each place one primary category and use tags for its other qualities to avoid repeated places.
+Suggested category boundaries: nature focuses on surroundings, while adventure focuses on active experiences; culture focuses on cultural or historical significance, while sightseeing covers general landmarks and visitor attractions. Shopping and entertainment covers browsing and lively experiences, while relaxation covers slower, restful experiences. Places can belong to multiple categories when relevant, including hidden gems. Keep places distinct across the three starred categories; overlap involving unstarred categories is allowed.
 
 ### Proposed JSON structure
 
@@ -150,7 +152,7 @@ Keep generation logic reusable so the runner and the Stage 2.5 endpoint can shar
 - Create the fixed prompt, package sample profiles, call the selected provider and inspect the returned JSON.
 - Check JSON parsing and validate the response shape with Zod; prompt instructions alone do not enforce a contract.
 - Compare contrasting profiles for the same destination to see whether places and personalised reasons meaningfully change.
-- Test different destinations, multiple destinations, exclusions and contrasting interest scores/starred interests. Check for out-of-destination places, duplicates, unsupported claims and recommendations that conflict with the profile.
+- Test different destinations, multiple destinations, exclusions and contrasting interest scores/starred interests. Check for out-of-destination places, repeated places within a category or across the three starred categories, unsupported claims and recommendations that conflict with the profile. Allow overlap between starred and unstarred categories and between unstarred categories.
 - Observe request time, provider errors and rate limits before deciding how generation should behave in the application.
 
 Two places per category (16 total) was suggested as an initial test setting, but has not been agreed. Other open decisions include equal versus profile-weighted category coverage, when fewer results are acceptable, tag vocabulary and exact text lengths. Input optimisation will follow observations from the experiment.

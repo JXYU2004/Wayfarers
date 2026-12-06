@@ -33,8 +33,12 @@ Every place must contain exactly these fields:
 - personalised_reason: a nonempty string explaining why this place suits the supplied traveller,
   connecting specific profile preferences or constraints to the suggestion.
 
-Give each place one primary category and do not repeat it in other categories. Use tags for
-overlapping qualities. Prefer suitable, confidently identified places over filling a quota.
+A place may appear in multiple categories, but list it only once within each category.
+Across the three starred categories selected by profile.topInterests, each place must appear
+only once in total. For this rule, photography maps to attractions_and_sightseeing.
+A place in a starred category may also appear in an unstarred category, and unstarred
+categories may share places with each other. Prefer suitable, confidently identified places
+over filling a quota.
 For this initial contract there is no fixed recommendation count; an empty category is allowed
 when no suitable place can be confidently suggested. Counts and coverage will be revisited
 after the experiment. Do not invent places or claim current opening hours, prices, availability
