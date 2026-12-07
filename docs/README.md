@@ -2,6 +2,20 @@
 
 Guides are grouped by topic. Start with the [project README](../README.md) to run the app, or the [file guide](architecture/file-guide.md) to understand the codebase.
 
+## Development board
+
+Use [Wayfarers Development](https://github.com/users/JXYU2004/projects/1) to track repository issues on the Kanban board. It is also linked from the repository's **Projects** tab. Sign in with an account that has project access.
+
+| Status | Meaning |
+| --- | --- |
+| Backlog | Identified work that has not yet been prioritised. |
+| Todo | Approved work ready to be started. |
+| In Progress | Currently being worked on. |
+| In Review | Implementation completed and awaiting review or verification. |
+| Done | Work completed and verified. |
+
+Create new issues in `JXYU2004/Wayfarers`, then select **Wayfarers Development** under the issue's **Projects** sidebar. You can also add an existing Wayfarers issue from the board's **Add item** control. Set its project **Status** to **Backlog** when its next step is unclear, and move it as work progresses. Adding an issue to the board does not replace its labels, assignees or discussion.
+
 ## Architecture
 
 | Guide                                    | Covers                                                                                     |
