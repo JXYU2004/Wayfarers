@@ -43,10 +43,56 @@ remain, as required by the existing retention policy.
 Repository lint, TypeScript checks, all 170 unit tests and the production build
 passed with the hosted configuration. No application implementation was changed.
 
-This verifies the hosted database and the local application connected to it.
-The existing Vercel deployment was not changed. Connecting a deployed app still
-requires the environment/Redis configuration and deployed-origin checks in
-section 6. A valid signed JWT was not held until expiry during this run.
+That initial issue #24 verification covered the hosted database and the local
+application. The subsequent Vercel connection is recorded below. A valid signed
+JWT was not held until expiry during the initial run.
+
+## Verified Vercel connection — 7 December 2026
+
+The existing [wayfarersai application](https://wayfarersai.vercel.app/) now uses
+the hosted Supabase project above and the free **wayfarers-save-limiter** Upstash
+Redis database in Singapore (`sin1`). The database is connected to the existing
+`nusc-o-week/wayfarersai` project for Production and Preview; no replacement
+Vercel or Supabase project was created.
+
+| Setting | Verified value |
+| --- | --- |
+| Production deployment | [EFjxZzjh36g9w5AMbpin5hs4amzv](https://vercel.com/nusc-o-week/wayfarersai/EFjxZzjh36g9w5AMbpin5hs4amzv), Ready |
+| Application revision | `a6eecba90d1249d3030d0517589e1104d13f694c` on `stage-2.1-2.2-AI-research` |
+| Release method | Explicitly approved preview promotion, rebuilt with Production variables |
+| Production branch tracking | Still `feature/stage-1-final`; no Git merge was performed |
+| Supabase configuration | Public URL and publishable key in Production and Preview; no privileged application key |
+| Save limiter | `SAVE_RATE_LIMIT_STORE=redis`; integration-managed Secret `KV_REST_API_URL` / `KV_REST_API_TOKEN` pair |
+| Gemini configuration | `GEMINI_API_KEY` as a Secret in each environment; `GEMINI_MODEL` configured for both |
+| Function execution | Fluid Compute enabled; recommendation route declares a 90-second maximum |
+
+The deployed browser saved a fictional Singapore profile, generated live
+recommendations, restored the saved profile, changed its budget to Premium,
+saved again, and restored that change after a full reload under the same owner
+UUID. Recommendations also survived refresh. Hosted storage confirmed exactly
+two generation attempts for the two distinct inputs, with no additional attempt
+from the reloads.
+
+The public production origin separately passed the hosted verifier: save, edit,
+reload, exact relational mappings, two-owner isolation, forged ownership,
+denied direct writes/private helpers and denied missing/invalid credentials.
+Eleven concurrent saves for a fresh synthetic owner yielded ten successful saves
+and one HTTP 429. Real Gemini generation, overlapping-request protection,
+persistent cache reuse and recommendation isolation passed on that origin.
+
+All four synthetic accounts (one browser account and three operational-test
+accounts) were removed using exact UUID/marker guards. Their Forms, generations
+and attempt records cascaded; the existing unrelated profile was preserved.
+Temporary credential-import files were removed, and the original ignored
+`.env.local` was preserved. Reports remain under ignored `test-results/`.
+
+Lint, typecheck, 187 unit tests and the production build passed for this revision.
+No schema migration or package dependency was added by the Vercel connection.
+Future pushes to the tracked production branch still trigger production builds;
+research-branch pushes create previews and need the chosen release process.
+Anonymous sessions belong to their browser origin, so localhost and deployed
+URLs do not automatically share saved profiles. Existing browser drafts were
+preserved for the traveller to review and save.
 
 ## Does a laptop need to run 24/7?
 

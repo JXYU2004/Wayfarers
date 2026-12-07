@@ -76,10 +76,10 @@ Gemini requests. The PostgreSQL tests verify cache/input ownership, leases,
 explicit retries, limits and account cascades; service tests cover concurrent
 provider calls, stale inputs and invalid cached/provider output.
 
-The local preview is the acceptance target for this change. Vercel/Redis setup
-and deployed-origin verification remain queued until the updated preview is
-reviewed. A deployment must allow the recommendation handler's duration and
-configure the shared save limiter as described in the hosted setup guide.
+The local preview was reviewed, and the existing Vercel application now has
+Supabase, shared Redis and server-only Gemini configuration. See the
+[verified hosted connection](../setup/hosted-supabase.md#verified-vercel-connection--7-december-2026)
+for the deployed revision, release method and production-origin checks.
 
 ## Verification record
 
@@ -95,3 +95,10 @@ stored generation. Owner isolation passed, and both synthetic accounts plus
 their generations/attempt records were removed. The real local browser also
 displayed recommendations and personalised reasons from its existing saved
 profile. Existing user answers were preserved.
+
+The subsequent Vercel connection at `a6eecba` passed lint, typecheck, 187 unit
+tests and the production build. The deployed browser passed save, edit and full
+reload. The public production origin separately passed owner isolation, real
+Gemini generation/cache reuse, overlapping requests and the Redis save limit
+(ten successes and one HTTP 429 from eleven concurrent saves). All four synthetic
+accounts and their owned records were removed after verification.
