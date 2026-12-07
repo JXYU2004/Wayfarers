@@ -1,7 +1,5 @@
 # Stage 2: place discovery and AI plan
 
-The approved cleanup on 7 December 2026 restores the sample dashboard and preserves the standalone Stage 2.1–2.2 experiment. Stages 2.3–2.6 remain future work requiring separate review. The [later website experiment](live-recommendations.md) is archived. Its already-applied migration and database tests remain to record existing hosted infrastructure; the current website does not use them.
-
 Open `/recommendations` directly while running the app, or use **Explore places** in the homepage navigation. The existing Stage 1 route at `/` and its submission flow are unchanged. The Wayfarers brand and desktop **Trip preferences** link return to that survey. No automatic redirect has been added. See [the Vercel readiness audit](../setup/vercel-deployment-readiness.md) for deployment status and release steps.
 
 ## Current behaviour

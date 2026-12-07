@@ -118,17 +118,15 @@ export or Supabase-managed credential store was inspected. This is a targeted ch
 of the two criteria, not a claim that arbitrary questionnaire text can never contain
 a secret entered by its author.
 
-Issue #24 added [verified hosted setup and a repeatable check](../setup/hosted-supabase.md#verified-wayfarers-project--issue-24)
-on 7 December 2026. The ignored `.env.local` now connects the local application to
-the Wayfarers hosted project. Two real anonymous-user sessions verified owner-only
-Form/child reads, denied forged ownership, denied direct mutations/private-helper/
-archive access, and rejection of missing/invalid credentials. The publishable key
-alone cannot read private data. The verification uses no service-role key.
-Browser save, edit and reload also passed; synthetic accounts and owned records
-were removed afterwards. The main deployment subsequently passed deployed-origin
-save/edit/reload and ownership checks with the same hosted Supabase and Redis.
-A valid signed JWT was not held until expiry; that remains a release check.
-The localhost suite retains its separate local-only cleanup guard.
+Hosted verification remains a release prerequisite: no hosted project credentials
+are configured. The ignored `.env.local` now points to the real local WSL stack. On a disposable/staging Supabase
+project, apply the migrations and verify the Data API with two real anonymous-user
+JWTs: missing/invalid/expired tokens fail; owner A cannot read owner B's Form or
+children; forged IDs cannot choose the writer's owner; direct mutations/private
+helper/archive access fail. Confirm only intended schemas are exposed, and that
+JWT verification/RLS/grants match the repository. A public publishable key alone
+must never provide authenticated private-data access. Do not use a service-role
+key for these tests.
 
 References: [Supabase verified server claims](https://supabase.com/docs/guides/auth/server-side/creating-a-client?framework=nextjs),
 [owner RLS](https://supabase.com/docs/guides/database/postgres/row-level-security),
@@ -137,9 +135,6 @@ and the [factory contract](form-factories.md).
 ## Deployment
 
 Stop writes, back up, dry-run the legacy cutover, apply unapplied migrations through
-`20261207000000_recommendation_generations.sql`, deploy this application and run the hosted
+`20261204010000_form_factories.sql`, deploy this application and run the hosted
 checks before reopening writes. See [authentication setup](../stage-1/anonymous-auth.md).
-Committing repository files does not deploy the app or apply hosted migrations;
-apply infrastructure changes explicitly. The already-applied recommendation migration
-is retained as an infrastructure record; the current sample dashboard does not
-use recommendation storage. The approved cleanup does not alter hosted schema or data.
+This repository change neither deploys the app nor applies hosted migrations.

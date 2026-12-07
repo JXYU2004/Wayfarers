@@ -12,7 +12,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "ai:test": "node --conditions=react-server --import tsx scripts/ai-test.ts",
-    "test:db": "node --test --test-concurrency=1 tests/database/form-schema.test.mjs tests/database/form-factories.test.mjs tests/database/form-components.test.mjs tests/database/profile-retention.test.mjs tests/database/recommendations.test.mjs",
+    "test:db": "node --test --test-concurrency=1 tests/database/form-schema.test.mjs tests/database/form-factories.test.mjs tests/database/form-components.test.mjs tests/database/profile-retention.test.mjs",
     "test:db:concurrency": "node --test tests/database/form-concurrency.test.mjs",
     "test:e2e": "playwright test",
     "test:auth": "playwright test --config playwright.auth.config.ts",
@@ -20,8 +20,7 @@
     "supabase:start": "pwsh -NoProfile -File scripts/supabase-local.ps1 start",
     "supabase:stop": "pwsh -NoProfile -File scripts/supabase-local.ps1 stop",
     "supabase:status": "pwsh -NoProfile -File scripts/supabase-local.ps1 status",
-    "supabase:migrate": "pwsh -NoProfile -File scripts/supabase-local.ps1 migrate",
-    "supabase:verify:hosted": "node --env-file=.env.local --conditions=react-server --import tsx scripts/verify-hosted-supabase.ts"
+    "supabase:migrate": "pwsh -NoProfile -File scripts/supabase-local.ps1 migrate"
   },
   "engines": {
     "node": "^22.12.0 || ^24.0.0 || >=26.0.0"
