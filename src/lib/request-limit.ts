@@ -40,8 +40,12 @@ export async function consumeSaveAttempt(userId: string): Promise<LimitResult> {
     attempts = ++counter.attempts;
     remainingMs = counter.expiresAt - now;
   } else if (store === "redis") {
-    const url = process.env.SAVE_RATE_LIMIT_REDIS_URL;
-    const token = process.env.SAVE_RATE_LIMIT_REDIS_TOKEN;
+    // Keep credentials paired: a partial custom configuration must fail closed.
+    const custom =
+      process.env.SAVE_RATE_LIMIT_REDIS_URL !== undefined ||
+      process.env.SAVE_RATE_LIMIT_REDIS_TOKEN !== undefined;
+    const url = custom ? process.env.SAVE_RATE_LIMIT_REDIS_URL : process.env.KV_REST_API_URL;
+    const token = custom ? process.env.SAVE_RATE_LIMIT_REDIS_TOKEN : process.env.KV_REST_API_TOKEN;
     if (!url || new URL(url).protocol !== "https:" || !token)
       throw new Error("Shared save limiter is not configured");
     const response = await fetch(url, {

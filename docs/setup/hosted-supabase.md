@@ -217,8 +217,27 @@ Keep the Redis token server-only. Production defaults to Redis; without a workin
 shared limiter, saves return HTTP 503. Explicit memory mode supports only one
 persistent application process, not serverless instances or multiple replicas.
 
+The Vercel Upstash integration can instead supply its Secret
+`KV_REST_API_URL` / `KV_REST_API_TOKEN` pair to Production and Preview. Keep
+`SAVE_RATE_LIMIT_STORE=redis` and leave both custom Redis variables unset when
+using that pair. A partial custom pair fails closed. Configure `GEMINI_API_KEY`
+as a Secret and `GEMINI_MODEL` for each environment that serves live AI.
+
 After redeploying, repeat the save, edit, reload and owner-isolation checks at the
 deployed URL. See [save limiter configuration](../operations/profile-retention.md#save-limit).
+
+The hosted verifier keeps its localhost guard by default. To test only the
+verified Wayfarers deployed origins, explicitly opt in:
+
+```sh
+npm run supabase:verify:hosted -- --project-ref sxuntktatnbruanxukvo --app-url https://wayfarersai.vercel.app --deployed --save-limits --recommendations
+```
+
+This creates three synthetic accounts, makes eleven concurrent saves under a
+dedicated owner to check the default Redis limit, and makes a real Gemini request.
+The same origin/cookie checks exercise the deployed server. Review the ignored
+report and remove only that run's marked accounts afterward. It never accepts an
+arbitrary deployment host or a privileged application key.
 
 ## 7. Enable the existing retention policy
 

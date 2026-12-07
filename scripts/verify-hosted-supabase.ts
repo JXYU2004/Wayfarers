@@ -14,6 +14,8 @@ const { values } = parseArgs({
     "project-ref": { type: "string" },
     "app-url": { type: "string" },
     recommendations: { type: "boolean", default: false },
+    deployed: { type: "boolean", default: false },
+    "save-limits": { type: "boolean", default: false },
   },
 });
 const projectRef = values["project-ref"];
@@ -23,11 +25,26 @@ const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!;
 assert.equal(new URL(url).origin, `https://${projectRef}.supabase.co`);
 assert.ok(key?.startsWith("sb_publishable_"), "A publishable key is required");
 const app = new URL(values["app-url"] ?? "http://127.0.0.1:3214");
-assert.ok(
-  ["127.0.0.1", "localhost"].includes(app.hostname),
-  "Use a local app against hosted Supabase",
-);
-assert.equal(app.protocol, "http:");
+if (values.deployed) {
+  assert.ok(values["app-url"], "Provide --app-url explicitly for deployed verification");
+  assert.ok(
+    [
+      "wayfarersai.vercel.app",
+      "wayfarersai-git-stage-21-22-ai-research-nusc-o-week.vercel.app",
+    ].includes(app.hostname),
+    "Deployed verification only permits the verified Wayfarers production or research origin",
+  );
+  assert.equal(app.protocol, "https:");
+  assert.equal(app.port, "");
+} else {
+  assert.ok(
+    ["127.0.0.1", "localhost"].includes(app.hostname),
+    "Use a local app against hosted Supabase, or explicitly opt in with --deployed",
+  );
+  assert.equal(app.protocol, "http:");
+}
+assert.equal(app.username + app.password + app.search + app.hash, "");
+assert.equal(app.pathname, "/");
 
 const runId = randomUUID();
 const marker = `wayfarers-hosted-verification:${runId}`;
@@ -196,6 +213,18 @@ try {
     assert.equal(response.status, 401);
   }
   pass("The publishable key alone, invalid JWTs and leaked owner IDs cannot read private data");
+  if (values["save-limits"]) {
+    const limitedOwner = await account();
+    const attempts = await Promise.all(
+      Array.from({ length: 11 }, () =>
+        api(limitedOwner, { ...answers, styleNotes: `${marker}:limit` }),
+      ),
+    );
+    assert.equal(attempts.filter(({ status }) => status === 200).length, 10);
+    assert.equal(attempts.filter(({ status }) => status === 429).length, 1);
+    assert.equal((await form(limitedOwner)).json.styleNotes, `${marker}:limit`);
+    pass("Eleven concurrent saves share one Redis allowance: ten succeed and one returns 429");
+  }
   if (values.recommendations) {
     async function discovery(generate = false) {
       const response = await fetch(new URL("/api/recommendations", app), {
