@@ -147,7 +147,12 @@ export const recoveryDraftSchema = z
     baseline: profileReferenceSchema.nullable(),
     profile: draftProfileSchema,
     step: z.number().int().min(0).max(4),
+    furthestStep: z.number().int().min(0).max(4).optional(),
   })
+  .transform((draft) => ({
+    ...draft,
+    furthestStep: Math.max(draft.step, draft.furthestStep ?? draft.step),
+  }))
   .superRefine((draft, ctx) => {
     if (
       (draft.ownerId !== null) !== (draft.origin === "owned") ||
