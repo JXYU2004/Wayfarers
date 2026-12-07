@@ -17,13 +17,15 @@ function sectionId(category: RecommendationCategory) {
 export function RecommendationDashboard({
   recommendations,
   preferences,
+  profileNotice,
 }: {
   recommendations: PlaceRecommendation[];
   preferences: RecommendationPreferences;
+  profileNotice?: { message: string; onRetry?: () => void };
 }) {
   const categories = useMemo(
-    () => orderCategories(preferences.favourites),
-    [preferences.favourites],
+    () => orderCategories(preferences.favourites, preferences.scores),
+    [preferences.favourites, preferences.scores],
   );
   const [expanded, setExpanded] = useState<Set<RecommendationCategory>>(
     () => new Set(preferences.favourites),
@@ -194,11 +196,28 @@ export function RecommendationDashboard({
           <p>
             <strong>Japan sample collection.</strong> These example places are not yet personalised
             to your destination.{" "}
-            {preferences.source === "draft"
-              ? "Your starred interests set the order below."
+            {preferences.source === "saved"
+              ? "Your saved starred interests set the order below."
               : "Showing three sample top interests until your trip preferences are available."}
           </p>
         </div>
+
+        {profileNotice && (
+          <div className={`${styles.previewNote} ${styles.profileNotice}`}>
+            <Icon name="info" size={17} />
+            <div>
+              <p role="status">{profileNotice.message}</p>
+              <div className={styles.noticeActions}>
+                <Link href="/">Trip preferences</Link>
+                {profileNotice.onRetry && (
+                  <button type="button" onClick={profileNotice.onRetry}>
+                    Retry loading profile
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
 
         <div className={styles.collectionHeading}>
           <p>Explore by interest</p>

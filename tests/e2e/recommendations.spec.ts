@@ -1,7 +1,15 @@
 import { expect, test } from "@playwright/test";
-import { profileId, sessionId, validProfile } from "../fixtures";
+import { confirmedProfile, profileId, sessionId, unfinishedDraft, validProfile } from "../fixtures";
+import { DRAFT_PREFIX, storedDrafts } from "../support/drafts";
 
 const DRAFT_KEY = "wayfarers:travel-profile:v1";
+test.beforeEach(async ({ page }) => {
+  await page.route("**/api/trips", (route) => {
+    expect(route.request().method()).toBe("GET");
+    return route.fulfill({ json: { profile: null } });
+  });
+});
+
 test("homepage navigation opens the preview and direct refresh needs no profile", async ({
   page,
 }) => {
@@ -49,6 +57,8 @@ test("sample collection starts with three open favourites and fits the viewport"
   await expect(page.locator("main button[aria-expanded=false]")).toHaveCount(5);
   await expect(page.getByText("8 categories · 40 places")).toBeVisible();
   await expect(page.getByText(/Showing three sample top interests/)).toBeVisible();
+  await expect(page.getByRole("status")).toContainText("No saved trip profile was found");
+  await expect(page.getByRole("button", { name: "Retry loading profile" })).toHaveCount(0);
   await expect(page.locator("#rail-food > li")).toHaveCount(5);
   const image = page.locator("#rail-food img").first();
   await expect
@@ -64,39 +74,231 @@ test("sample collection starts with three open favourites and fits the viewport"
   expect(errors).toEqual([]);
 });
 
-test("uses real starred interests without changing the Stage 1 draft", async ({ page }) => {
-  const profile = { ...validProfile(), topInterests: ["photography", "hiddenGems", "food"] };
-  const raw = JSON.stringify({ version: 1, profileId, sessionId, step: 1, profile });
-  await page.addInitScript(({ key, value }) => localStorage.setItem(key, value), {
-    key: DRAFT_KEY,
-    value: raw,
+for (const conflictingDraft of [false, true]) {
+  test(`saved preferences survive refresh with ${conflictingDraft ? "conflicting" : "no"} drafts`, async ({
+    page,
+  }) => {
+    const saved = confirmedProfile({
+      ...validProfile(),
+      destinations: ["Rome, Italy"],
+      topInterests: ["photography", "hiddenGems", "food"],
+    });
+    const draft = unfinishedDraft();
+    const raw = JSON.stringify({
+      version: 1,
+      profileId,
+      sessionId,
+      step: 1,
+      profile: validProfile(),
+    });
+    if (conflictingDraft) {
+      await page.addInitScript(
+        ({ raw, draft, key, prefix }) => {
+          localStorage.setItem(key, raw);
+          localStorage.setItem(prefix + draft.revision, JSON.stringify(draft));
+        },
+        { raw, draft, key: DRAFT_KEY, prefix: DRAFT_PREFIX },
+      );
+    }
+    await page.route("**/api/trips", (route) => {
+      expect(route.request().method()).toBe("GET");
+      return route.fulfill({ json: { profile: saved } });
+    });
+    await page.goto("/recommendations");
+    for (const refresh of [false, true]) {
+      if (refresh) await page.reload();
+      await expect(page.getByText("Your trip: Rome, Italy")).toBeVisible();
+      expect(
+        await page
+          .locator("main section")
+          .evaluateAll((sections) =>
+            sections.slice(0, 3).map((section) => section.getAttribute("data-category")),
+          ),
+      ).toEqual(["sightseeing", "hiddenGems", "food"]);
+      await expect(page.locator("main button[aria-expanded=true]")).toHaveCount(3);
+      await expect(page.locator("#toggle-sightseeing")).toHaveAttribute("aria-expanded", "true");
+      await expect(page.locator("#toggle-nature")).toHaveAttribute("aria-expanded", "false");
+      await expect(page.getByText(/Your saved starred interests set the order/)).toBeVisible();
+      await expect(page.getByText(/These example places are not yet personalised/)).toBeVisible();
+      expect(await page.evaluate((key) => localStorage.getItem(key), DRAFT_KEY)).toBe(
+        conflictingDraft ? raw : null,
+      );
+      expect(await storedDrafts(page)).toEqual(conflictingDraft ? [draft] : []);
+    }
+  });
+}
+
+test("successful Stage 1 save clears its draft and supplies dashboard preferences", async ({
+  page,
+}) => {
+  const answers = { ...validProfile(), destinations: ["Rome, Italy"] };
+  const draft = unfinishedDraft(answers);
+  await page.addInitScript(
+    ({ prefix, draft }) => {
+      // Seed only once: a successful save must leave storage empty on the next page.
+      if (!sessionStorage.getItem("seeded")) {
+        localStorage.setItem(prefix + draft.revision, JSON.stringify(draft));
+        sessionStorage.setItem("seeded", "true");
+      }
+    },
+    { prefix: DRAFT_PREFIX, draft },
+  );
+  let saved: ReturnType<typeof confirmedProfile> | null = null;
+  await page.route("**/api/trips", (route) => {
+    if (route.request().method() === "POST") {
+      expect(route.request().postDataJSON()).toEqual({ profile: answers });
+      saved = confirmedProfile(answers);
+    } else {
+      expect(route.request().method()).toBe("GET");
+    }
+    return route.fulfill({ json: { profile: saved } });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Your travel profile is ready." })).toBeVisible();
+  expect(await storedDrafts(page)).toEqual([]);
+  await page.goto("/recommendations");
+  await expect(page.getByText("Your trip: Rome, Italy")).toBeVisible();
+  await expect(page.getByText(/Your saved starred interests set the order/)).toBeVisible();
+  expect(await storedDrafts(page)).toEqual([]);
+});
+
+test("waits for saved preferences without flashing sample categories", async ({ page }) => {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/trips", async (route) => {
+    await gate;
+    await route.fulfill({ json: { profile: confirmedProfile() } });
   });
   await page.goto("/recommendations");
-  await expect(page.locator("main section").first()).toHaveAttribute(
-    "data-category",
-    "sightseeing",
+  await expect(page.getByRole("status")).toHaveText("Loading your saved trip preferences…");
+  await expect(page.locator("main")).toHaveAttribute("aria-busy", "true");
+  await expect(page.locator("main section")).toHaveCount(0);
+  release();
+  await expect(page.getByText(/Your saved starred interests set the order/)).toBeVisible();
+});
+
+test("times out a stalled profile request and allows retry", async ({ page }) => {
+  test.setTimeout(40_000);
+  let recovering = false;
+  await page.route("**/api/trips", (route) => {
+    if (recovering) return route.fulfill({ json: { profile: confirmedProfile() } });
+    // Leave the first request pending so the real browser timeout aborts it.
+  });
+  await page.goto("/recommendations");
+  await expect(page.getByRole("status")).toHaveText("Loading your saved trip preferences…");
+  await expect(page.getByRole("status")).toHaveText(
+    "Loading your saved profile took too long. Please try again.",
+    { timeout: 25_000 },
   );
-  expect(
-    await page
-      .locator("main section")
-      .evaluateAll((sections) =>
-        sections.slice(0, 3).map((section) => section.getAttribute("data-category")),
-      ),
-  ).toEqual(["sightseeing", "hiddenGems", "food"]);
-  await expect(page.locator("#toggle-sightseeing")).toHaveAttribute("aria-expanded", "true");
-  await expect(page.locator("#toggle-nature")).toHaveAttribute("aria-expanded", "false");
-  await expect(page.getByText("Your trip: Kyoto, Japan · Osaka, Japan")).toBeVisible();
-  await expect(page.getByText(/Your starred interests set the order/)).toBeVisible();
-  expect(await page.evaluate((key) => localStorage.getItem(key), DRAFT_KEY)).toBe(raw);
-  await page.getByRole("link", { name: "Wayfarers trip preferences" }).click();
-  await expect(page.getByRole("heading", { name: "Travel interests", exact: true })).toBeVisible();
-  await expect(
-    page.getByRole("button", {
-      name: "Remove Photography & sightseeing from a top interest",
-      exact: true,
-    }),
-  ).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByText("3 of 3 selected")).toBeVisible();
+  await expect(page.getByText(/Showing three sample top interests/)).toBeVisible();
+  await expect(page.locator("main section")).toHaveCount(8);
+  recovering = true;
+  await page.getByRole("button", { name: "Retry loading profile" }).click();
+  await expect(page.getByText(/Your saved starred interests set the order/)).toBeVisible();
+});
+
+for (const failure of [
+  {
+    name: "missing session",
+    status: 401,
+    body: { code: "AUTH_REQUIRED" },
+    message: "Your browser session could not be verified",
+  },
+  {
+    name: "unconfigured database",
+    status: 503,
+    body: { code: "DATABASE_NOT_CONFIGURED" },
+    message: "the database is not configured",
+  },
+  {
+    name: "unavailable authentication",
+    status: 503,
+    body: { code: "AUTH_UNAVAILABLE" },
+    message: "We couldn’t verify your browser session",
+  },
+  {
+    name: "storage failure",
+    status: 502,
+    body: {},
+    message: "We couldn’t load your saved profile",
+  },
+  { name: "network failure", status: 0, body: {}, message: "We couldn’t load your saved profile" },
+  {
+    name: "invalid JSON",
+    status: 200,
+    body: null,
+    message: "We couldn’t confirm your saved profile",
+  },
+  {
+    name: "invalid saved profile",
+    status: 200,
+    body: {
+      profile: {
+        ...confirmedProfile(),
+        answers: { ...validProfile(), topInterests: ["food", "food", "unknown"] },
+      },
+    },
+    message: "We couldn’t confirm your saved profile",
+  },
+  {
+    name: "missing response field",
+    status: 200,
+    body: {},
+    message: "We couldn’t confirm your saved profile",
+  },
+]) {
+  test(`explains ${failure.name} and retries saved-profile retrieval`, async ({
+    page,
+  }, testInfo) => {
+    let recovering = false;
+    await page.route("**/api/trips", (route) => {
+      expect(route.request().method()).toBe("GET");
+      if (recovering) return route.fulfill({ json: { profile: confirmedProfile() } });
+      if (!failure.status) return route.abort();
+      return route.fulfill({
+        status: failure.status,
+        contentType: "application/json",
+        body: failure.body === null ? "not json" : JSON.stringify(failure.body),
+      });
+    });
+    await page.goto("/recommendations");
+    await expect(page.getByRole("status")).toContainText(failure.message);
+    await expect(page.getByText(/Showing three sample top interests/)).toBeVisible();
+    await expect(page.locator("main section")).toHaveCount(8);
+    await expect(
+      page.locator("main").getByRole("link", { name: "Trip preferences", exact: true }),
+    ).toHaveAttribute("href", "/");
+    if (failure.name === "unconfigured database") {
+      await page.screenshot({
+        path: `test-results/${testInfo.project.name}-profile-unavailable.png`,
+        fullPage: true,
+      });
+      await page.setViewportSize({ width: 320, height: 900 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+        true,
+      );
+    }
+    recovering = true;
+    await page.getByRole("button", { name: "Retry loading profile" }).click();
+    await expect(page.getByText(/Your saved starred interests set the order/)).toBeVisible();
+    await expect(page.locator("main section").first()).toHaveAttribute("data-category", "nature");
+    await expect(page.locator("#toggle-nature")).toHaveAttribute("aria-expanded", "true");
+    await expect(page.getByRole("button", { name: "Retry loading profile" })).toHaveCount(0);
+  });
+}
+
+test("never uses an unsaved draft when no saved profile exists", async ({ page }) => {
+  await page.addInitScript(({ key, value }) => localStorage.setItem(key, value), {
+    key: DRAFT_KEY,
+    value: JSON.stringify({ version: 1, profileId, sessionId, step: 1, profile: validProfile() }),
+  });
+  await page.goto("/recommendations");
+  await expect(page.getByRole("status")).toContainText("No saved trip profile was found");
+  await expect(page.getByText("Your trip: Kyoto, Japan · Osaka, Japan")).toHaveCount(0);
+  await expect(page.locator("main section").first()).toHaveAttribute("data-category", "food");
 });
 
 test("sections toggle independently and category navigation expands and tracks scrolling", async ({
