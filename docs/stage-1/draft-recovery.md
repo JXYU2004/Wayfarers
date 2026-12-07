@@ -19,6 +19,7 @@ New drafts use `recoveryDraftSchema` and version 2:
 | `origin` | `pre-auth`, `owned` or a staged, unconfirmed `legacy` import. |
 | `baseline` | Canonical `{ id, createdAt, updatedAt }` accepted from the saved response, or null when no Form was saved. |
 | `profile` / `step` | Existing questionnaire answers and survey position. |
+| `furthestStep` | Furthest unlocked section (0–4), retained when navigating backward. Older v2 drafts default to their stored `step`. |
 
 An owned draft must have an owner UUID and any baseline ID must match that owner.
 Legacy `profileId` and `sessionId` never establish ownership. No tokens, keys or
@@ -55,7 +56,10 @@ other owners remain separate; this introduces no trip list or trip-switching UI.
    revision or replace newer in-memory answers. Save failures leave drafts intact.
 
 Reset keeps the owner and baseline while creating a new local revision with
-default answers. The database changes only on Save. An unrecoverable identity
+default answers and both `step` and `furthestStep` reset to 0. Saved Forms open in
+review with every section unlocked. Drafts restore the current section (or the
+first invalid earlier section), preserving their unlocked limit. The database
+changes only on Save. An unrecoverable identity
 keeps its unfinished answers; only the acknowledged **Start a new session and
 save this draft** action can rebind them to a newly established owner.
 

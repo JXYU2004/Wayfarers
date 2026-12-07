@@ -22,6 +22,42 @@ async function noOverflow(page: Page) {
   );
 }
 
+test("draft headers retain unlocked sections after going back and refreshing", async ({ page }) => {
+  await start(page);
+  const trip = page.getByRole("button", { name: "Step 1: Trip", exact: true });
+  const interests = page.getByRole("button", { name: "Step 2: Interests", exact: true });
+  const style = page.getByRole("button", { name: "Step 3: Style", exact: true });
+  const preferences = page.getByRole("button", { name: "Step 4: Preferences", exact: true });
+  await expect(trip).toBeEnabled();
+  for (const header of [interests, style, preferences]) await expect(header).toBeDisabled();
+  await fillTrip(page);
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.getByRole("button", { name: "Nature lover", exact: true }).click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Travel style", exact: true })).toBeVisible();
+  await trip.click();
+  await expect(style).toBeEnabled();
+  await expect(preferences).toBeDisabled();
+  await style.click();
+  await expect(page.getByRole("heading", { name: "Travel style", exact: true })).toBeVisible();
+  await trip.click();
+  await page.locator("#startingLocation").fill("");
+  await expect
+    .poll(() => latestDraft(page).then((draft) => [draft?.step, draft?.furthestStep]))
+    .toEqual([0, 2]);
+  await expect
+    .poll(() => latestDraft(page).then((draft) => draft?.profile.startingLocation))
+    .toBe("");
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Trip details", exact: true })).toBeVisible();
+  await expect(page.locator("#startingLocation")).toHaveValue("");
+  await expect(interests).toBeEnabled();
+  await expect(style).toBeEnabled();
+  await expect(preferences).toBeDisabled();
+  await style.click();
+  await expect(page.getByRole("heading", { name: "Travel style", exact: true })).toBeVisible();
+});
+
 test("local scenic background loads behind a readable sharp form", async ({ page }, testInfo) => {
   const imageResponse = page.waitForResponse(
     (response) => new URL(response.url()).pathname === "/images/alpine-lake.jpg",

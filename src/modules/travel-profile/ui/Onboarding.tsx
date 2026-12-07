@@ -46,6 +46,7 @@ const headings = [
 interface SurveyState {
   profile: TravelProfile;
   step: number;
+  furthestStep: number;
   ready: boolean;
 }
 
@@ -70,6 +71,7 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
   const [survey, setSurvey] = useState<SurveyState>({
     profile: defaultProfile,
     step: 0,
+    furthestStep: 0,
     ready: false,
   });
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -97,7 +99,7 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
   const requestInFlight = useRef(false);
   const drafts = useRef(draftContext());
   const initialIdentity = useRef<BrowserIdentityState | null>(null);
-  const { profile, step } = survey;
+  const { profile, step, furthestStep } = survey;
 
   const persist = useCallback((draft: Draft) => {
     try {
@@ -118,6 +120,7 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
     setSurvey({
       profile: loaded?.answers ?? structuredClone(defaultProfile),
       step: loaded ? 4 : 0,
+      furthestStep: loaded ? 4 : 0,
       ready: true,
     });
     setDirty(false);
@@ -165,7 +168,12 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
           context.baseline = null;
           setSaved(null);
           setDirty(false);
-          setSurvey({ profile: structuredClone(defaultProfile), step: 0, ready: false });
+          setSurvey({
+            profile: structuredClone(defaultProfile),
+            step: 0,
+            furthestStep: 0,
+            ready: false,
+          });
         }
         let entries: StoredDraft[] = [];
         try {
@@ -203,6 +211,7 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
             setSurvey({
               profile: entry.draft.profile,
               step: draftStep(entry.draft.profile, entry.draft.step),
+              furthestStep: entry.draft.furthestStep,
               ready: false,
             });
             setDirty(true);
@@ -260,7 +269,7 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
 
   useEffect(() => {
     if (!survey.ready || !dirty || recovery) return;
-    const draft = prepareDraft(drafts.current, survey.profile, survey.step);
+    const draft = prepareDraft(drafts.current, survey.profile, survey.step, survey.furthestStep);
     drafts.current.active = draft;
     const timer = window.setTimeout(() => {
       if (drafts.current.active?.revision === draft.revision) persist(draft);
@@ -286,11 +295,17 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
         context,
         recovery.entry.draft.profile,
         draftStep(recovery.entry.draft.profile, recovery.entry.draft.step),
+        recovery.entry.draft.furthestStep,
       );
       context.active = draft;
       persist(draft);
       setSaved(recovery.saved);
-      setSurvey({ profile: draft.profile, step: draft.step, ready: true });
+      setSurvey({
+        profile: draft.profile,
+        step: draft.step,
+        furthestStep: draft.furthestStep,
+        ready: true,
+      });
       setDirty(true);
       setLoadStatus("Your unfinished answers have been resumed. Save when you’re ready.");
     }
@@ -314,7 +329,11 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
 
   function navigate(target: number) {
     if (requestInFlight.current || !survey.ready || recovery) return;
-    setSurvey((current) => ({ ...current, step: target }));
+    setSurvey((current) => ({
+      ...current,
+      step: target,
+      furthestStep: Math.max(current.furthestStep, target),
+    }));
     setErrors({});
     setSubmitError("");
     requestAnimationFrame(() => {
@@ -353,7 +372,7 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
     setLoadStatus("");
     setSubmitError("");
     const context = drafts.current;
-    context.active = prepareDraft(context, profile, step);
+    context.active = prepareDraft(context, profile, step, furthestStep);
     persist(context.active);
     try {
       if (databaseConfigured) {
@@ -373,7 +392,7 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
         if (establishing) {
           context.ownerId = ownerId;
           context.baseline = null;
-          context.active = prepareDraft(context, profile, step);
+          context.active = prepareDraft(context, profile, step, furthestStep);
           persist(context.active);
           context.snapshotLoaded = false;
           const snapshot = await fetchSavedProfile(ownerId, AbortSignal.timeout(20_000));
@@ -386,7 +405,7 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
           if (startFresh) setSaved(null);
         }
         context.ownerId = ownerId;
-        context.active = prepareDraft(context, profile, step);
+        context.active = prepareDraft(context, profile, step, furthestStep);
         persist(context.active);
       }
       const submitted = context.active;
@@ -421,7 +440,7 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
         context.active = null;
         context.stored = null;
         context.baseline = profileReference(confirmed);
-        setSurvey((current) => ({ ...current, profile: confirmed.answers }));
+        setSurvey((current) => ({ ...current, profile: confirmed.answers, furthestStep: 4 }));
         setDirty(false);
         setDraftStatus("Saved to your profile");
       }
@@ -459,7 +478,12 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
 
   function resetAnswers() {
     if (requestInFlight.current || recovery) return;
-    setSurvey((current) => ({ ...current, profile: structuredClone(defaultProfile), step: 0 }));
+    setSurvey((current) => ({
+      ...current,
+      profile: structuredClone(defaultProfile),
+      step: 0,
+      furthestStep: 0,
+    }));
     setDirty(true);
     setLoadStatus("");
     setDraftStatus("Saving your draft…");
@@ -580,7 +604,11 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
           )}
           <>
             <div className="progress-line">
-              <ProgressIndicator current={step} onNavigate={(target) => navigate(target)} />
+              <ProgressIndicator
+                current={step}
+                furthestStep={furthestStep}
+                onNavigate={(target) => navigate(target)}
+              />
             </div>
             <div className="form-workspace" id="journey-start">
               <section className="profile-form" aria-labelledby="step-heading">

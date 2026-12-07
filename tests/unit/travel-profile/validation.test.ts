@@ -22,6 +22,21 @@ import {
 } from "../../fixtures";
 
 describe("travel profile validation", () => {
+  it("restores older drafts without an unlocked-step field", () => {
+    const old = unfinishedDraft(validProfile(), null, null, 2);
+    Reflect.deleteProperty(old, "furthestStep");
+    expect(recoveryDraftSchema.parse(old).furthestStep).toBe(2);
+  });
+  it("preserves unlocked progress ahead of the current section", () => {
+    const draft = unfinishedDraft(validProfile(), null, null, 0, 3);
+    expect(recoveryDraftSchema.parse(draft)).toMatchObject({ step: 0, furthestStep: 3 });
+    expect(recoveryDraftSchema.parse({ ...draft, step: 4 }).furthestStep).toBe(4);
+  });
+  it.each([-1, 5, 1.5])("rejects invalid unlocked progress %s", (furthestStep) => {
+    expect(recoveryDraftSchema.safeParse({ ...unfinishedDraft(), furthestStep }).success).toBe(
+      false,
+    );
+  });
   it("validates owner-bound recovery metadata without treating legacy IDs as ownership", () => {
     const saved = confirmedProfile();
     const baseline = { id: saved.id, createdAt: saved.createdAt, updatedAt: saved.updatedAt };
