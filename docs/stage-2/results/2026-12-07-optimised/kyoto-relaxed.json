@@ -1,0 +1,61 @@
+{
+  "categories": {
+    "nature_and_scenery": [
+      {
+        "place_name": "Arashiyama Bamboo Grove, Kyoto",
+        "tags": ["nature", "scenery"],
+        "description": "Tall green stalks create a peaceful atmosphere along the shaded pathway.",
+        "personalised_reason": "Offers an easy nature experience with minimal walking and gentle, restorative scenery for your relaxed trip."
+      }
+    ],
+    "food_and_drinks": [
+      {
+        "place_name": "Nishiki Market, Kyoto",
+        "tags": ["food", "market"],
+        "description": "Narrow alleyway packed with colourful stalls offering local vegetarian street eats.",
+        "personalised_reason": "Satisfies your top interest in food with plenty of casual stalls suitable for a vegetarian diet."
+      }
+    ],
+    "culture_and_heritage": [
+      {
+        "place_name": "Kinkaku-ji, Kyoto",
+        "tags": ["culture", "temple"],
+        "description": "Stunning Zen Buddhist temple featuring striking golden architecture reflecting on a pond.",
+        "personalised_reason": "Aligns with your high interest in culture through a gentle walk with scenic views and resting spots."
+      }
+    ],
+    "attractions_and_sightseeing": [
+      {
+        "place_name": "Kyoto Imperial Palace Gardens, Kyoto",
+        "tags": ["sightseeing", "gardens"],
+        "description": "Spacious historic park featuring wide gravel paths and tranquil ancient trees.",
+        "personalised_reason": "Provides leisurely sightseeing with flat, short walking stretches that respect your preference for minimal physical strain."
+      }
+    ],
+    "adventure_and_activities": [],
+    "shopping_and_entertainment": [
+      {
+        "place_name": "Kyoto Handicraft Center, Kyoto",
+        "tags": ["shopping", "crafts"],
+        "description": "Multi-level shop showcasing traditional Japanese art, crafts, and souvenirs.",
+        "personalised_reason": "Allows you to browse local culture at your own late-start pace using easy elevator access between floors."
+      }
+    ],
+    "relaxation_and_leisure": [
+      {
+        "place_name": "Tofuku-ji Hojo Gardens, Kyoto",
+        "tags": ["relaxation", "garden"],
+        "description": "Serene Zen garden offering peaceful seating areas overlooking minimalist rock arrangements.",
+        "personalised_reason": "Matches your top focus on relaxation by providing quiet seated spaces to unwind during your late-morning schedule."
+      }
+    ],
+    "hidden_gems_and_local_experiences": [
+      {
+        "place_name": "Pontocho Alley, Kyoto",
+        "tags": ["local_experience", "atmosphere"],
+        "description": "Traditional lantern-lit pedestrian alleyway running parallel to the Kamogawa River.",
+        "personalised_reason": "Delivers an authentic local neighbourhood vibe with many nearby seated dining options for your vegetarian meals."
+      }
+    ]
+  }
+}
