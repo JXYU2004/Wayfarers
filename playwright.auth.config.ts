@@ -1,12 +1,17 @@
 import { defineConfig, devices } from "@playwright/test";
 
+const port = Number(process.env.WAYFARERS_AUTH_TEST_PORT ?? 3001);
+if (!Number.isInteger(port) || port < 1024 || port > 65535)
+  throw new Error("Invalid auth test port");
+const baseURL = `http://127.0.0.1:${port}`;
+
 export default defineConfig({
   testDir: "./tests/auth-e2e",
   workers: 1,
   reporter: "list",
   use: {
     ...devices["Desktop Chrome"],
-    baseURL: "http://127.0.0.1:3001",
+    baseURL,
     trace: "retain-on-failure",
   },
   webServer: [
@@ -16,8 +21,8 @@ export default defineConfig({
       reuseExistingServer: false,
     },
     {
-      command: "npm run dev -- --hostname 127.0.0.1 --port 3001",
-      url: "http://127.0.0.1:3001",
+      command: `npm run dev -- --hostname 127.0.0.1 --port ${port}`,
+      url: baseURL,
       reuseExistingServer: false,
       timeout: 120_000,
       env: {

@@ -192,11 +192,21 @@ export function RecommendationDashboard({
         <div className={styles.previewNote}>
           <Icon name="info" size={17} />
           <p>
-            <strong>Japan sample collection.</strong> These example places are not yet personalised
-            to your destination.{" "}
-            {preferences.source === "draft"
-              ? "Your starred interests set the order below."
-              : "Showing three sample top interests until your trip preferences are available."}
+            {preferences.source === "saved" ? (
+              <>
+                <strong>Chosen for your trip.</strong> AI-generated ideas based on your saved
+                preferences, with your starred interests first. Check place details before
+                travelling.
+              </>
+            ) : (
+              <>
+                <strong>Japan sample collection.</strong> These example places are not yet
+                personalised to your destination.{" "}
+                {preferences.source === "draft"
+                  ? "Your starred interests set the order below."
+                  : "Showing three sample top interests until your trip preferences are available."}
+              </>
+            )}
           </p>
         </div>
 

@@ -1,6 +1,6 @@
 # WAYFARERS
 
-A calm, minimal travel personalisation interface. **Stage 1** provides a four-step survey, editable review and anonymous travel-profile storage. **Stage 2** provides a place-discovery dashboard using static sample recommendations. There are no AI integrations, live recommendation searches, itinerary generation, maps, authentication or booking services.
+A calm, minimal travel personalisation interface. **Stage 1** provides a four-step survey, editable review and anonymous travel-profile storage. **Stage 2** generates and stores personalised Gemini place recommendations across eight categories. It does not generate itineraries, maps, routes or bookings.
 
 ## Run locally
 
@@ -13,9 +13,9 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000). Fonts are served locally; the running interface does not need third-party font or image requests.
 
-Open [the Stage 2 dashboard](http://localhost:3000/recommendations) to explore eight categories of sample Japan places. The dashboard reads your three starred interests from the existing browser draft, or uses clearly labelled sample preferences when that draft is unavailable. Stage 1's routes and save behaviour are unchanged. See [the Stage 2 integration guide](docs/stage-2/stage-2-recommendations.md) for the data source, category mapping, fallback behaviour and future backend integration point.
+**Save & discover places** saves the profile, then opens [the Stage 2 dashboard](http://localhost:3000/recommendations). The dashboard uses the saved Supabase profile, generates recommendations when needed, and reuses stored results on refresh. **Explore places** opens the same flow. Missing profiles, generation failures and retries have explicit states; AI failures preserve the saved profile. See [live setup and behavior](docs/stage-2/live-recommendations.md).
 
-The [Stage 2.1–2.6 AI integration roadmap](docs/stage-2/stage-2-recommendations.md#ai-integration-roadmap) covers the AI contract, standalone experiment with a terminal runner, saved-profile handoff, recommendation storage, generation endpoint and automatic user experience, with dependencies for each stage. Stage 2.1 is implemented: one fixed prompt, all 23 Stage 1 input fields, an eight-category Zod response schema, a hand-authored example with personalised reasons and [four experiment profiles](docs/stage-2/stage-2-recommendations.md#experiment-profiles-29). Stage 2.2 will test live responses. Input optimisation and place favourites remain future considerations. AI generation and the automatic post-save recommendations flow are planned, not implemented.
+The [Stage 2.1–2.6 roadmap](docs/stage-2/stage-2-recommendations.md#ai-integration-roadmap) records the contract, terminal experiment and implemented website integration. Live generation requires server-only Gemini configuration and all nine Supabase migrations. The [standalone runner](docs/stage-2/gemini-runner.md) remains available for separate experiments. Place bookmarks and a generation-history interface remain future work.
 
 ## Scenic interface
 
@@ -49,7 +49,7 @@ incompatible with the cutover. Existing deployments need a coordinated write-mai
 window, a backup and a successful dry run before applying these changes.
 
 1. Create a Supabase project and enable **Anonymous Sign-Ins** in Authentication settings.
-2. Apply unapplied migrations in filename order through `20261205010000_form_activity.sql`.
+2. Apply unapplied migrations in filename order through `20261207000000_recommendation_generations.sql`.
    For an existing deployment, follow the [cutover instructions](docs/database/form-schema.md#verification-and-rollout).
 3. Copy `.env.example` to `.env.local` and set `NEXT_PUBLIC_SUPABASE_URL` and
    `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` using the project's publishable key

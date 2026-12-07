@@ -1,8 +1,90 @@
 import { expect, test } from "@playwright/test";
 import { profileId, sessionId, validProfile } from "../fixtures";
+import { readyDiscoveries } from "../support/discovery";
+
+test.beforeEach(async ({ page }) => {
+  await page.route("**/api/recommendations", (route) =>
+    route.fulfill({ json: readyDiscoveries() }),
+  );
+});
 
 const DRAFT_KEY = "wayfarers:travel-profile:v1";
-test("homepage navigation opens the preview and direct refresh needs no profile", async ({
+test("missing saved profile offers the survey without generating", async ({ page }) => {
+  let posts = 0;
+  await page.route("**/api/recommendations", (route) => {
+    if (route.request().method() === "POST") posts++;
+    return route.fulfill({ status: 404, json: { status: "missing-profile" } });
+  });
+  await page.goto("/recommendations");
+  await expect(page.getByRole("heading", { name: "Start with your travel profile" })).toBeVisible();
+  expect(posts).toBe(0);
+  await page.getByRole("link", { name: "Trip preferences", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Trip details", exact: true })).toBeVisible();
+});
+
+test("generates missing results once and refresh retrieves the stored generation", async ({
+  page,
+}) => {
+  let generated = false;
+  let posts = 0;
+  await page.route("**/api/recommendations", async (route) => {
+    if (route.request().method() === "POST") {
+      posts++;
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      generated = true;
+    }
+    await route.fulfill({ json: generated ? readyDiscoveries() : { status: "missing" } });
+  });
+  await page.goto("/recommendations");
+  await expect(page.getByRole("heading", { name: "Finding places for your trip…" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Discover your next adventure." })).toBeVisible();
+  expect(posts).toBe(1);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Discover your next adventure." })).toBeVisible();
+  expect(posts).toBe(1);
+});
+
+test("an in-flight generation is polled without another POST", async ({ page }) => {
+  let gets = 0;
+  let posts = 0;
+  await page.route("**/api/recommendations", (route) => {
+    if (route.request().method() === "POST") posts++;
+    return route.fulfill({ json: ++gets < 2 ? { status: "pending" } : readyDiscoveries() });
+  });
+  await page.goto("/recommendations");
+  await expect(page.getByRole("heading", { name: "Discover your next adventure." })).toBeVisible();
+  expect(posts).toBe(0);
+});
+
+test("failed generation survives refresh and only an explicit retry makes a POST", async ({
+  page,
+}) => {
+  let generated = false;
+  let posts = 0;
+  await page.route("**/api/recommendations", (route) => {
+    if (route.request().method() === "POST") {
+      expect(route.request().postDataJSON()).toEqual({ retry: true });
+      posts++;
+      generated = true;
+    }
+    return route.fulfill({
+      status: generated ? 200 : 502,
+      json: generated
+        ? readyDiscoveries()
+        : { status: "failed", message: "Your profile is saved. Please try again." },
+    });
+  });
+  await page.goto("/recommendations");
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+  expect(posts).toBe(0);
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("heading", { name: "Discover your next adventure." })).toBeVisible();
+  expect(posts).toBe(1);
+});
+
+test("homepage navigation and refresh load saved recommendations without a browser draft", async ({
   page,
 }) => {
   await page.goto("/");
@@ -32,7 +114,7 @@ const defaultOrder = [
   "hiddenGems",
 ];
 
-test("sample collection starts with three open favourites and fits the viewport", async ({
+test("generated collection starts with three saved favourites and fits the viewport", async ({
   page,
 }, testInfo) => {
   const errors: string[] = [];
@@ -48,7 +130,8 @@ test("sample collection starts with three open favourites and fits the viewport"
   await expect(page.locator("main button[aria-expanded=true]")).toHaveCount(3);
   await expect(page.locator("main button[aria-expanded=false]")).toHaveCount(5);
   await expect(page.getByText("8 categories · 40 places")).toBeVisible();
-  await expect(page.getByText(/Showing three sample top interests/)).toBeVisible();
+  await expect(page.getByText("Chosen for your trip.")).toBeVisible();
+  await expect(page.getByText("Why you’ll like it").first()).toBeVisible();
   await expect(page.locator("#rail-food > li")).toHaveCount(5);
   const image = page.locator("#rail-food img").first();
   await expect
@@ -64,9 +147,22 @@ test("sample collection starts with three open favourites and fits the viewport"
   expect(errors).toEqual([]);
 });
 
-test("uses real starred interests without changing the Stage 1 draft", async ({ page }) => {
-  const profile = { ...validProfile(), topInterests: ["photography", "hiddenGems", "food"] };
-  const raw = JSON.stringify({ version: 1, profileId, sessionId, step: 1, profile });
+test("uses saved stars rather than a stale browser draft", async ({ page }) => {
+  const raw = JSON.stringify({
+    version: 1,
+    profileId,
+    sessionId,
+    step: 1,
+    profile: validProfile(),
+  });
+  await page.route("**/api/recommendations", (route) =>
+    route.fulfill({
+      json: readyDiscoveries({
+        ...validProfile(),
+        topInterests: ["photography", "hiddenGems", "food"],
+      }),
+    }),
+  );
   await page.addInitScript(({ key, value }) => localStorage.setItem(key, value), {
     key: DRAFT_KEY,
     value: raw,
@@ -86,18 +182,14 @@ test("uses real starred interests without changing the Stage 1 draft", async ({ 
   await expect(page.locator("#toggle-sightseeing")).toHaveAttribute("aria-expanded", "true");
   await expect(page.locator("#toggle-nature")).toHaveAttribute("aria-expanded", "false");
   await expect(page.getByText("Your trip: Kyoto, Japan · Osaka, Japan")).toBeVisible();
-  await expect(page.getByText(/Your starred interests set the order/)).toBeVisible();
+  await expect(page.getByText("Chosen for your trip.")).toBeVisible();
   expect(await page.evaluate((key) => localStorage.getItem(key), DRAFT_KEY)).toBe(raw);
-  await page.getByRole("link", { name: "Wayfarers trip preferences" }).click();
-  await page.getByRole("button", { name: "Resume unfinished answers", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Travel interests", exact: true })).toBeVisible();
-  await expect(
-    page.getByRole("button", {
-      name: "Remove Photography & sightseeing from a top interest",
-      exact: true,
-    }),
-  ).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByText("3 of 3 selected")).toBeVisible();
+  await page.reload();
+  await expect(page.locator("main section").first()).toHaveAttribute(
+    "data-category",
+    "sightseeing",
+  );
+  expect(await page.evaluate((key) => localStorage.getItem(key), DRAFT_KEY)).toBe(raw);
 });
 
 test("sections toggle independently and category navigation expands and tracks scrolling", async ({
@@ -197,7 +289,7 @@ test("handles blocked browser storage and failed images gracefully", async ({ pa
   await page.route("**/images/recommendations/food.svg", (route) => route.abort());
   await page.goto("/recommendations");
   await expect(page.locator("#toggle-food")).toHaveAttribute("aria-expanded", "true");
-  await expect(page.getByText(/Showing three sample top interests/)).toBeVisible();
+  await expect(page.getByText("Chosen for your trip.")).toBeVisible();
   await expect(
     page.locator("#rail-food").getByRole("img", { name: "Place image unavailable" }).first(),
   ).toBeVisible();

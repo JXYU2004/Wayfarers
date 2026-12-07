@@ -1,37 +1,38 @@
 # Stage 2: place discovery and AI plan
 
-Open `/recommendations` directly while running the app, or use **Explore places** in the homepage navigation. The existing Stage 1 route at `/` and its submission flow are unchanged. The Wayfarers brand and desktop **Trip preferences** link return to that survey. No automatic redirect has been added. See [the Vercel readiness audit](../setup/vercel-deployment-readiness.md) for deployment status and release steps.
+**Save & discover places** saves the profile and opens **/recommendations**.
+**Explore places** opens the same discovery flow. The Wayfarers brand and
+**Trip preferences** link return to the editable saved survey.
 
 ## Current behaviour
 
-- Eight categories, with five static Japan examples each.
-- Three favourite categories appear first and open; remaining categories keep their default order and start closed. Each section can be toggled independently.
-- The sticky desktop sidebar becomes a horizontally scrollable category bar on tablet/mobile. Navigation opens the destination section before scrolling, focuses its toggle and highlights the active category. Document scrolling updates the highlight.
-- Each section has a separate single-row card rail with native touch/trackpad scrolling, keyboard Left/Right support, a thin scrollbar and Previous/Next controls that disable at the boundaries.
-- Place images use eight bundled, category-themed SVG illustrations. They are explicitly labelled illustrative previews, not photographs of the named places. Missing images fall back to a neutral illustrated panel. No remote images, data retrieval or image-generation service is used.
-- Styles reuse Stage 1's DM Sans, warm neutrals, sage accents, Lucide icons and branding. A CSS Module isolates new styles from the survey. Reduced-motion preferences are respected.
+- Real Gemini recommendations are generated from the authenticated owner's saved Supabase profile and stored for later visits.
+- The dashboard shows all eight categories, destinations, saved starred interests and personalised reasons. Three favourite categories start open; other sections can be opened independently.
+- New inputs automatically request generation. Refreshes retrieve existing results or poll pending work. Failed requests preserve the profile and require an explicit retry.
+- Missing saved profiles, lost sessions, unavailable services and request limits have explicit states. Unsaved browser drafts do not supply AI input.
+- Responsive navigation, independent horizontal rails, keyboard scrolling and reduced-motion support are retained.
+- Place images remain local category illustrations, clearly labelled as previews. They are not photographs of the generated places.
 
-## Favourite categories and destination integration
+## Saved profile and backend connection
 
-`src/lib/recommendations/preferences.ts` is the exact read-only integration point. After hydration, `RecommendationExperience` calls `readRecommendationPreferences(window.localStorage)`. This reads the existing `wayfarers:travel-profile:v1` draft and validates its shape using `persistedDraftSchema` from the public `@/modules/travel-profile/contract` entry point. Category mapping also imports the Stage 1 `InterestKey` type from that contract, so both imports follow the current modular architecture.
+The adapter in **src/lib/recommendations/live.ts** maps the validated saved input
+and eight-category AI response into the existing dashboard contract. It preserves
+star selection order and maps photography to sightseeing. The old browser-draft
+adapter is not used by the live page; sample places remain test fixtures only.
 
-The adapter reads `profile.topInterests`, **not** numerical interest scores. Stage 1 appends stars to this array in selection order; it does not implement a separate ranking control. Stage 2 preserves that array order. `stageOneCategoryMap` in `categories.ts` explicitly translates Stage 1 identities to Stage 2 identities, including `photography` → `sightseeing`. No Stage 1 field, type, name or persisted value is changed.
+**GET /api/recommendations** reads state without generating. **POST** claims work,
+loads the current owner's saved input, calls the existing Gemini provider,
+validates and stores the response. Database ownership, input snapshots, limits
+and leases protect retrieval and overlapping requests across application instances.
 
-When three distinct valid stars are unavailable, `samplePreferences` supplies `food`, `nature`, `culture`. This configuration is isolated from both recommendation data and presentation. The UI explains when these sample interests are used. Valid draft destinations are shown as a trip summary even if stars are incomplete.
-
-Stage 1 clears its submitted draft revision after a confirmed database save. An owner-scoped saved-profile read endpoint now exists at `GET /api/trips` (see [the integration guide](../database/form-integration.md)), but the Stage 2 adapter still reads only the browser draft. Consequently Stage 2 falls back to sample preferences when no valid draft is available, including after a successful save or in a different browser. The current dashboard does not read from Supabase. Future integration should use the saved profile to provide `RecommendationPreferences` at the adapter/experience boundary.
-
-All 40 recommendations remain Japan examples regardless of the user's actual destination. The visible sample-collection note makes this distinction explicit.
-
-## Future backend connection
-
-`src/app/recommendations/page.tsx` currently passes `mockRecommendations` into `RecommendationExperience`. Replace that import/source with a validated future backend response matching `PlaceRecommendation[]`; continue passing data through the same `recommendations` prop. No backend, model provider or fetching library is coupled to the cards or category components.
-
-The public frontend contracts live in `src/types/recommendations.ts`. Keep the eight stable category IDs and stable place IDs. Optional future fields can be added to the place interface and displayed in `PlaceCard` without changing category ordering or rail behaviour. Replace the sample-collection notice and illustrative image caption when real personalised content/photos are introduced. No future fields, API routes, database models, migrations or LLM calls are implemented here.
+See [live recommendations](live-recommendations.md) for the implemented flow,
+configuration, storage, API states and verification. Vercel/Redis deployment stays
+separate from this local integration. The stage sections below retain the agreed
+design and completion criteria; the live guide describes the current operation.
 
 ## AI integration roadmap
 
-Planning decisions recorded on 6 December 2026, with Stage 2.2 implementation notes updated on 7 December 2026. The six implementation parts correspond directly to Stages 2.1–2.6 below. The Stage 2.1 contract and four experiment profiles are implemented in #28–29. Stage 2.2 now has a standalone Gemini provider and terminal runner; see the [runner guide](gemini-runner.md), [original live evaluation](gemini-evaluation.md) and [optimisation evaluation](gemini-optimisation-evaluation.md). Application integration remains planned, and the application still uses the static recommendations described above.
+Planning decisions recorded on 6 December 2026, with Stage 2.2 implementation notes updated on 7 December 2026. The six implementation parts correspond directly to Stages 2.1–2.6 below. The Stage 2.1 contract and four experiment profiles are implemented in #28–29. Stage 2.2 now has a standalone Gemini provider and terminal runner; see the [runner guide](gemini-runner.md), [original live evaluation](gemini-evaluation.md) and [optimisation evaluation](gemini-optimisation-evaluation.md). Stages 2.3–2.6 are now connected in the local application; see the live recommendations guide above.
 
 Stage 2 gives travellers personalised **recommendation inspiration**: places to consider and reasons they might enjoy them. It does not yet create a scheduled itinerary, routes or bookings. Suggestions should still refer to real places within the requested destinations; the experiment must evaluate accuracy as well as presentation.
 
@@ -204,7 +205,7 @@ Keep generation separate from `POST /api/trips`: an AI failure must not undo a s
 
 **Dependencies:** Stages 2.3 and 2.5, including storage from Stage 2.4. Duplicate-generation protection must be in place before automatic requests are enabled.
 
-The intended experience is to save Stage 1 successfully, navigate to the recommendations page and automatically generate recommendations behind the scenes. A separate **Discover Places** click is unnecessary in this flow. **Save & Discover Places** was suggested as a clearer button label; it is not implemented.
+The intended experience is to save Stage 1 successfully, navigate to the recommendations page and automatically generate recommendations behind the scenes. A separate **Discover Places** click is unnecessary in this flow. **Save & discover places** is now the implemented save action.
 
 On opening, retrieve existing results for the saved profile input or request generation when needed. The page should show that the profile was saved and recommendations are loading. If generation fails, preserve the saved profile and offer a generation retry. After successful generation, show the recommendations across the eight categories, including personalised reasons. Map the AI response to the existing dashboard contract and replace the sample-collection notice for generated results. Refreshes and return visits should retrieve existing results rather than automatically start a new generation.
 
@@ -238,7 +239,7 @@ New files:
 - `tests/e2e/recommendations.spec.ts` — browser interactions, responsive layouts, draft preservation and fallbacks.
 - `docs/stage-2/stage-2-recommendations.md` — integration notes and file inventory.
 
-The original Stage 2 implementation modified `README.md` to describe both milestones and link to this guide. The deployment readiness follow-up updates Stage 2's Stage 1 imports to the public module contract, adds the homepage **Explore places** navigation link and its responsive styles, and extends browser coverage for navigation and direct refresh. API routes, database files and dependency manifests remain unchanged.
+The original Stage 2 implementation modified `README.md` to describe both milestones and link to this guide. The deployment readiness follow-up updates Stage 2's Stage 1 imports to the public module contract, adds the homepage **Explore places** navigation link and its responsive styles, and extends browser coverage for navigation and direct refresh. That original UI-only milestone did not include the API and storage added by the later live integration.
 
 ## Verification
 

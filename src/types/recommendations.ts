@@ -22,10 +22,11 @@ export interface PlaceRecommendation {
   tags: string[];
   description: string;
   imageUrl?: string;
+  personalisedReason?: string;
 }
 
 export interface RecommendationPreferences {
   favourites: RecommendationCategory[];
   destinations: string[];
-  source: "draft" | "sample";
+  source: "draft" | "sample" | "saved";
 }

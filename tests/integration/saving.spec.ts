@@ -1,3 +1,4 @@
+import { returnToProfile } from "../support/navigation";
 import { test, expect, type Page } from "@playwright/test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { createServerClient } from "@supabase/ssr";
@@ -61,13 +62,14 @@ test("real survey -> Next.js -> Supabase Auth -> factory -> PostgreSQL", async (
     const responsePromise = page.waitForResponse(
       (response) => response.url().endsWith("/api/trips") && response.request().method() === "POST",
     );
-    await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
+    await page.getByRole("button", { name: "Save & discover places", exact: true }).click();
     const response = await responsePromise;
     expect(response.status()).toBe(200);
     expect(response.headers()["cache-control"]).toContain("no-store");
     const saved = (await response.json()).profile;
     expect(Object.keys(saved).sort()).toEqual(["answers", "createdAt", "id", "updatedAt"]);
     expect(saved.answers).toEqual(answers);
+    await returnToProfile(page);
     await expect(
       page.getByRole("heading", { name: "Your travel profile is ready." }),
     ).toBeVisible();
@@ -116,10 +118,11 @@ test("real survey -> Next.js -> Supabase Auth -> factory -> PostgreSQL", async (
     const replacementPromise = page.waitForResponse(
       (response) => response.url().endsWith("/api/trips") && response.request().method() === "POST",
     );
-    await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
+    await page.getByRole("button", { name: "Save & discover places", exact: true }).click();
     const replacementResponse = await replacementPromise;
     expect(replacementResponse.status()).toBe(200);
     const replacement = (await replacementResponse.json()).profile;
+    await returnToProfile(page);
     const second = await currentForm(db);
     expect(second.form_id).not.toBe(first.form_id);
     expect(replacement.id).toBe(saved.id);

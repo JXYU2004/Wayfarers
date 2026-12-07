@@ -5,11 +5,16 @@ import { parseArgs } from "node:util";
 import { createClient } from "@supabase/supabase-js";
 import { createServerClient } from "@supabase/ssr";
 import { validProfile } from "../tests/fixtures";
+import { discoveryStateSchema } from "../src/modules/recommendations/discovery";
 
 // Deliberately separate from the localhost suite and its administrator cleanup.
 // This creates two synthetic anonymous accounts using only a publishable key.
 const { values } = parseArgs({
-  options: { "project-ref": { type: "string" }, "app-url": { type: "string" } },
+  options: {
+    "project-ref": { type: "string" },
+    "app-url": { type: "string" },
+    recommendations: { type: "boolean", default: false },
+  },
 });
 const projectRef = values["project-ref"];
 assert.match(projectRef ?? "", /^[a-z]{20}$/, "Provide --project-ref explicitly");
@@ -32,6 +37,7 @@ const report = {
   startedAt: new Date().toISOString(),
   marker,
   accounts: [] as string[],
+  generations: [] as string[],
   checks: [] as string[],
   passed: false,
 };
@@ -131,7 +137,17 @@ try {
   pass("All decomposed rows match; a second owner cannot read another owner's child rows");
 
   assert.deepEqual(await api(b), { status: 200, body: { profile: null } });
-  const bSave = await api(b, { ...answers, styleNotes: `${marker}:B` });
+  const bSave = await api(b, {
+    ...answers,
+    ...(values.recommendations
+      ? {
+          destinations: ["Singapore"],
+          startingLocation: "Changi Airport",
+          endingLocation: "Singapore",
+        }
+      : {}),
+    styleNotes: `${marker}:B`,
+  });
   assert.equal(bSave.status, 200);
   const other = await form(b);
   for (const [reader, denied] of [
@@ -180,6 +196,51 @@ try {
     assert.equal(response.status, 401);
   }
   pass("The publishable key alone, invalid JWTs and leaked owner IDs cannot read private data");
+  if (values.recommendations) {
+    async function discovery(generate = false) {
+      const response = await fetch(new URL("/api/recommendations", app), {
+        method: generate ? "POST" : "GET",
+        headers: {
+          Origin: app.origin,
+          Cookie: b.cookie(),
+          ...(generate ? { "Content-Type": "application/json" } : {}),
+        },
+        ...(generate ? { body: JSON.stringify({ retry: false }) } : {}),
+        signal: AbortSignal.timeout(90_000),
+      });
+      return discoveryStateSchema.parse(await response.json());
+    }
+    assert.equal((await discovery()).status, "missing");
+    const overlapping = await Promise.all([discovery(true), discovery(true)]);
+    assert.ok(
+      overlapping.every((state) => ["ready", "pending"].includes(state.status)),
+      "Overlapping generation requests must succeed or share pending work",
+    );
+    let generated = await discovery();
+    for (let poll = 0; generated.status === "pending" && poll < 65; poll++) {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      generated = await discovery();
+    }
+    assert.equal(generated.status, "ready", "Real Gemini generation must finish and persist");
+    if (generated.status !== "ready") throw new Error("No generated results");
+    assert.deepEqual(generated.input, other.json);
+    assert.deepEqual(generated.input.destinations, ["Singapore"]);
+    report.generations.push(generated.generationId);
+    const repeat = await discovery(true);
+    assert.equal(repeat.status, "ready");
+    if (repeat.status === "ready") assert.equal(repeat.generationId, generated.generationId);
+    assert.deepEqual(await discovery(), generated);
+    const hidden = await a.client
+      .from("recommendation_generations")
+      .select("*")
+      .eq("id", generated.generationId);
+    assert.equal(hidden.error?.code, undefined);
+    assert.deepEqual(hidden.data, []);
+    assert.equal((await b.client.from("recommendation_generations").select("id")).data?.length, 1);
+    pass(
+      "Real Gemini Singapore generation, overlapping requests, persistent cache reuse and generation owner isolation",
+    );
+  }
   report.passed = true;
 } finally {
   const folder = new URL("../test-results/hosted-supabase/", import.meta.url);

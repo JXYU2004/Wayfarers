@@ -36,7 +36,8 @@ The [complete profile request example](stage-1/personalisation-example.json) acc
 
 | Guide                                                                      | Covers                                                                                                                               |
 | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| [Place discovery and AI plan](stage-2/stage-2-recommendations.md)          | Current sample dashboard, eight categories and the Stage 2.1–2.6 AI integration roadmap with dependencies and future considerations. |
+| [Place discovery and AI plan](stage-2/stage-2-recommendations.md)          | Eight categories and the Stage 2.1–2.6 AI integration roadmap. |
+| [Live recommendations](stage-2/live-recommendations.md)                  | Saved-profile handoff, Gemini generation, owner-scoped storage, retries, limits and local verification. |
 | [Gemini terminal runner](stage-2/gemini-runner.md)                         | Standalone Stage 2.2 generation, offline validation, diagnostics and request limits.                                                 |
 | [Original Gemini evaluation](stage-2/gemini-evaluation.md)                 | Four owner-reported live experiments and their quality limitations.                                                                  |
 | [Token optimisation evaluation](stage-2/gemini-optimisation-evaluation.md) | Separately recorded A + B experiment, verification and Stage 2.2 completion review.                                                  |

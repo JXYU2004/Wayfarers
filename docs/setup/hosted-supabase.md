@@ -15,11 +15,11 @@ Hosted setup was completed and checked on **7 December 2026**:
 | Project reference | `sxuntktatnbruanxukvo` |
 | API URL | `https://sxuntktatnbruanxukvo.supabase.co` |
 | Plan / region | Free / Singapore (`ap-southeast-1`) |
-| Database | PostgreSQL 17; all eight migrations below applied and recorded |
+| Database | PostgreSQL 17; the eight core migrations plus the recommendation migration below |
 | Authentication | Anonymous sign-ins enabled; owner sessions required for private data |
 | Retention | `wayfarers-profile-retention`, daily at 03:17 UTC (11:17 Singapore), batch 100 |
 
-The project was empty before migration. All seven public application tables have
+The project was empty before the core migrations. All eight public application tables now have
 RLS enabled, no `anon` SELECT grant, and no direct authenticated write grants.
 The private helper and legacy schemas are inaccessible through the Data API.
 The administrator retention preview found zero eligible records. A temporary
@@ -92,7 +92,7 @@ Replace `YOUR_PROJECT_REF` with the reference in your dashboard URL:
 `https://supabase.com/dashboard/project/YOUR_PROJECT_REF`. Enter the database
 password if prompted.
 
-Check that the preview targets the intended project and lists these eight
+Check that the preview targets the intended project and lists these nine
 migrations in order:
 
 1. `20261201000000_create_trip_profiles.sql`
@@ -103,6 +103,11 @@ migrations in order:
 6. `20261204020000_form_components.sql`
 7. `20261205000000_profile_retention.sql`
 8. `20261205010000_form_activity.sql`
+9. `20261207000000_recommendation_generations.sql`
+
+The ninth migration adds the [live recommendation lifecycle](../stage-2/live-recommendations.md)
+without modifying or deleting existing Form records. The initial issue #24 checks
+above covered the eight core migrations; recommendation verification is separate.
 
 Apply them, then check the hosted migration history:
 
@@ -185,6 +190,12 @@ report and matching each Form's `styleNotes` marker, an administrator can remove
 only those synthetic users from Authentication → Users. Their owned Forms and
 children cascade; shared Location values remain. Do not run the localhost suite
 against the hosted project or remove its localhost-only cleanup guard.
+
+To include a real Gemini generation for a synthetic Singapore profile, append
+`--recommendations` to that verification command. This makes a real model request.
+It also checks overlapping requests, persistent cache reuse and generation owner
+isolation. The ordinary command does not call Gemini. Remove only the synthetic
+accounts identified by that run's report after verification.
 
 ## 6. Configure the deployed app
 

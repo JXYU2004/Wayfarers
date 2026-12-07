@@ -136,7 +136,7 @@ and the [factory contract](form-factories.md).
 ## Deployment
 
 Stop writes, back up, dry-run the legacy cutover, apply unapplied migrations through
-`20261205010000_form_activity.sql`, deploy this application and run the hosted
+`20261207000000_recommendation_generations.sql`, deploy this application and run the hosted
 checks before reopening writes. See [authentication setup](../stage-1/anonymous-auth.md).
 Committing repository files does not deploy the app or apply hosted migrations;
 apply infrastructure changes explicitly.
