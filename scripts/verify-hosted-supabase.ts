@@ -5,15 +5,13 @@ import { parseArgs } from "node:util";
 import { createClient } from "@supabase/supabase-js";
 import { createServerClient } from "@supabase/ssr";
 import { validProfile } from "../tests/fixtures";
-import { discoveryStateSchema } from "../src/modules/recommendations/discovery";
 
 // Deliberately separate from the localhost suite and its administrator cleanup.
-// This creates two synthetic anonymous accounts using only a publishable key.
+// Uses only a publishable key: two synthetic accounts, or three with --save-limits.
 const { values } = parseArgs({
   options: {
     "project-ref": { type: "string" },
     "app-url": { type: "string" },
-    recommendations: { type: "boolean", default: false },
     deployed: { type: "boolean", default: false },
     "save-limits": { type: "boolean", default: false },
   },
@@ -28,11 +26,8 @@ const app = new URL(values["app-url"] ?? "http://127.0.0.1:3214");
 if (values.deployed) {
   assert.ok(values["app-url"], "Provide --app-url explicitly for deployed verification");
   assert.ok(
-    [
-      "wayfarersai.vercel.app",
-      "wayfarersai-git-stage-21-22-ai-research-nusc-o-week.vercel.app",
-    ].includes(app.hostname),
-    "Deployed verification only permits the verified Wayfarers production or research origin",
+    app.hostname === "wayfarersai.vercel.app",
+    "Deployed verification only permits the verified Wayfarers production origin",
   );
   assert.equal(app.protocol, "https:");
   assert.equal(app.port, "");
@@ -54,7 +49,6 @@ const report = {
   startedAt: new Date().toISOString(),
   marker,
   accounts: [] as string[],
-  generations: [] as string[],
   checks: [] as string[],
   passed: false,
 };
@@ -156,13 +150,6 @@ try {
   assert.deepEqual(await api(b), { status: 200, body: { profile: null } });
   const bSave = await api(b, {
     ...answers,
-    ...(values.recommendations
-      ? {
-          destinations: ["Singapore"],
-          startingLocation: "Changi Airport",
-          endingLocation: "Singapore",
-        }
-      : {}),
     styleNotes: `${marker}:B`,
   });
   assert.equal(bSave.status, 200);
@@ -224,51 +211,6 @@ try {
     assert.equal(attempts.filter(({ status }) => status === 429).length, 1);
     assert.equal((await form(limitedOwner)).json.styleNotes, `${marker}:limit`);
     pass("Eleven concurrent saves share one Redis allowance: ten succeed and one returns 429");
-  }
-  if (values.recommendations) {
-    async function discovery(generate = false) {
-      const response = await fetch(new URL("/api/recommendations", app), {
-        method: generate ? "POST" : "GET",
-        headers: {
-          Origin: app.origin,
-          Cookie: b.cookie(),
-          ...(generate ? { "Content-Type": "application/json" } : {}),
-        },
-        ...(generate ? { body: JSON.stringify({ retry: false }) } : {}),
-        signal: AbortSignal.timeout(90_000),
-      });
-      return discoveryStateSchema.parse(await response.json());
-    }
-    assert.equal((await discovery()).status, "missing");
-    const overlapping = await Promise.all([discovery(true), discovery(true)]);
-    assert.ok(
-      overlapping.every((state) => ["ready", "pending"].includes(state.status)),
-      "Overlapping generation requests must succeed or share pending work",
-    );
-    let generated = await discovery();
-    for (let poll = 0; generated.status === "pending" && poll < 65; poll++) {
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-      generated = await discovery();
-    }
-    assert.equal(generated.status, "ready", "Real Gemini generation must finish and persist");
-    if (generated.status !== "ready") throw new Error("No generated results");
-    assert.deepEqual(generated.input, other.json);
-    assert.deepEqual(generated.input.destinations, ["Singapore"]);
-    report.generations.push(generated.generationId);
-    const repeat = await discovery(true);
-    assert.equal(repeat.status, "ready");
-    if (repeat.status === "ready") assert.equal(repeat.generationId, generated.generationId);
-    assert.deepEqual(await discovery(), generated);
-    const hidden = await a.client
-      .from("recommendation_generations")
-      .select("*")
-      .eq("id", generated.generationId);
-    assert.equal(hidden.error?.code, undefined);
-    assert.deepEqual(hidden.data, []);
-    assert.equal((await b.client.from("recommendation_generations").select("id")).data?.length, 1);
-    pass(
-      "Real Gemini Singapore generation, overlapping requests, persistent cache reuse and generation owner isolation",
-    );
   }
   report.passed = true;
 } finally {

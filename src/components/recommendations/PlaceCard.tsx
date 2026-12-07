@@ -29,18 +29,11 @@ export function PlaceCard({ place }: { place: PlaceRecommendation }) {
       <div className={styles.cardBody}>
         <h3>{place.name}</h3>
         <ul className={styles.tags} aria-label="Place tags">
-          {place.tags.map((tag, index) => (
-            <li key={`${tag}-${index}`}>{tag}</li>
+          {place.tags.map((tag) => (
+            <li key={tag}>{tag}</li>
           ))}
         </ul>
         <p>{place.description}</p>
-        {place.personalisedReason && (
-          <p className={styles.personalisedReason}>
-            <strong>Why you’ll like it</strong>
-            <br />
-            {place.personalisedReason}
-          </p>
-        )}
       </div>
     </article>
   );

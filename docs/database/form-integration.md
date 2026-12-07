@@ -125,9 +125,10 @@ Form/child reads, denied forged ownership, denied direct mutations/private-helpe
 archive access, and rejection of missing/invalid credentials. The publishable key
 alone cannot read private data. The verification uses no service-role key.
 Browser save, edit and reload also passed; synthetic accounts and owned records
-were removed afterwards. This does not verify an existing Vercel deployment or
-time a valid signed JWT until expiry; deployed-origin and expiry checks remain
-release checks. The localhost suite retains its separate local-only cleanup guard.
+were removed afterwards. The main deployment subsequently passed deployed-origin
+save/edit/reload and ownership checks with the same hosted Supabase and Redis.
+A valid signed JWT was not held until expiry; that remains a release check.
+The localhost suite retains its separate local-only cleanup guard.
 
 References: [Supabase verified server claims](https://supabase.com/docs/guides/auth/server-side/creating-a-client?framework=nextjs),
 [owner RLS](https://supabase.com/docs/guides/database/postgres/row-level-security),
@@ -139,4 +140,6 @@ Stop writes, back up, dry-run the legacy cutover, apply unapplied migrations thr
 `20261207000000_recommendation_generations.sql`, deploy this application and run the hosted
 checks before reopening writes. See [authentication setup](../stage-1/anonymous-auth.md).
 Committing repository files does not deploy the app or apply hosted migrations;
-apply infrastructure changes explicitly.
+apply infrastructure changes explicitly. The already-applied recommendation migration
+is retained as an infrastructure record; the current sample dashboard does not
+use recommendation storage. The approved cleanup does not alter hosted schema or data.

@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { z } from "zod";
 import { defaultProfile, steps } from "../travel-options";
 import { profileSchema, savedProfileSchema, stepSchemas, validationErrors } from "../contract";
@@ -69,7 +68,6 @@ async function fetchSavedProfile(
 }
 
 export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean }) {
-  const router = useRouter();
   const [survey, setSurvey] = useState<SurveyState>({
     profile: defaultProfile,
     step: 0,
@@ -445,7 +443,6 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
         setSurvey((current) => ({ ...current, profile: confirmed.answers, furthestStep: 4 }));
         setDirty(false);
         setDraftStatus("Saved to your profile");
-        router.push("/recommendations");
       }
       requestAnimationFrame(() => headingRef.current?.focus());
     } catch (error) {
@@ -586,7 +583,7 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
                 </div>
               </div>
               <p className="success-footnote">
-                Your saved preferences are used to find places for your trip.
+                This is your travel profile. No itinerary or recommendations have been generated.
               </p>
               <p className="success-footnote">
                 Your profile is saved in this browser. Clearing site data may delete your saved
@@ -701,7 +698,7 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
                         ) : (
                           <>
                             {step === 4
-                              ? "Save & discover places"
+                              ? "Save travel profile"
                               : editing
                                 ? "Save & return to review"
                                 : step === 3

@@ -1,6 +1,6 @@
 # WAYFARERS
 
-A calm, minimal travel personalisation interface. **Stage 1** provides a four-step survey, editable review and anonymous travel-profile storage. **Stage 2** generates and stores personalised Gemini place recommendations across eight categories. It does not generate itineraries, maps, routes or bookings.
+A calm, minimal travel personalisation interface. **Stage 1** provides a four-step survey, editable review and anonymous travel-profile storage. **Stage 2** provides a sample place-discovery dashboard and a separate Stage 2.1–2.2 Gemini experiment. It does not generate itineraries, maps, routes or bookings.
 
 ## Run locally
 
@@ -13,9 +13,9 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000). Fonts are served locally; the running interface does not need third-party font or image requests.
 
-**Save & discover places** saves the profile, then opens [the Stage 2 dashboard](http://localhost:3000/recommendations). The dashboard uses the saved Supabase profile, generates recommendations when needed, and reuses stored results on refresh. **Explore places** opens the same flow. Missing profiles, generation failures and retries have explicit states; AI failures preserve the saved profile. See [live setup and behavior](docs/stage-2/live-recommendations.md).
+**Save travel profile** saves the profile and stays on the editable survey. **Explore places** opens [the sample dashboard](http://localhost:3000/recommendations); its sample places are not generated from saved profiles.
 
-The [Stage 2.1–2.6 roadmap](docs/stage-2/stage-2-recommendations.md#ai-integration-roadmap) records the contract, terminal experiment and implemented website integration. Live generation requires server-only Gemini configuration and all nine Supabase migrations. The [standalone runner](docs/stage-2/gemini-runner.md) remains available for separate experiments. Place bookmarks and a generation-history interface remain future work.
+The [Stage 2.1–2.6 roadmap](docs/stage-2/stage-2-recommendations.md#ai-integration-roadmap) preserves the completed contract and standalone terminal experiment. Stages 2.3–2.6 need separate implementation and review. The [standalone runner](docs/stage-2/gemini-runner.md) retains its local Gemini configuration. The later website experiment is [archived](docs/stage-2/live-recommendations.md); its applied migration and database tests remain as infrastructure records.
 
 ## Scenic interface
 
@@ -49,7 +49,7 @@ incompatible with the cutover. Existing deployments need a coordinated write-mai
 window, a backup and a successful dry run before applying these changes.
 
 1. Create a Supabase project and enable **Anonymous Sign-Ins** in Authentication settings.
-2. Apply unapplied migrations in filename order through `20261207000000_recommendation_generations.sql`.
+2. Preserve already-applied migrations. For a new project on this research branch, apply migrations in filename order through `20261207000000_recommendation_generations.sql`.
    For an existing deployment, follow the [cutover instructions](docs/database/form-schema.md#verification-and-rollout).
 3. Copy `.env.example` to `.env.local` and set `NEXT_PUBLIC_SUPABASE_URL` and
    `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` using the project's publishable key

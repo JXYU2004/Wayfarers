@@ -1,4 +1,8 @@
-# Live recommendations — Stages 2.3–2.6
+# Archived website experiment — Stages 2.3–2.6
+
+**Historical record:** the approved cleanup on 7 December 2026 removes this website flow from `stage-2.1-2.2-AI-research`. Production runs `main` with profile saving and sample recommendations. Stage 2.1–2.2 standalone research is preserved. The migration has already been applied remotely and remains in Git with its database tests; existing generations and all other hosted data are preserved. The API, UI and generation-verifier instructions below describe the former experiment, not the current application or supported commands. Existing deployed research builds and hosted Gemini variables are kept at the owner's request; those older builds retain their original backend connections.
+
+## Former experiment behavior
 
 After **Save & discover places** confirms the profile save, the browser opens
 `/recommendations`. It loads recommendations associated with the owner's saved

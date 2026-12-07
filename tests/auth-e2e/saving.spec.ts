@@ -1,4 +1,3 @@
-import { returnToProfile } from "../support/navigation";
 import { test, expect, type Page } from "@playwright/test";
 import { profileId, sessionId, userId, validProfile, unfinishedDraft } from "../fixtures";
 
@@ -23,12 +22,6 @@ async function draft(page: Page, id = profileId, resume = false) {
   await expect(page.locator(".form-content-fieldset")).toHaveJSProperty("disabled", false);
 }
 test.beforeEach(async ({ page }) => {
-  await page.context().route("**/api/recommendations", (route) =>
-    route.fulfill({
-      status: 503,
-      json: { status: "unavailable", message: "Recommendation generation is tested separately." },
-    }),
-  );
   await page.request.post(`${SERVICE}/__test/reset`);
   await page.goto("/");
   await draft(page);
@@ -72,8 +65,7 @@ test("opening with half-filled local answers and no auth session keeps the draft
 test("returning without unfinished answers restores the complete Form and saves edits under the same owner", async ({
   page,
 }) => {
-  await page.getByRole("button", { name: "Save & discover places", exact: true }).click();
-  await returnToProfile(page);
+  await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Your travel profile is ready." })).toBeVisible();
   const answers = {
     ...validProfile(),
@@ -118,8 +110,7 @@ test("returning without unfinished answers restores the complete Form and saves 
   await expect(page.locator("#avoidActivities")).toHaveValue(answers.avoidActivities);
   await page.locator("#additionalInstructions").fill("Keep my edits");
   await page.getByRole("button", { name: "Save & return to review", exact: true }).click();
-  await page.getByRole("button", { name: "Save & discover places", exact: true }).click();
-  await returnToProfile(page);
+  await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Your travel profile is ready." })).toBeVisible();
   const after = await state(page);
   expect(after.attempts).toBe(1);
@@ -130,8 +121,7 @@ test("returning without unfinished answers restores the complete Form and saves 
 
 for (const source of ["draft", "saved"] as const) {
   test(`an explicit ${source} choice preserves both versions until selection`, async ({ page }) => {
-    await page.getByRole("button", { name: "Save & discover places", exact: true }).click();
-    await returnToProfile(page);
+    await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
     await expect(
       page.getByRole("heading", { name: "Your travel profile is ready." }),
     ).toBeVisible();
@@ -195,8 +185,7 @@ for (const source of ["draft", "saved"] as const) {
 test("a reset draft still requires a choice even when all local answers are defaults", async ({
   page,
 }) => {
-  await page.getByRole("button", { name: "Save & discover places", exact: true }).click();
-  await returnToProfile(page);
+  await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Your travel profile is ready." })).toBeVisible();
   const before = await state(page);
   await page.getByRole("button", { name: "Reset answers", exact: true }).click();
@@ -216,8 +205,7 @@ test("a reset draft still requires a choice even when all local answers are defa
 });
 
 test("failed retrieval retries without changing identity or saved answers", async ({ page }) => {
-  await page.getByRole("button", { name: "Save & discover places", exact: true }).click();
-  await returnToProfile(page);
+  await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Your travel profile is ready." })).toBeVisible();
   const before = await state(page);
   await page.request.post(`${SERVICE}/__test/failure`, { data: { read: true } });
@@ -233,8 +221,7 @@ test("failed retrieval retries without changing identity or saved answers", asyn
 });
 
 test("a slow retrieval finishes before editing is enabled", async ({ page }) => {
-  await page.getByRole("button", { name: "Save & discover places", exact: true }).click();
-  await returnToProfile(page);
+  await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Your travel profile is ready." })).toBeVisible();
   let release!: () => void;
   const gate = new Promise<void>((resolve) => {
@@ -260,8 +247,7 @@ test("opening only checks; first Save creates one identity and reload reuses it"
   expect((await state(page)).attempts).toBe(0);
   expect((await state(page)).users).toHaveLength(0);
   expect((await state(page)).forms).toHaveLength(0);
-  await page.getByRole("button", { name: "Save & discover places", exact: true }).click();
-  await returnToProfile(page);
+  await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Your travel profile is ready." })).toBeVisible();
   await expect(
     page
@@ -294,8 +280,7 @@ test("opening only checks; first Save creates one identity and reload reuses it"
     },
   ]);
   await draft(page, userId, true);
-  await page.getByRole("button", { name: "Save & discover places", exact: true }).click();
-  await returnToProfile(page);
+  await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Your travel profile is ready." })).toBeVisible();
   const second = await state(page);
   expect(second.attempts).toBe(1);
@@ -315,14 +300,13 @@ test("an interrupted save can be retried without creating another profile", asyn
     await route.fetch();
     await route.abort("failed");
   });
-  await page.getByRole("button", { name: "Save & discover places", exact: true }).click();
+  await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
   await expect(page.getByRole("main").getByRole("alert")).toContainText("try again");
   expect((await state(page)).forms).toHaveLength(1);
   const first = (await state(page)).forms[0];
   expect(await latestDraft(page)).not.toBeNull();
   await page.unroute("**/api/trips");
-  await page.getByRole("button", { name: "Save & discover places", exact: true }).click();
-  await returnToProfile(page);
+  await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Your travel profile is ready." })).toBeVisible();
   expect((await state(page)).forms).toHaveLength(1);
   const retried = (await state(page)).forms[0];
@@ -331,15 +315,13 @@ test("an interrupted save can be retried without creating another profile", asyn
 });
 
 test("editing and saving replaces the Form under the same owner", async ({ page }) => {
-  await page.getByRole("button", { name: "Save & discover places", exact: true }).click();
-  await returnToProfile(page);
+  await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Your travel profile is ready." })).toBeVisible();
   const first = (await state(page)).forms[0];
   await page.getByRole("button", { name: "Edit Practical preferences", exact: true }).click();
   await page.getByText("Premium", { exact: true }).click();
   await page.getByRole("button", { name: "Save & return to review", exact: true }).click();
-  await page.getByRole("button", { name: "Save & discover places", exact: true }).click();
-  await returnToProfile(page);
+  await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Your travel profile is ready." })).toBeVisible();
   const { forms } = await state(page);
   expect(forms).toHaveLength(1);
@@ -350,13 +332,12 @@ test("editing and saving replaces the Form under the same owner", async ({ page 
 
 test("a failed sign-in preserves the draft and permits retry", async ({ page }) => {
   await page.request.post(`${SERVICE}/__test/failure`, { data: { signup: true } });
-  await page.getByRole("button", { name: "Save & discover places", exact: true }).click();
+  await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
   await expect(page.getByRole("main").getByRole("alert")).toContainText("Please try again");
   expect((await state(page)).users).toHaveLength(0);
   expect(await latestDraft(page)).not.toBeNull();
   await page.request.post(`${SERVICE}/__test/failure`, { data: { signup: false } });
-  await page.getByRole("button", { name: "Save & discover places", exact: true }).click();
-  await returnToProfile(page);
+  await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Your travel profile is ready." })).toBeVisible();
   expect((await state(page)).users).toHaveLength(1);
 });
@@ -364,17 +345,16 @@ test("a failed sign-in preserves the draft and permits retry", async ({ page }) 
 test("losing auth cookies requires explicit acknowledgement before creating another identity", async ({
   page,
 }) => {
-  await page.getByRole("button", { name: "Save & discover places", exact: true }).click();
-  await returnToProfile(page);
+  await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Your travel profile is ready." })).toBeVisible();
   await page.context().clearCookies({ name: /^sb-/ });
   // The recorded session was available; a later rejection must not create a user.
-  await page.getByRole("button", { name: "Save & discover places", exact: true }).click();
+  await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
   await expect(page.getByRole("main").getByRole("alert")).toContainText("previous browser session");
   expect((await state(page)).attempts).toBe(1);
   await draft(page);
   await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
-  await page.getByRole("button", { name: "Save & discover places", exact: true }).click();
+  await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
   await expect(page.getByRole("main").getByRole("alert")).toContainText("previous browser session");
   expect((await state(page)).users).toHaveLength(1);
   await page.getByRole("button", { name: "Start a new session and save this draft" }).click();
@@ -395,8 +375,7 @@ test("the API verifies cookie JWTs and updates only the current owner despite fo
   });
   expect(noAuth.status()).toBe(401);
   await noSession.close();
-  await page.getByRole("button", { name: "Save & discover places", exact: true }).click();
-  await returnToProfile(page);
+  await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Your travel profile is ready." })).toBeVisible();
   const forged = await page.request.post("/api/trips", {
     data: { profileId: userId, profile: validProfile(), user_id: sessionId, sessionId },
@@ -419,8 +398,7 @@ test("the API verifies cookie JWTs and updates only the current owner despite fo
   const otherPage = await stranger.newPage();
   await otherPage.goto(new URL("/", page.url()).href);
   await draft(otherPage, saved.forms[0].user_id);
-  await otherPage.getByRole("button", { name: "Save & discover places", exact: true }).click();
-  await returnToProfile(otherPage);
+  await otherPage.getByRole("button", { name: "Save travel profile", exact: true }).click();
   await expect(
     otherPage.getByRole("heading", { name: "Your travel profile is ready." }),
   ).toBeVisible();
@@ -453,8 +431,7 @@ test("the API verifies cookie JWTs and updates only the current owner despite fo
 test("leaked row identifiers and answers cannot authenticate or refresh a session", async ({
   page,
 }) => {
-  await page.getByRole("button", { name: "Save & discover places", exact: true }).click();
-  await returnToProfile(page);
+  await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Your travel profile is ready." })).toBeVisible();
   const before = await state(page);
   const leaked = before.forms[0];
@@ -473,8 +450,7 @@ test("leaked row identifiers and answers cannot authenticate or refresh a sessio
 });
 
 test("a signed but expired access token cannot reach storage", async ({ page, browser }) => {
-  await page.getByRole("button", { name: "Save & discover places", exact: true }).click();
-  await returnToProfile(page);
+  await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Your travel profile is ready." })).toBeVisible();
   const before = await state(page);
   const cookie = (await page.context().cookies()).find((value) =>
@@ -509,8 +485,7 @@ test("a signed but expired access token cannot reach storage", async ({ page, br
 });
 
 test("a tampered cookie JWT cannot establish another user's identity", async ({ page }) => {
-  await page.getByRole("button", { name: "Save & discover places", exact: true }).click();
-  await returnToProfile(page);
+  await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Your travel profile is ready." })).toBeVisible();
   const cookie = (await page.context().cookies()).find((value) =>
     value.name.endsWith("-auth-token"),
@@ -531,8 +506,7 @@ test("a tampered cookie JWT cannot establish another user's identity", async ({ 
 });
 
 async function saveFirst(page: Page) {
-  await page.getByRole("button", { name: "Save & discover places", exact: true }).click();
-  await returnToProfile(page);
+  await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Your travel profile is ready." })).toBeVisible();
   return (await (await page.request.get("/api/trips")).json()).profile;
 }
@@ -562,7 +536,7 @@ test("legacy v1 answers require confirmation and migrate without trusting their 
   expect(migrated?.profile).toEqual(validProfile());
   await page.reload();
   await expect(
-    page.getByRole("button", { name: "Save & discover places", exact: true }),
+    page.getByRole("button", { name: "Save travel profile", exact: true }),
   ).toBeEnabled();
   await expect(page.getByRole("heading", { name: "Choose which answers to use" })).toHaveCount(0);
   const saved = await saveFirst(page);
@@ -589,8 +563,7 @@ test("another owner's draft is kept separately and never applied to the current 
   expect((await storedDrafts(page)).find((entry) => entry.revision === other.revision)).toEqual(
     other,
   );
-  await page.getByRole("button", { name: "Save & discover places", exact: true }).click();
-  await returnToProfile(page);
+  await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Your travel profile is ready." })).toBeVisible();
   expect((await state(page)).forms[0].json).toEqual(saved.answers);
   expect((await storedDrafts(page)).find((entry) => entry.revision === other.revision)).toEqual(
@@ -618,16 +591,15 @@ test("a changed database baseline warns and blocks Save until the older draft is
   await page.reload();
   await expect(page.getByText(/saved version changed since this draft began/)).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Save & discover places", exact: true }),
+    page.getByRole("button", { name: "Save travel profile", exact: true }),
   ).toBeDisabled();
   expect((await state(page)).forms[0].json.additionalInstructions).toBe("Newer saved version");
   await page.getByRole("button", { name: "Resume unfinished answers", exact: true }).click();
   await expect(
-    page.getByRole("button", { name: "Save & discover places", exact: true }),
+    page.getByRole("button", { name: "Save travel profile", exact: true }),
   ).toBeEnabled();
   expect((await latestDraft(page))?.baseline?.updatedAt).toBe(current.updatedAt);
-  await page.getByRole("button", { name: "Save & discover places", exact: true }).click();
-  await returnToProfile(page);
+  await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Your travel profile is ready." })).toBeVisible();
   expect((await state(page)).forms[0].json.additionalInstructions).toBe("Older local edits");
 });
@@ -644,7 +616,7 @@ test("a failed first write leaves a draft attached to the verified identity for 
         })
       : route.continue(),
   );
-  await page.getByRole("button", { name: "Save & discover places", exact: true }).click();
+  await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
   await expect(page.getByRole("main").getByRole("alert")).toContainText("Simulated failed write");
   const owner = (await state(page)).users[0].id;
   expect((await state(page)).forms).toHaveLength(0);
@@ -652,10 +624,9 @@ test("a failed first write leaves a draft attached to the verified identity for 
   await page.unroute("**/api/trips");
   await page.reload();
   await expect(
-    page.getByRole("button", { name: "Save & discover places", exact: true }),
+    page.getByRole("button", { name: "Save travel profile", exact: true }),
   ).toBeEnabled();
-  await page.getByRole("button", { name: "Save & discover places", exact: true }).click();
-  await returnToProfile(page);
+  await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Your travel profile is ready." })).toBeVisible();
   expect((await state(page)).attempts).toBe(1);
   expect((await state(page)).forms[0].user_id).toBe(owner);
@@ -683,7 +654,7 @@ test("an older Save response cannot erase newer edits from another tab", async (
   });
   const second = await page.context().newPage();
   try {
-    await page.getByRole("button", { name: "Save & discover places", exact: true }).click();
+    await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
     await savedOnServer;
     await second.goto(new URL("/", page.url()).href);
     await second.getByRole("button", { name: "Resume unfinished answers", exact: true }).click();
@@ -727,7 +698,7 @@ test("corrupt records are reported without discarding valid drafts, and blocked 
   await page.reload();
   await expect(page.getByText(/unreadable draft was kept/)).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Save & discover places", exact: true }),
+    page.getByRole("button", { name: "Save travel profile", exact: true }),
   ).toBeEnabled();
   await saveFirst(page);
   await page.evaluate(() => {
@@ -748,12 +719,11 @@ test("corrupt records are reported without discarding valid drafts, and blocked 
         })
       : route.continue(),
   );
-  await page.getByRole("button", { name: "Save & discover places", exact: true }).click();
+  await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
   await expect(page.getByRole("main").getByRole("alert")).toContainText("Temporary save failure");
   await expect(page.getByText("Memory-only changes", { exact: true })).toBeVisible();
   await page.unroute("**/api/trips");
-  await page.getByRole("button", { name: "Save & discover places", exact: true }).click();
-  await returnToProfile(page);
+  await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Your travel profile is ready." })).toBeVisible();
   expect((await state(page)).forms[0].json.additionalInstructions).toBe("Memory-only changes");
 });
@@ -798,7 +768,7 @@ test("Auth rejecting an old identity preserves its owned edits until explicit re
     "Retained owned edits after identity loss",
   );
   await page.getByRole("button", { name: "Review my profile", exact: true }).click();
-  await page.getByRole("button", { name: "Save & discover places", exact: true }).click();
+  await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
   await expect(page.getByRole("main").getByRole("alert")).toContainText("previous browser session");
   expect((await state(page)).attempts).toBe(1);
   expect((await latestDraft(page))?.ownerId).toBe(original.id);
@@ -822,14 +792,14 @@ test("a failed lookup after first sign-in keeps its owner and requires retry bef
   page,
 }) => {
   await page.request.post(`${SERVICE}/__test/failure`, { data: { read: true } });
-  await page.getByRole("button", { name: "Save & discover places", exact: true }).click();
+  await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "Retry opening profile", exact: true }),
   ).toBeVisible({ timeout: 15_000 });
   const owner = (await state(page)).users[0].id;
   expect((await latestDraft(page))?.ownerId).toBe(owner);
   expect((await state(page)).forms).toHaveLength(0);
-  await page.getByRole("button", { name: "Save & discover places", exact: true }).click();
+  await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
   expect((await state(page)).attempts).toBe(1);
   expect((await state(page)).forms).toHaveLength(0);
   await page.request.post(`${SERVICE}/__test/failure`, { data: { read: false } });
@@ -839,10 +809,9 @@ test("a failed lookup after first sign-in keeps its owner and requires retry bef
   await page.getByRole("button", { name: "Retry opening profile", exact: true }).click();
   expect((await readBack).status()).toBe(200);
   await expect(
-    page.getByRole("button", { name: "Save & discover places", exact: true }),
+    page.getByRole("button", { name: "Save travel profile", exact: true }),
   ).toBeEnabled();
-  await page.getByRole("button", { name: "Save & discover places", exact: true }).click();
-  await returnToProfile(page);
+  await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Your travel profile is ready." })).toBeVisible();
   expect((await state(page)).attempts).toBe(1);
   expect((await state(page)).forms[0].user_id).toBe(owner);

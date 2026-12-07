@@ -1,9 +1,3 @@
-.personalisedReason {
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px solid #dce3dc;
-}
-
 .dashboard {
   --sidebar-width: 248px;
   display: grid;
@@ -17,17 +11,6 @@
   min-height: 100svh;
   place-items: center;
   color: var(--muted);
-  padding: 24px;
-  text-align: center;
-}
-
-.loading > div {
-  max-width: 44rem;
-}
-
-.loading p {
-  margin: 18px auto;
-  line-height: 1.6;
 }
 
 .sidebar {

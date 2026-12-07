@@ -29,6 +29,12 @@ A custom `SAVE_RATE_LIMIT_REDIS_*` pair takes precedence. If either custom
 variable is present, both must be valid; values from different pairs are never
 mixed. The read-only token, TCP `REDIS_URL` and `KV_URL` are not used.
 
+Production `main` at `9f85acb` predates the `KV_REST_API_*` fallback. Keep its
+explicit `SAVE_RATE_LIMIT_REDIS_URL` / `SAVE_RATE_LIMIT_REDIS_TOKEN` pair, pointing
+to the existing Upstash REST endpoint and write token, plus
+`SAVE_RATE_LIMIT_STORE=redis`. Production profile saving depends on that pair.
+The hosted database and existing retention schedule are preserved during cleanup.
+
 Limits/window values must be integers from 1 to 86400. All instances must use the
 same configuration and Redis namespace. Redis increments and expiry run together
 in one atomic Lua script. Use a dedicated Redis deployment/database for this app

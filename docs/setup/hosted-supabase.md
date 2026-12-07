@@ -47,52 +47,62 @@ That initial issue #24 verification covered the hosted database and the local
 application. The subsequent Vercel connection is recorded below. A valid signed
 JWT was not held until expiry during the initial run.
 
-## Verified Vercel connection — 7 December 2026
+## Main deployment and approved cleanup — 7 December 2026
 
-The existing [wayfarersai application](https://wayfarersai.vercel.app/) now uses
-the hosted Supabase project above and the free **wayfarers-save-limiter** Upstash
-Redis database in Singapore (`sin1`). The database is connected to the existing
-`nusc-o-week/wayfarersai` project for Production and Preview; no replacement
-Vercel or Supabase project was created.
+The existing [wayfarersai application](https://wayfarersai.vercel.app/) uses
+`main` at `9f85acb333ea7a5f5cf18a9e5eda4235c63b868d`, with the existing hosted
+Supabase project and free **wayfarers-save-limiter** Upstash Redis database in
+Singapore (`sin1`). Production branch tracking remains `main`; no research
+branch is merged into main. Main saves profiles and displays sample recommendations.
 
-| Setting | Verified value |
-| --- | --- |
-| Production deployment | [EFjxZzjh36g9w5AMbpin5hs4amzv](https://vercel.com/nusc-o-week/wayfarersai/EFjxZzjh36g9w5AMbpin5hs4amzv), Ready |
-| Application revision | `a6eecba90d1249d3030d0517589e1104d13f694c` on `stage-2.1-2.2-AI-research` |
-| Release method | Explicitly approved preview promotion, rebuilt with Production variables |
-| Production branch tracking | Still `feature/stage-1-final`; no Git merge was performed |
-| Supabase configuration | Public URL and publishable key in Production and Preview; no privileged application key |
-| Save limiter | `SAVE_RATE_LIMIT_STORE=redis`; integration-managed Secret `KV_REST_API_URL` / `KV_REST_API_TOKEN` pair |
-| Gemini configuration | `GEMINI_API_KEY` as a Secret in each environment; `GEMINI_MODEL` configured for both |
-| Function execution | Fluid Compute enabled; recommendation route declares a 90-second maximum |
+The unchanged current production deployment is
+[AdVgpBVZv8epSwcaYmGV5vqXnUcr](https://vercel.com/nusc-o-week/wayfarersai/AdVgpBVZv8epSwcaYmGV5vqXnUcr).
+No rebuild or promotion was needed: the approved scope changes remove Preview
+backend configuration while preserving Production values. The later request to
+keep Gemini variables also removed the reason for the proposed main rebuild.
 
-The deployed browser saved a fictional Singapore profile, generated live
-recommendations, restored the saved profile, changed its budget to Premium,
-saved again, and restored that change after a full reload under the same owner
-UUID. Recommendations also survived refresh. Hosted storage confirmed exactly
-two generation attempts for the two distinct inputs, with no additional attempt
-from the reloads.
+The approved backend environment policy is Production-only Supabase and Redis
+access for future deployments. Keep the public Supabase URL/publishable key,
+`SAVE_RATE_LIMIT_STORE=redis`, the integration-managed Redis settings, and main's
+explicit `SAVE_RATE_LIMIT_REDIS_URL` / `SAVE_RATE_LIMIT_REDIS_TOKEN` Secret aliases.
+Main does not support the newer `KV_REST_API_*` fallback, so the aliases are required.
+Future previews require a separately reviewed staging backend. Local `.env.local`
+stays unchanged and can still connect local development to hosted Supabase.
 
-The public production origin separately passed the hosted verifier: save, edit,
-reload, exact relational mappings, two-owner isolation, forged ownership,
-denied direct writes/private helpers and denied missing/invalid credentials.
-Eleven concurrent saves for a fresh synthetic owner yielded ten successful saves
-and one HTTP 429. Real Gemini generation, overlapping-request protection,
-persistent cache reuse and recommendation isolation passed on that origin.
+The owner chose to retain hosted Gemini variables and the three reviewed research
+deployment artifacts. Those existing builds retain their original configuration
+and can still access their backend; changing scopes only affects future builds.
+Main does not call Gemini. Existing Supabase accounts, Forms, generations, private
+attempt records, shared Locations and the 90-day Cron policy are preserved.
+The ninth migration remains recorded; current main does not use its AI storage.
 
-All four synthetic accounts (one browser account and three operational-test
-accounts) were removed using exact UUID/marker guards. Their Forms, generations
-and attempt records cascaded; the existing unrelated profile was preserved.
-Temporary credential-import files were removed, and the original ignored
-`.env.local` was preserved. Reports remain under ignored `test-results/`.
+The former live AI flow is described in the [archived experiment](../stage-2/live-recommendations.md).
+Anonymous sessions belong to their browser origin: localhost, preview and the
+production domain do not automatically share saved profiles. Supabase itself
+is selected by environment variables, not linked to a Git branch.
 
-Lint, typecheck, 187 unit tests and the production build passed for this revision.
-No schema migration or package dependency was added by the Vercel connection.
-Future pushes to the tracked production branch still trigger production builds;
-research-branch pushes create previews and need the chosen release process.
-Anonymous sessions belong to their browser origin, so localhost and deployed
-URLs do not automatically share saved profiles. Existing browser drafts were
-preserved for the traveller to review and save.
+### Cleanup verification
+
+After the scope changes, the public main origin passed the hosted verifier:
+save, edit, reload, exact relational mappings, two-owner isolation, forged-owner
+protection, denied direct mutations/private helpers, and denied missing or invalid
+credentials. Eleven concurrent saves by a dedicated synthetic owner returned
+ten successes and one HTTP 429. No Gemini request was made.
+
+The three new synthetic accounts were removed in a transaction guarded by their
+exact UUIDs, creation time and this run's unique profile marker. Before/after
+checksums matched for the four pre-existing Auth accounts and Forms, five
+recommendation generations and five attempt records. Shared Locations were not
+deleted, and the existing daily retention job remains active and unchanged.
+The non-secret run report is under ignored
+`test-results/hosted-supabase/4badc6f8-53da-4a1d-a887-27fa1d0cd947.json`.
+
+The cleaned research code passed lint, TypeScript, production build, 173 unit
+tests, 171 disposable database tests, 32 browser tests (four existing viewport
+skips), and all 25 authentication browser tests. The standalone Stage 2.2 runner
+also validated all four fixtures offline without loading credentials or calling
+Gemini. The applied migrations, database tests, Redis support and Stage 2.1–2.2
+provider/contract/evaluation files are preserved.
 
 ## Does a laptop need to run 24/7?
 
@@ -237,11 +247,8 @@ only those synthetic users from Authentication → Users. Their owned Forms and
 children cascade; shared Location values remain. Do not run the localhost suite
 against the hosted project or remove its localhost-only cleanup guard.
 
-To include a real Gemini generation for a synthetic Singapore profile, append
-`--recommendations` to that verification command. This makes a real model request.
-It also checks overlapping requests, persistent cache reuse and generation owner
-isolation. The ordinary command does not call Gemini. Remove only the synthetic
-accounts identified by that run's report after verification.
+The verifier checks profile storage and security only; it never calls Gemini.
+The former `--recommendations` option has been removed with the website experiment.
 
 ## 6. Configure the deployed app
 
@@ -263,24 +270,24 @@ Keep the Redis token server-only. Production defaults to Redis; without a workin
 shared limiter, saves return HTTP 503. Explicit memory mode supports only one
 persistent application process, not serverless instances or multiple replicas.
 
-The Vercel Upstash integration can instead supply its Secret
-`KV_REST_API_URL` / `KV_REST_API_TOKEN` pair to Production and Preview. Keep
-`SAVE_RATE_LIMIT_STORE=redis` and leave both custom Redis variables unset when
-using that pair. A partial custom pair fails closed. Configure `GEMINI_API_KEY`
-as a Secret and `GEMINI_MODEL` for each environment that serves live AI.
+The research branch also supports the integration-managed Secret
+`KV_REST_API_URL` / `KV_REST_API_TOKEN` pair when neither custom variable is set.
+Production main requires the explicit custom pair above. Keep the existing Redis
+resource connected to Production only; future Preview backends require separate setup.
+The retained hosted Gemini variables are unused by main and the cleaned research UI.
 
 After redeploying, repeat the save, edit, reload and owner-isolation checks at the
 deployed URL. See [save limiter configuration](../operations/profile-retention.md#save-limit).
 
 The hosted verifier keeps its localhost guard by default. To test only the
-verified Wayfarers deployed origins, explicitly opt in:
+verified Wayfarers production origin, explicitly opt in:
 
 ```sh
-npm run supabase:verify:hosted -- --project-ref sxuntktatnbruanxukvo --app-url https://wayfarersai.vercel.app --deployed --save-limits --recommendations
+npm run supabase:verify:hosted -- --project-ref sxuntktatnbruanxukvo --app-url https://wayfarersai.vercel.app --deployed --save-limits
 ```
 
 This creates three synthetic accounts, makes eleven concurrent saves under a
-dedicated owner to check the default Redis limit, and makes a real Gemini request.
+dedicated owner to check the default Redis limit. It makes no Gemini request.
 The same origin/cookie checks exercise the deployed server. Review the ignored
 report and remove only that run's marked accounts afterward. It never accepts an
 arbitrary deployment host or a privileged application key.

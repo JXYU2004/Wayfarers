@@ -212,7 +212,7 @@ test("four steps validate, preserve answers, review, edit and report unconfigure
   const submitted = page.waitForRequest(
     (request) => request.url().endsWith("/api/trips") && request.method() === "POST",
   );
-  await page.getByRole("button", { name: "Save & discover places", exact: true }).click();
+  await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
   expect((await submitted).postDataJSON().profile).toEqual({
     ...validProfile(),
     travellers: 3,
@@ -249,7 +249,7 @@ test("four steps validate, preserve answers, review, edit and report unconfigure
   );
   await expect(page.getByRole("heading", { name: "Your travel profile is ready." })).toHaveCount(0);
   await expect(
-    page.getByRole("button", { name: "Save & discover places", exact: true }),
+    page.getByRole("button", { name: "Save travel profile", exact: true }),
   ).toBeEnabled();
   expect(pageErrors).toEqual([]);
 });
@@ -272,7 +272,7 @@ test("throttled save retains drafts across refresh, then retries with duplicate 
     }),
   );
   await page.goto("/");
-  await page.getByRole("button", { name: "Save & discover places", exact: true }).click();
+  await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
   await expect(page.getByRole("main").getByRole("alert")).toContainText("Please try again");
   await expect(page.getByRole("heading", { name: "Review your trip" })).toBeVisible();
   expect((await latestDraft(page))?.profile).toEqual(validProfile());
@@ -295,19 +295,25 @@ test("throttled save retains drafts across refresh, then retries with duplicate 
       }),
     });
   });
-  await page.getByRole("button", { name: "Save & discover places", exact: true }).dblclick();
+  await page.getByRole("button", { name: "Save travel profile", exact: true }).dblclick();
   await expect(page.getByRole("button", { name: "Saving profile…", exact: true })).toBeDisabled();
-  await expect(page).toHaveURL(/\/recommendations$/);
-  await expect(page.getByRole("heading", { name: "We couldn’t open your discoveries" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your travel profile is ready." })).toBeVisible();
   expect(requests).toBe(1);
-  await expect(page.getByRole("link", { name: "Trip preferences", exact: true })).toBeVisible();
+  await expect(
+    page
+      .getByText(
+        "Your profile is saved in this browser. Clearing site data may delete your saved profile.",
+        { exact: true },
+      )
+      .first(),
+  ).toBeVisible();
   expect(await storedDrafts(page)).toEqual([]);
   await noOverflow(page);
   await page.screenshot({
     path: `test-results/${testInfo.project.name}-success.png`,
     fullPage: true,
   });
-  await page.getByRole("link", { name: "Trip preferences", exact: true }).click();
+  await page.getByRole("button", { name: "Reset answers", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Trip details" })).toBeVisible();
   await expect(page.locator("#startingLocation")).toHaveValue("");
 });
