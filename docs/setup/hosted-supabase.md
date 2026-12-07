@@ -4,6 +4,50 @@ Stage 1 already includes the Supabase migrations and application integration.
 This guide connects the app to a hosted Supabase project. The migration steps
 assume a **new, empty project**.
 
+## Verified Wayfarers project — issue #24
+
+Hosted setup was completed and checked on **7 December 2026**:
+
+| Setting | Verified value |
+| --- | --- |
+| Organization / project | Wayfarers / Wayfarers |
+| Dashboard | [Wayfarers Supabase project](https://supabase.com/dashboard/project/sxuntktatnbruanxukvo) |
+| Project reference | `sxuntktatnbruanxukvo` |
+| API URL | `https://sxuntktatnbruanxukvo.supabase.co` |
+| Plan / region | Free / Singapore (`ap-southeast-1`) |
+| Database | PostgreSQL 17; all eight migrations below applied and recorded |
+| Authentication | Anonymous sign-ins enabled; owner sessions required for private data |
+| Retention | `wayfarers-profile-retention`, daily at 03:17 UTC (11:17 Singapore), batch 100 |
+
+The project was empty before migration. All seven public application tables have
+RLS enabled, no `anon` SELECT grant, and no direct authenticated write grants.
+The private helper and legacy schemas are inaccessible through the Data API.
+The administrator retention preview found zero eligible records. A temporary
+Cron job successfully executed the dry-run helper and removed itself; the daily
+job remains active with the repository's existing 90-day retention policy.
+The daily command was also executed manually after test cleanup and returned
+zero eligible/deleted records.
+
+The ignored `.env.local` uses this project's URL and publishable key with the
+local memory limiter. Existing Gemini settings were preserved. No database
+password, access token, secret key or service-role key belongs in Git.
+
+Real hosted checks passed through Next.js and Supabase Auth/PostgREST: first
+save, replacement with the same owner UUID, reload, relational row counts,
+two-owner isolation, forged ownership, denied direct mutations/private helpers,
+and denied missing/invalid credentials. The browser survey separately passed
+save, edit, save again and restoration after refresh. The three synthetic accounts
+and their owned records were removed after verification; shared Location values
+remain, as required by the existing retention policy.
+
+Repository lint, TypeScript checks, all 170 unit tests and the production build
+passed with the hosted configuration. No application implementation was changed.
+
+This verifies the hosted database and the local application connected to it.
+The existing Vercel deployment was not changed. Connecting a deployed app still
+requires the environment/Redis configuration and deployed-origin checks in
+section 6. A valid signed JWT was not held until expiry during this run.
+
 ## Does a laptop need to run 24/7?
 
 **No, once both the app and its services are hosted.** Supabase runs the database
@@ -36,12 +80,12 @@ See [Supabase anonymous sign-ins](https://supabase.com/docs/guides/auth/auth-ano
 
 ## 3. Apply the repository migrations
 
-From the `Wayfarers` directory, run:
+From the `Wayfarers` directory, run these commands with the verified CLI version:
 
 ```sh
-npx supabase@latest login
-npx supabase@latest link YOUR_PROJECT_REF
-npx supabase@latest db push --remote --dry-run
+npx supabase@3.5.0 login
+npx supabase@3.5.0 link YOUR_PROJECT_REF
+npx supabase@3.5.0 db push --remote --dry-run
 ```
 
 Replace `YOUR_PROJECT_REF` with the reference in your dashboard URL:
@@ -63,8 +107,8 @@ migrations in order:
 Apply them, then check the hosted migration history:
 
 ```sh
-npx supabase@latest db push --remote
-npx supabase@latest migration list --remote
+npx supabase@3.5.0 db push --remote
+npx supabase@3.5.0 migration list --remote
 ```
 
 Use the files in `supabase/migrations/`; the SQL under `supabase/reference/` is
@@ -84,7 +128,8 @@ Use the project's **Connect** dialog to obtain its URL and publishable key. The
 key must begin with `sb_publishable_` for this application's configuration check.
 See [Supabase API keys](https://supabase.com/docs/guides/getting-started/api-keys).
 
-Create `.env.local` in the repository root:
+Add these settings to `.env.local` in the repository root, preserving existing
+settings such as the Gemini experiment configuration:
 
 ```dotenv
 NEXT_PUBLIC_SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
@@ -115,6 +160,31 @@ API using two real users, including denied cross-owner reads and direct mutation
 see the [hosted security verification](../database/form-integration.md#security-sanity-check).
 The automated localhost integration suite rejects hosted project URLs and is not
 a hosted verification command.
+
+### Repeat the hosted verification
+
+With the intended hosted URL and publishable key in `.env.local`, run the local
+application in one terminal:
+
+```sh
+npm run dev -- --hostname 127.0.0.1 --port 3214
+```
+
+In another terminal, explicitly confirm the target project reference:
+
+```sh
+npm run supabase:verify:hosted -- --project-ref sxuntktatnbruanxukvo --app-url http://127.0.0.1:3214
+```
+
+The command refuses a mismatched hosted URL and uses only the publishable key
+and two new anonymous-user sessions. It exercises the real local Next.js API and
+hosted Data API without a privileged application key. It writes a non-secret
+report under ignored `test-results/hosted-supabase/`, including the unique marker
+and synthetic account UUIDs. It does not delete accounts: after inspecting the
+report and matching each Form's `styleNotes` marker, an administrator can remove
+only those synthetic users from Authentication → Users. Their owned Forms and
+children cascade; shared Location values remain. Do not run the localhost suite
+against the hosted project or remove its localhost-only cleanup guard.
 
 ## 6. Configure the deployed app
 
