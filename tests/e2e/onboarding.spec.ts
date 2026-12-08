@@ -29,6 +29,8 @@ test("country dropdown filters below the input and supports selection and keyboa
   await start(page);
   await expect(page.locator("#tripName")).toHaveAttribute("placeholder", "e.g. Japan Trip");
   const input = page.getByRole("combobox", { name: "Destinationsrequired" });
+  await input.fill("apan");
+  await expect(page.getByText("No matching countries.", { exact: true })).toBeVisible();
   await input.fill("jap");
   const list = page.getByRole("listbox", { name: "Countries" });
   await expect(list.getByRole("option")).toHaveText(["Japan"]);
@@ -39,15 +41,10 @@ test("country dropdown filters below the input and supports selection and keyboa
   await expect(page.getByRole("button", { name: "Remove Japan", exact: true })).toBeVisible();
   await expect(list).toBeHidden();
   await input.fill("ind");
-  await expect(list.getByRole("option")).toHaveText([
-    "British Indian Ocean Territory",
-    "India",
-    "Indonesia",
-  ]);
+  await expect(list.getByRole("option")).toHaveText(["India", "Indonesia"]);
   await input.press("ArrowDown");
   await input.press("ArrowDown");
-  await input.press("ArrowDown");
-  await expect(input).toHaveAttribute("aria-activedescendant", "country-option-2");
+  await expect(input).toHaveAttribute("aria-activedescendant", "country-option-1");
   await input.press("Enter");
   await expect(page.getByRole("button", { name: "Remove Indonesia", exact: true })).toBeVisible();
   await input.fill("jap");
@@ -63,6 +60,41 @@ test("country dropdown filters below the input and supports selection and keyboa
   await input.press("Tab");
   await expect(list).toBeHidden();
   await noOverflow(page);
+});
+
+test("Tab accepts the first country suggestion or highlighted option without trapping focus", async ({
+  page,
+}) => {
+  await start(page);
+  const input = page.getByRole("combobox", { name: "Destinationsrequired" });
+  const list = page.getByRole("listbox", { name: "Countries" });
+  await input.fill("aus");
+  await expect(list.getByRole("option")).toHaveText(["Australia", "Austria"]);
+  await input.press("Tab");
+  await expect(
+    page.getByRole("button", { name: "Remove Australia", exact: true }),
+  ).toBeVisible();
+  await expect(input).not.toBeFocused();
+  await expect(input).toHaveValue("");
+  await expect(list).toBeHidden();
+  await input.fill("ind");
+  await input.press("ArrowDown");
+  await input.press("ArrowDown");
+  await input.press("Tab");
+  await expect(page.getByRole("button", { name: "Remove Indonesia", exact: true })).toBeVisible();
+  await expect(input).not.toBeFocused();
+  await expect(page.locator(".destination-tag")).toHaveCount(2);
+  await input.click();
+  await input.press("Tab");
+  await expect(page.locator(".destination-tag")).toHaveCount(2);
+  await input.fill("Invented country");
+  await input.press("Tab");
+  await expect(input).not.toBeFocused();
+  await expect(page.locator(".destination-tag")).toHaveCount(2);
+  await input.fill("jap");
+  await input.press("Shift+Tab");
+  await expect(input).not.toBeFocused();
+  await expect(page.locator(".destination-tag")).toHaveCount(2);
 });
 
 test("trip name comes first and destinations accept only catalogue countries", async ({ page }) => {

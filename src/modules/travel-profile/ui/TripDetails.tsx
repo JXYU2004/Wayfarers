@@ -15,7 +15,7 @@ export function TripDetails({ profile, update, errors }: StepProps) {
   const matchingCountries = countries.filter(
     (country) =>
       !profile.destinations.includes(country) &&
-      country.toLowerCase().includes(destination.trim().toLowerCase()),
+      country.toLowerCase().startsWith(destination.trim().toLowerCase()),
   );
   useEffect(() => {
     if (countriesOpen && activeCountry >= 0)
@@ -61,6 +61,15 @@ export function TripDetails({ profile, update, errors }: StepProps) {
       addDestination(
         countriesOpen && activeCountry >= 0 ? matchingCountries[activeCountry] : destination,
       );
+    } else if (
+      event.key === "Tab" &&
+      !event.shiftKey &&
+      countriesOpen &&
+      destination.trim() &&
+      matchingCountries.length
+    ) {
+      // Accept the suggestion without preventing normal forward Tab navigation.
+      addDestination(matchingCountries[activeCountry >= 0 ? activeCountry : 0]);
     }
   }
   return (

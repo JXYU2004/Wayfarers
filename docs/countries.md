@@ -22,8 +22,11 @@ validation. A database test compares every name against the migration's seed lis
 Maintain both in a reviewed migration when the catalogue changes. Never rename a
 referenced country without updating Destination and Form JSON together.
 
-The themed combobox filters countries as the user types and opens below the input,
-with arrow-key navigation, Enter selection and Escape dismissal. It keeps the existing destination tags/add/remove flow.
+The themed combobox matches country-name prefixes (ignoring case and surrounding
+spaces) as the user types and opens below the input,
+with arrow-key navigation, Enter selection and Escape dismissal. Tab accepts the
+highlighted option (or first match) for a nonempty search and advances focus;
+empty searches and Shift+Tab do not autocomplete. It keeps the existing destination tags/add/remove flow.
 Only exact country matches (ignoring typed case and surrounding whitespace) can be
 added; storage uses the catalogue spelling. Commas are part of country names.
 Starting/ending locations remain free text. Legacy unsupported draft destinations
