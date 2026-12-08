@@ -100,6 +100,11 @@ test("returning without unfinished answers restores the complete Form and saves 
   expect(response.headers()["cache-control"]).toContain("no-store");
   expect(await response.json()).toEqual({ profile: canonical });
   await expect(page.getByRole("heading", { name: "Review your trip" })).toBeVisible();
+  await page.getByRole("button", { name: "Step 1: Trip", exact: true }).click();
+  for (const name of ["Step 2: Interests", "Step 3: Style", "Step 4: Preferences"])
+    await expect(page.getByRole("button", { name, exact: true })).toBeEnabled();
+  await page.getByRole("button", { name: "Step 4: Preferences", exact: true }).click();
+  await page.getByRole("button", { name: "Review my profile", exact: true }).click();
   await page.getByRole("button", { name: "Edit Practical preferences", exact: true }).click();
   await expect(page.locator("#visitedPlaces")).toHaveValue(answers.visitedPlaces);
   await expect(page.locator("#avoidActivities")).toHaveValue(answers.avoidActivities);
@@ -129,6 +134,7 @@ for (const source of ["draft", "saved"] as const) {
         saved.id,
         { id: saved.id, createdAt: saved.createdAt, updatedAt: saved.updatedAt },
         0,
+        3,
       ),
     );
     const untouchedDraft = await latestDraft(page);
@@ -148,6 +154,9 @@ for (const source of ["draft", "saved"] as const) {
       await expect(page.locator("#startingLocation")).toBeEnabled();
       await expect(page.locator("#startingLocation")).toHaveValue("Unfinished local answer");
       await expect(page.locator("#returnDate")).toHaveValue("");
+      await expect(
+        page.getByRole("button", { name: "Step 4: Preferences", exact: true }),
+      ).toBeEnabled();
       expect(await latestDraft(page)).not.toBeNull();
     } else {
       await page.setViewportSize({ width: 390, height: 844 });
@@ -158,6 +167,10 @@ for (const source of ["draft", "saved"] as const) {
       await page.getByRole("button", { name: "Load saved version", exact: true }).click();
       await expect(page.getByRole("heading", { name: "Review your trip" })).toBeVisible();
       expect(await storedDrafts(page)).toEqual([]);
+      await page.getByRole("button", { name: "Step 1: Trip", exact: true }).click();
+      await expect(
+        page.getByRole("button", { name: "Step 4: Preferences", exact: true }),
+      ).toBeEnabled();
       await page.reload();
       await expect(page.getByRole("heading", { name: "Review your trip" })).toBeVisible();
       await expect(page.getByRole("heading", { name: "Choose which answers to use" })).toHaveCount(
@@ -177,11 +190,17 @@ test("a reset draft still requires a choice even when all local answers are defa
   const before = await state(page);
   await page.getByRole("button", { name: "Reset answers", exact: true }).click();
   await expect.poll(async () => (await latestDraft(page))?.profile.startingLocation).toBe("");
+  expect(await latestDraft(page)).toMatchObject({ step: 0, furthestStep: 0 });
+  for (const name of ["Step 2: Interests", "Step 3: Style", "Step 4: Preferences"])
+    await expect(page.getByRole("button", { name, exact: true })).toBeDisabled();
   await page.reload();
   await expect(page.getByRole("heading", { name: "Choose which answers to use" })).toBeVisible();
   await page.getByRole("button", { name: "Resume unfinished answers", exact: true }).click();
   await expect(page.locator("#startingLocation")).toBeEnabled();
   await expect(page.locator("#startingLocation")).toHaveValue("");
+  for (const name of ["Step 2: Interests", "Step 3: Style", "Step 4: Preferences"])
+    await expect(page.getByRole("button", { name, exact: true })).toBeDisabled();
+  expect(await latestDraft(page)).toMatchObject({ step: 0, furthestStep: 0 });
   expect((await state(page)).forms).toEqual(before.forms);
 });
 

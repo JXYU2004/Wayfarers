@@ -1,0 +1,68 @@
+{
+  "categories": {
+    "nature_and_scenery": [
+      {
+        "place_name": "Kyoto Botanical Gardens, Kyoto",
+        "tags": ["Gardens", "Nature"],
+        "description": "A botanical garden with paths through planted landscapes and plant collections.",
+        "personalised_reason": "Garden paths suit your strong nature interest and moderate walking preference during your Kyoto stay."
+      }
+    ],
+    "food_and_drinks": [
+      {
+        "place_name": "Nishiki Market, Kyoto",
+        "tags": ["Food", "Market", "Local experiences"],
+        "description": "A covered market street with food shops and stalls in central Kyoto.",
+        "personalised_reason": "Your starred food interest makes this a good lunch stop; check ingredients with vendors for vegetarian options."
+      }
+    ],
+    "culture_and_heritage": [
+      {
+        "place_name": "Nijo Castle, Kyoto",
+        "tags": ["History", "Architecture"],
+        "description": "A historic castle complex with palace buildings and gardens.",
+        "personalised_reason": "Historic architecture matches your starred culture interest and offers a gentler visit during your return to Kyoto."
+      }
+    ],
+    "attractions_and_sightseeing": [
+      {
+        "place_name": "Nijo Castle, Kyoto",
+        "tags": ["Landmark", "Photography"],
+        "description": "A historic Kyoto landmark with palace buildings and gardens.",
+        "personalised_reason": "Historic buildings and gardens suit your culture and photography interests during your return to Kyoto."
+      }
+    ],
+    "adventure_and_activities": [
+      {
+        "place_name": "Kamo River, Kyoto",
+        "tags": ["Walking", "Outdoors"],
+        "description": "A river through Kyoto with riverside paths for walking.",
+        "personalised_reason": "Choose a short riverside walk to suit your moderate walking preference while avoiding strenuous hikes."
+      }
+    ],
+    "shopping_and_entertainment": [
+      {
+        "place_name": "Shinsaibashi-suji Shopping Street, Osaka",
+        "tags": ["Shopping", "Covered arcade"],
+        "description": "A covered shopping street with shops in Osaka's Shinsaibashi district.",
+        "personalised_reason": "An optional browse fits your moderate shopping interest, leaving time for your stronger food and culture interests."
+      }
+    ],
+    "relaxation_and_leisure": [
+      {
+        "place_name": "Kyoto Gyoen National Garden, Kyoto",
+        "tags": ["Park", "Relaxation"],
+        "description": "A spacious public garden surrounding the Kyoto Imperial Palace grounds.",
+        "personalised_reason": "The spacious grounds offer a slower break between cultural visits, fitting your balanced pace and unplanned afternoon."
+      }
+    ],
+    "hidden_gems_and_local_experiences": [
+      {
+        "place_name": "Nishijin district, Kyoto",
+        "tags": ["Neighbourhood", "Textile heritage", "Local experiences"],
+        "description": "A Kyoto district associated with traditional textile weaving.",
+        "personalised_reason": "Local textile heritage combines your starred culture and hidden-gems interests on your return to Kyoto."
+      }
+    ]
+  }
+}
