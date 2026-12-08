@@ -173,7 +173,7 @@ test("waits for saved preferences without flashing sample categories", async ({ 
     await route.fulfill({ json: { profile: confirmedProfile() } });
   });
   await page.goto("/recommendations");
-  await expect(page.getByRole("status")).toHaveText("Loading your saved trip preferences…");
+  await expect(page.getByRole("status")).toHaveText("Opening your discoveries…");
   await expect(page.locator("main")).toHaveAttribute("aria-busy", "true");
   await expect(page.locator("main section")).toHaveCount(0);
   release();
@@ -188,7 +188,7 @@ test("times out a stalled profile request and allows retry", async ({ page }) =>
     // Leave the first request pending so the real browser timeout aborts it.
   });
   await page.goto("/recommendations");
-  await expect(page.getByRole("status")).toHaveText("Loading your saved trip preferences…");
+  await expect(page.getByRole("status")).toHaveText("Opening your discoveries…");
   await expect(page.getByRole("status")).toHaveText(
     "Loading your saved profile took too long. Please try again.",
     { timeout: 25_000 },
