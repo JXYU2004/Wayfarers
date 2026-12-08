@@ -26,6 +26,7 @@ export interface PlaceRecommendation {
 
 export interface RecommendationPreferences {
   favourites: RecommendationCategory[];
+  scores: Partial<Record<RecommendationCategory, number>>;
   destinations: string[];
-  source: "draft" | "sample";
+  source: "saved" | "sample";
 }

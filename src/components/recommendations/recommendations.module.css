@@ -232,6 +232,33 @@
   font-weight: 500;
 }
 
+.profileNotice {
+  margin-top: 12px;
+}
+
+.noticeActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-top: 6px;
+}
+
+.noticeActions a,
+.noticeActions button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  color: var(--forest);
+  background: transparent;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .collectionHeading {
   display: flex;
   align-items: center;
