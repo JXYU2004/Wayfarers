@@ -8,7 +8,7 @@ import type { RecommendationResponse } from "./contract";
 import { prepareRecommendationRequest } from "./request";
 
 const TIMEOUT_MS = 60_000;
-const MAX_OUTPUT_TOKENS = 8_192;
+const MAX_OUTPUT_TOKENS = 4_096;
 const usageFields = [
   "promptTokenCount",
   "candidatesTokenCount",
@@ -71,6 +71,59 @@ function configuration() {
       "GEMINI_MODEL must contain a Gemini API model ID, not credentials or a URL.",
     );
   return { apiKey, model };
+}
+
+async function countFullRequest(
+  apiKey: string,
+  request: {
+    model: string;
+    contents: { role: string; parts: { text: string }[] }[];
+    config: { systemInstruction: string; responseJsonSchema: unknown };
+  },
+) {
+  try {
+    // The SDK's Developer API countTokens interface cannot include generationConfig.
+    // Use the documented REST generateContentRequest envelope to count the same
+    // input, instructions and structured-output schema that generation will use.
+    const response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${request.model}:countTokens`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+        body: JSON.stringify({
+          generateContentRequest: {
+            model: `models/${request.model}`,
+            contents: request.contents,
+            // Match the SDK's string-to-Content conversion, including its role.
+            systemInstruction: {
+              role: "user",
+              parts: [{ text: request.config.systemInstruction }],
+            },
+            generationConfig: {
+              responseMimeType: "application/json",
+              responseJsonSchema: request.config.responseJsonSchema,
+              candidateCount: 1,
+              maxOutputTokens: MAX_OUTPUT_TOKENS,
+            },
+          },
+        }),
+        cache: "no-store",
+        signal: AbortSignal.timeout(15_000),
+      },
+    );
+    if (!response.ok) throw new Error("Token counting failed");
+    const data: unknown = await response.json();
+    const parsed = z
+      .object({ totalTokens: z.number().int().nonnegative().max(1_000_000) })
+      .parse(data);
+    return parsed.totalTokens;
+  } catch {
+    // Never expose request headers, input, credentials or raw provider errors.
+    throw new RecommendationGenerationError(
+      "provider",
+      "We couldn’t check the token budget. Please try again.",
+    );
+  }
 }
 
 function safeUsage(metadata: GenerateContentResponseUsageMetadata | undefined) {
@@ -148,9 +201,28 @@ const blockedReasons = new Set([
 /** Accept a validated TravelProfile; return only the existing Stage 2.1 response. */
 export async function generateRecommendations(
   profile: TravelProfile,
-  options: { onDiagnostics?: (diagnostics: GenerationDiagnostics) => void } = {},
+  options: {
+    beforeGenerate?: (reservationTokens: number) => Promise<void>;
+    onDiagnostics?: (diagnostics: GenerationDiagnostics) => void | Promise<void>;
+  } = {},
 ): Promise<RecommendationResponse> {
   const { apiKey, model } = configuration();
+  const { instructions, input } = prepareRecommendationRequest(profile);
+  const request = {
+    model,
+    contents: [{ role: "user", parts: [{ text: input }] }],
+    config: {
+      systemInstruction: instructions,
+      responseMimeType: "application/json",
+      responseJsonSchema: z.toJSONSchema(recommendationResponseSchema),
+      candidateCount: 1,
+      maxOutputTokens: MAX_OUTPUT_TOKENS,
+      automaticContinuation: false,
+    },
+  };
+  const client = new GoogleGenAI({ apiKey, enterprise: false });
+  if (options.beforeGenerate)
+    await options.beforeGenerate((await countFullRequest(apiKey, request)) + MAX_OUTPUT_TOKENS);
   const started = performance.now();
   let outcome: GenerationDiagnostics["outcome"] = "success";
   let usage: GenerationDiagnostics["usage"];
@@ -158,9 +230,6 @@ export async function generateRecommendations(
   const controller = new AbortController();
 
   try {
-    const { instructions, input } = prepareRecommendationRequest(profile);
-    // Client construction is deferred until configuration is valid and generation is requested.
-    const client = new GoogleGenAI({ apiKey, enterprise: false });
     const deadline = new Promise<never>((_, reject) => {
       timer = setTimeout(() => {
         controller.abort();
@@ -174,15 +243,9 @@ export async function generateRecommendations(
     });
     const response = await Promise.race([
       client.models.generateContent({
-        model,
-        contents: [{ role: "user", parts: [{ text: input }] }],
+        ...request,
         config: {
-          systemInstruction: instructions,
-          responseMimeType: "application/json",
-          responseJsonSchema: z.toJSONSchema(recommendationResponseSchema),
-          candidateCount: 1,
-          maxOutputTokens: MAX_OUTPUT_TOKENS,
-          automaticContinuation: false,
+          ...request.config,
           abortSignal: controller.signal,
           httpOptions: { timeout: TIMEOUT_MS, retryOptions: { attempts: 1 } },
         },
@@ -235,7 +298,7 @@ export async function generateRecommendations(
     throw sanitised;
   } finally {
     clearTimeout(timer);
-    options.onDiagnostics?.({
+    await options.onDiagnostics?.({
       model,
       elapsedMs: Math.round(performance.now() - started),
       outcome,

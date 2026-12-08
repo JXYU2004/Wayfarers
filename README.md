@@ -49,7 +49,7 @@ incompatible with the cutover. Existing deployments need a coordinated write-mai
 window, a backup and a successful dry run before applying these changes.
 
 1. Create a Supabase project and enable **Anonymous Sign-Ins** in Authentication settings.
-2. Apply unapplied migrations in filename order through `20261205010000_form_activity.sql`.
+2. Apply unapplied migrations in filename order through `20261208000000_ai_token_quota.sql`.
    For an existing deployment, follow the [cutover instructions](docs/database/form-schema.md#verification-and-rollout).
 3. Copy `.env.example` to `.env.local` and set `NEXT_PUBLIC_SUPABASE_URL` and
    `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` using the project's publishable key
@@ -64,6 +64,11 @@ for separate connections against a disposable local PostgreSQL cluster. See the
 [authentication guide](docs/stage-1/anonymous-auth.md) for session behavior and the
 [integration verification](docs/database/form-integration.md) for the two security checks.
 Migrations and hosted settings are not applied automatically.
+
+For authenticated AI generation, also configure a server-only Supabase secret key
+and the Gemini key/model. See the [seven-day token allowance guide](docs/stage-2/token-allowance.md).
+Users explicitly generate recommendations from their saved trip profile; each Auth
+identity starts with 30,000 tokens per seven-day period.
 
 ## Experience
 
@@ -171,15 +176,15 @@ See [the personalisation input inventory](docs/stage-1/personalisation-inputs.md
 
 Zod validates every field on the server before insertion, trims text, enforces valid dates, score ranges, unique favourites, enum values and bounded notes. The API accepts payloads up to 32 KiB. It rejects mismatched browser origins and does not return private database errors. Responses are not cached.
 
-| Status          | Meaning                                                                                                                    |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| 200 | Profile created or updated; returns `{ profile: { id, createdAt, updatedAt, answers } }` |
-| 400 / 413 / 415 | Invalid JSON, oversized payload or unsupported content type                                                                |
-| 403             | Browser origin does not match the application origin                                                                       |
-| 401 | Missing or invalid authentication; draft retained |
-| 422             | Invalid profile; includes field errors                                                                                     |
-| 503             | Supabase is not configured or authentication is temporarily unavailable; retry is available                                                                                  |
-| 502             | Database write failed; retry is available                                                                                  |
+| Status          | Meaning                                                                                     |
+| --------------- | ------------------------------------------------------------------------------------------- |
+| 200             | Profile created or updated; returns `{ profile: { id, createdAt, updatedAt, answers } }`    |
+| 400 / 413 / 415 | Invalid JSON, oversized payload or unsupported content type                                 |
+| 403             | Browser origin does not match the application origin                                        |
+| 401             | Missing or invalid authentication; draft retained                                           |
+| 422             | Invalid profile; includes field errors                                                      |
+| 503             | Supabase is not configured or authentication is temporarily unavailable; retry is available |
+| 502             | Database write failed; retry is available                                                   |
 
 Form stores the complete questionnaire JSON, a generated replaceable BIGINT form_id, the stable Supabase user_id and Form timestamps. Owner-only RLS allows reads; authenticated writes use the restricted factory. Direct table mutations are denied and legacy rows stay in a restricted archive. The API keeps { id, createdAt, updatedAt, answers }: id is user_id, the timestamps belong to the current Form, and answers comes from Form.json. Form IDs remain internal and are never converted to JavaScript numbers. Ordinary saves use a user-scoped publishable-key client. See the [authentication guide](docs/stage-1/anonymous-auth.md) for the migration and retry rules. One Save operation now creates or updates the profile, and the survey stays editable after saving. Owner-aware draft recovery is described in [the #10 guide](docs/stage-1/draft-recovery.md); Save API limits and 90-day anonymous retention are described in [the operations guide](docs/operations/profile-retention.md).
 

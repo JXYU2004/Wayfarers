@@ -6,6 +6,8 @@ import { savedProfileSchema } from "@/modules/travel-profile/contract";
 import { preferencesFromSavedProfile, samplePreferences } from "@/lib/recommendations/preferences";
 import type { PlaceRecommendation, RecommendationPreferences } from "@/types/recommendations";
 import { RecommendationDashboard } from "./RecommendationDashboard";
+import { GenerationControls } from "./GenerationControls";
+import { generatedPlaces } from "@/lib/recommendations/generated-places";
 import styles from "./recommendations.module.css";
 
 const profileResponseSchema = z.object({ profile: savedProfileSchema.nullable() });
@@ -25,6 +27,7 @@ export function RecommendationExperience({
 }) {
   const [state, setState] = useState<ProfileState>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
+  const [generated, setGenerated] = useState<PlaceRecommendation[] | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -94,7 +97,13 @@ export function RecommendationExperience({
 
   return (
     <RecommendationDashboard
-      recommendations={recommendations}
+      recommendations={generated ?? recommendations}
+      isGenerated={generated !== null}
+      generationControls={
+        state.kind === "loaded" ? (
+          <GenerationControls onGenerated={(result) => setGenerated(generatedPlaces(result))} />
+        ) : undefined
+      }
       preferences={state.kind === "loaded" ? state.preferences : samplePreferences}
       profileNotice={
         state.kind === "loaded"

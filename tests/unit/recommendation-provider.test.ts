@@ -65,7 +65,7 @@ describe("Gemini recommendation provider", () => {
         responseMimeType: "application/json",
         responseJsonSchema: z.toJSONSchema(recommendationResponseSchema),
         candidateCount: 1,
-        maxOutputTokens: 8192,
+        maxOutputTokens: 4096,
         automaticContinuation: false,
         abortSignal: expect.any(AbortSignal),
         httpOptions: { timeout: 60_000, retryOptions: { attempts: 1 } },
@@ -194,5 +194,57 @@ describe("Gemini recommendation provider", () => {
     await generateRecommendations(profile, { onDiagnostics: diagnostics });
     expect(diagnostics.mock.calls[0][0].usage).toEqual({ promptTokenCount: 100 });
     expect(JSON.stringify(diagnostics.mock.calls)).not.toContain(fakeKey);
+  });
+
+  it("counts the complete generation request and reserves before spending", async () => {
+    vi.mocked(fetch).mockResolvedValue(Response.json({ totalTokens: 739 }));
+    const beforeGenerate = vi.fn(async () => {
+      expect(sdk.generate).not.toHaveBeenCalled();
+    });
+    await generateRecommendations(profile, { beforeGenerate });
+    expect(beforeGenerate).toHaveBeenCalledExactlyOnceWith(4835);
+    const body = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
+    expect(body.generateContentRequest).toMatchObject({
+      model: `models/${model}`,
+      systemInstruction: {
+        role: "user",
+        parts: [{ text: prepareRecommendationRequest(profile).instructions }],
+      },
+      contents: [{ role: "user", parts: [{ text: prepareRecommendationRequest(profile).input }] }],
+      generationConfig: {
+        maxOutputTokens: 4096,
+        responseJsonSchema: z.toJSONSchema(recommendationResponseSchema),
+      },
+    });
+  });
+
+  it("does not generate when counting or reservation fails", async () => {
+    const beforeGenerate = vi.fn();
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ totalTokens: -1 }));
+    await expect(generateRecommendations(profile, { beforeGenerate })).rejects.toMatchObject({
+      code: "provider",
+    });
+    expect(beforeGenerate).not.toHaveBeenCalled();
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ totalTokens: 739 }));
+    beforeGenerate.mockRejectedValueOnce(new Error("No allowance"));
+    await expect(generateRecommendations(profile, { beforeGenerate })).rejects.toThrow(
+      "No allowance",
+    );
+    expect(sdk.generate).not.toHaveBeenCalled();
+  });
+
+  it("awaits usage settlement even when generated JSON is invalid", async () => {
+    sdk.generate.mockResolvedValue({ ...success(), text: "invalid" });
+    let settled = false;
+    await expect(
+      generateRecommendations(profile, {
+        onDiagnostics: async ({ usage }) => {
+          await Promise.resolve();
+          expect(usage?.totalTokenCount).toBe(300);
+          settled = true;
+        },
+      }),
+    ).rejects.toMatchObject({ code: "invalid-json" });
+    expect(settled).toBe(true);
   });
 });

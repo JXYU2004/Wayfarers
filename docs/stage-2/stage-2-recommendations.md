@@ -4,7 +4,7 @@ Open `/recommendations` directly while running the app, or use **Explore places*
 
 ## Current behaviour
 
-- Eight categories, with five static Japan examples each.
+- Eight categories, initially showing five static Japan examples each. Users with a saved profile can explicitly generate personalised places through the authenticated endpoint. The [seven-day token allowance](token-allowance.md) governs those requests.
 - Three favourite categories appear first and open; remaining categories keep their default order and start closed. Each section can be toggled independently.
 - The sticky desktop sidebar becomes a horizontally scrollable category bar on tablet/mobile. Navigation opens the destination section before scrolling, focuses its toggle and highlights the active category. Document scrolling updates the highlight.
 - Each section has a separate single-row card rail with native touch/trackpad scrolling, keyboard Left/Right support, a thin scrollbar and Previous/Next controls that disable at the boundaries.
@@ -13,25 +13,25 @@ Open `/recommendations` directly while running the app, or use **Explore places*
 
 ## Favourite categories and destination integration
 
-`src/lib/recommendations/preferences.ts` is the exact read-only integration point. After hydration, `RecommendationExperience` calls `readRecommendationPreferences(window.localStorage)`. This reads the existing `wayfarers:travel-profile:v1` draft and validates its shape using `persistedDraftSchema` from the public `@/modules/travel-profile/contract` entry point. Category mapping also imports the Stage 1 `InterestKey` type from that contract, so both imports follow the current modular architecture.
+After hydration, `RecommendationExperience` retrieves the verified owner's saved profile through `GET /api/trips` and validates it with `savedProfileSchema`. `preferencesFromSavedProfile` in `src/lib/recommendations/preferences.ts` maps those answers into dashboard preferences. Browser drafts do not override the saved profile.
 
 The adapter reads `profile.topInterests`, **not** numerical interest scores. Stage 1 appends stars to this array in selection order; it does not implement a separate ranking control. Stage 2 preserves that array order. `stageOneCategoryMap` in `categories.ts` explicitly translates Stage 1 identities to Stage 2 identities, including `photography` → `sightseeing`. No Stage 1 field, type, name or persisted value is changed.
 
-When three distinct valid stars are unavailable, `samplePreferences` supplies `food`, `nature`, `culture`. This configuration is isolated from both recommendation data and presentation. The UI explains when these sample interests are used. Valid draft destinations are shown as a trip summary even if stars are incomplete.
+When no saved profile is available, `samplePreferences` supplies `food`, `nature`, `culture`. This configuration is isolated from both recommendation data and presentation. The UI explains when sample interests are used. Saved destinations appear in the trip summary.
 
-Stage 1 clears its submitted draft revision after a confirmed database save. An owner-scoped saved-profile read endpoint now exists at `GET /api/trips` (see [the integration guide](../database/form-integration.md)), but the Stage 2 adapter still reads only the browser draft. Consequently Stage 2 falls back to sample preferences when no valid draft is available, including after a successful save or in a different browser. The current dashboard does not read from Supabase. Future integration should use the saved profile to provide `RecommendationPreferences` at the adapter/experience boundary.
+Stage 1 clears its submitted draft revision after a confirmed database save. The saved-profile endpoint is described in [the integration guide](../database/form-integration.md). Generation requires a successfully loaded saved profile; a missing or unavailable profile does not trigger Gemini.
 
-All 40 recommendations remain Japan examples regardless of the user's actual destination. The visible sample-collection note makes this distinction explicit.
+The initial 40 recommendations remain Japan examples regardless of the user's actual destination. The visible sample-collection note identifies them. Successful generation replaces them and removes that note.
 
-## Future backend connection
+## Authenticated generation
 
-`src/app/recommendations/page.tsx` currently passes `mockRecommendations` into `RecommendationExperience`. Replace that import/source with a validated future backend response matching `PlaceRecommendation[]`; continue passing data through the same `recommendations` prop. No backend, model provider or fetching library is coupled to the cards or category components.
+`src/app/recommendations/page.tsx` passes `mockRecommendations` into `RecommendationExperience` as initial inspiration. **Generate recommendations** explicitly calls `POST /api/recommendations`, which loads the verified owner's saved answers, reserves tokens, generates and validates Gemini output, and settles usage. `generatedPlaces` maps the result into the existing `PlaceRecommendation[]` presentation contract.
 
-The public frontend contracts live in `src/types/recommendations.ts`. Keep the eight stable category IDs and stable place IDs. Optional future fields can be added to the place interface and displayed in `PlaceCard` without changing category ordering or rail behaviour. Replace the sample-collection notice and illustrative image caption when real personalised content/photos are introduced. No future fields, API routes, database models, migrations or LLM calls are implemented here.
+The public frontend contracts live in `src/types/recommendations.ts`. The eight category IDs and existing cards remain stable. Generated places still use illustrative category images. Results are held in page state; recommendation storage and automatic generation remain separate work. Setup, reset behavior and failure accounting are documented in the [token allowance guide](token-allowance.md).
 
 ## AI integration roadmap
 
-Planning decisions recorded on 6 December 2026, with Stage 2.2 implementation notes updated on 7 December 2026. The six implementation parts correspond directly to Stages 2.1–2.6 below. The Stage 2.1 contract and four experiment profiles are implemented in #28–29. Stage 2.2 now has a standalone Gemini provider and terminal runner; see the [runner guide](gemini-runner.md), [original live evaluation](gemini-evaluation.md) and [optimisation evaluation](gemini-optimisation-evaluation.md). Application integration remains planned, and the application still uses the static recommendations described above.
+Planning decisions recorded on 6 December 2026, with Stage 2.2 implementation notes updated on 7 December 2026. The six implementation parts correspond directly to Stages 2.1–2.6 below. The Stage 2.1 contract and four experiment profiles are implemented in #28–29. Stage 2.2 has a standalone Gemini provider and terminal runner; see the [runner guide](gemini-runner.md), [original live evaluation](gemini-evaluation.md) and [optimisation evaluation](gemini-optimisation-evaluation.md). Issue #36 adds on-demand authenticated generation with token allowances. The full storage-backed endpoint and automatic experience in the roadmap remain future work.
 
 Stage 2 gives travellers personalised **recommendation inspiration**: places to consider and reasons they might enjoy them. It does not yet create a scheduled itinerary, routes or bookings. Suggestions should still refer to real places within the requested destinations; the experiment must evaluate accuracy as well as presentation.
 
