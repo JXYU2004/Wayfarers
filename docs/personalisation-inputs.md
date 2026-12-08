@@ -16,7 +16,7 @@ Persistence integration updated on 4 December 2026. This document describes the 
 | Current schema, relational mappings and access controls | [Form schema](form-schema.md) and [factories](form-factories.md) |
 | Copyable, complete request example                    | [`personalisation-example.json`](./personalisation-example.json)                                                                |
 
-SQL owns the current JSON-to-relational mapping, documented in [form-schema.md](form-schema.md#field-mapping). The older snake_case column names in the inventory tables below describe the legacy questionnaire representation; they are not application-side RPC arguments. The current application sends all 23 camelCase questionnaire keys together as p_json.
+SQL owns the current JSON-to-relational mapping, documented in [form-schema.md](form-schema.md#field-mapping). The older snake_case column names in the inventory tables below describe the legacy questionnaire representation; they are not application-side RPC arguments. The current application sends all 24 camelCase questionnaire keys together as p_json.
 
 ## Inventory and intended-scope comparison
 
@@ -33,7 +33,7 @@ The intended scope contains **29 numbered logical fields**, all represented in t
 | Trip duration                                      | Derived                  | Calculated from dates for display; not collected or stored as a separate column.                                                                                                                                                        |
 | Review and submission                              | Yes                      | Review displays every score and all populated fields, with edit actions. Empty optional notes are omitted from review.                                                                                                                  |
 
-No intended field is entirely absent from the UI. However, fields 27–28 are currently narrative strings rather than the intended arrays/structured selections, and optionality differs for fields 5–8. No `TravelProfile` field is dropped by the database adapter. This verifies the mapping and supplied schema, not that a migration has been applied to an external project. UI-only state that is not persisted includes preset name, uncommitted destination text and form error/loading state. Destination text is committed on Enter, comma, the add button or blur.
+No intended field is entirely absent from the UI. However, fields 27–28 are currently narrative strings rather than the intended arrays/structured selections, and optionality differs for fields 5–8. No `TravelProfile` field is dropped by the database adapter. This verifies the mapping and supplied schema, not that a migration has been applied to an external project. UI-only state that is not persisted includes preset name, uncommitted destination text and form error/loading state. Only catalogue countries can be committed, using Enter, the add button or blur.
 
 Persisted metadata not collected as visible form fields: row `id`, `session_id`, and `created_at`. The success screen shows the ID; session and timestamp are not shown. Draft-only `version` and `step` are stored in the browser but not in the database.
 
@@ -54,7 +54,7 @@ Shared rules: location strings are trimmed and limited to 120 characters. Notes 
 
 | Field no. | Display name / meaning and future purpose                                                | Input origin                             | Frontend/API key → database column       | Data type and allowed values                                     | Required? / frontend default                                       | Validation                                                                                                                                    | Example                                 |
 | --------- | ---------------------------------------------------------------------------------------- | ---------------------------------------- | ---------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
-| 1         | Destinations — requested cities/countries; determines geographic planning scope          | Entered, with optional quick-add buttons | `destinations` → `destinations`          | `string[]` → `text[]`; ordered destination list                  | Required; `[]` initially invalid                                   | 1–10 nonempty trimmed locations, each ≤120 characters. UI rejects case-insensitive duplicates; API does not enforce uniqueness.               | `["Kyoto, Japan", "Osaka, Japan"]`      |
+| 1         | Destinations — catalogue countries; determines geographic planning scope          | Entered, with optional quick-add buttons | `destinations` → `destinations`          | `string[]` → `text[]`; ordered destination list                  | Required; `[]` initially invalid                                   | 1–10 distinct countries from the catalogue.               | `["Japan", "Italy"]`      |
 | 2         | Departure date — trip's start calendar date; anchors timing and season                   | Entered date                             | `departureDate` → `departure_date`       | `string` → `date`; `YYYY-MM-DD`                                  | Required; `""` initially invalid                                   | Real, round-tripping ISO calendar date. No current future-date requirement.                                                                   | `"2027-04-03"`                          |
 | 3         | Return date — trip's end calendar date; constrains available time                        | Entered date                             | `returnDate` → `return_date`             | `string` → `date`; `YYYY-MM-DD`                                  | Required; `""` initially invalid                                   | Valid date strictly after departure; same-day trips are rejected.                                                                             | `"2027-04-10"`                          |
 | 4         | Number of travellers — group size; helps size transport and accommodation                | Entered number / selected counter        | `travellers` → `travellers`              | `number` → `smallint`; integers 1–50                             | Required with default `2`                                          | Integer in range. Must equal 1 when companions is `solo`. Selecting Solo sets it to 1; increasing it afterwards requires changing companions. | `2`                                     |
@@ -129,6 +129,8 @@ Adventure **interest** measures how much a user likes the category; adventure **
 
 **Fields 22 and 29 remain separate:** `styleNotes` expresses how the traveller likes a day to feel; `additionalInstructions` holds practical needs and other constraints. They have separate controls, validation entries, review labels and database columns. Do not merge them or replace one with the other. A future AI system should consume both and clarify conflicting instructions.
 
+Trip name is the first required input: `tripName` in the JSON contract maps to `Trip.trip_name TEXT NOT NULL`. Drafts may leave it blank; submission rejects blank/whitespace names. See [countries and trip names](countries.md).
+
 ## Calculated, technical and future inferred values
 
 | Value                                              | Origin / type / example                                               | Current storage and validation                                                                                                             | Recommendation / use                                                                                                                                                                                                                    |
@@ -156,7 +158,11 @@ The complete JSON below is also available as [`personalisation-example.json`](./
 ```json
 {
   "profile": {
-    "destinations": ["Kyoto, Japan", "Osaka, Japan"],
+    "tripName": "Spring holiday",
+    "destinations": [
+      "Japan",
+      "Italy"
+    ],
     "departureDate": "2027-04-03",
     "returnDate": "2027-04-10",
     "travellers": 1,
@@ -174,7 +180,11 @@ The complete JSON below is also available as [`personalisation-example.json`](./
       "relaxation": 6,
       "hiddenGems": 9
     },
-    "topInterests": ["food", "culture", "hiddenGems"],
+    "topInterests": [
+      "food",
+      "culture",
+      "hiddenGems"
+    ],
     "pace": "balanced",
     "adventureLevel": "moderate",
     "touristPreference": "mixture",

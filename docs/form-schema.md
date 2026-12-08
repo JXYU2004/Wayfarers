@@ -32,7 +32,7 @@ erDiagram
     FORM ||--o| TRAVEL_STYLE : contains
     FORM ||--o| PRACTICAL_PREFERENCE : contains
     TRIP ||--o{ DESTINATION : includes
-    LOCATION ||--o{ DESTINATION : referenced_by
+    COUNTRY ||--o{ DESTINATION : referenced_by
 
     FORM {
         bigint form_id PK "generated; replaceable"
@@ -49,13 +49,14 @@ erDiagram
     }
     TRIP {
         bigint form_id PK,FK
+        text trip_name "required"
     }
     DESTINATION {
-        varchar location PK,FK
+        varchar country PK,FK
         bigint form_id PK,FK
     }
-    LOCATION {
-        varchar location PK
+    COUNTRY {
+        varchar country PK
     }
     TRAVEL_STYLE {
         bigint form_id PK,FK
@@ -88,21 +89,16 @@ to have all child records. A Supabase user/session can exist before any form sav
 
 ## Destination decision
 
-Countries **and cities** can be destinations. The approved adjustment is
-`Country(country)` -> `Location(location)` and
-`Destination.country` -> `Destination.location`. All other reference names remain.
+The follow-up `20261208000000_countries_trip_name.sql` renames Location to
+`Country(country)` and `Destination.location` to `Destination.country`. Only
+existing catalogue countries/territories can be destinations. Full and selective
+saves insert Destination links without inserting countries. Starting/ending
+locations remain independent free-text Trip fields.
 
-Location accepts nonblank strings up to 120 characters, matching the current
-destination input. It is populated from exact distinct values in owned legacy
-profiles, without a country seed list, geocoding, case folding, or inferred country.
-For example `Japan`, `Kyoto, Japan`, and `Osaka, Japan` are three distinct entries.
-Starting/ending locations remain separate Trip fields. The #13 factories add
-new shared Location values as part of their transaction.
-
-The relational destination key remains `(location, form_id)`; it represents
-membership, not order. The exact array order is retained in `Form.json`.
-Deleting a Form cascades through its Trip and Destination records but preserves
-shared Location entries. Removing unused lookup values is not part of this issue.
+The key `(country, form_id)` represents membership; JSON retains array order.
+Country entries survive Form/account deletion. `Trip.trip_name TEXT NOT NULL`
+is populated from `Form.json.tripName`. See [catalogue, startup and upgrade
+requirements](countries.md).
 
 ## Conversion and ownership
 
@@ -145,7 +141,8 @@ enum columns use the readable labels from the suggested SQL.
 
 | Original column         | Form.json key          | Relational destination                              |
 | ----------------------- | ---------------------- | --------------------------------------------------- |
-| destinations            | destinations           | Destination.location / shared Location.location     |
+| trip_name (new)         | tripName               | Trip.trip_name                                      |
+| destinations            | destinations           | Destination.country / shared Country.country     |
 | departure_date          | departureDate          | Trip.departure_date                                 |
 | return_date             | returnDate             | Trip.return_date                                    |
 | travellers              | travellers             | Trip.number_of_travellers                           |

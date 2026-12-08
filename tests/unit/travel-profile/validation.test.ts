@@ -68,6 +68,25 @@ describe("travel profile validation", () => {
     expect(draftProfileSchema.safeParse(defaultProfile).success).toBe(true);
     expect(profileSchema.safeParse(defaultProfile).success).toBe(false);
   });
+  it("requires a nonblank trip name and distinct catalogue countries", () => {
+    for (const tripName of [undefined, null, "", " \t\n"]) {
+      expect(profileSchema.safeParse({ ...validProfile(), tripName }).success).toBe(false);
+    }
+    expect(profileSchema.parse({ ...validProfile(), tripName: " Holiday " }).tripName).toBe(
+      "Holiday",
+    );
+    for (const destinations of [["Kyoto, Japan"], ["Invented"], ["Japan", "Japan"]]) {
+      expect(profileSchema.safeParse({ ...validProfile(), destinations }).success).toBe(false);
+    }
+  });
+  it("preserves older draft answers while requiring page-one corrections before submission", () => {
+    const old: Partial<ReturnType<typeof validProfile>> = validProfile();
+    delete old.tripName;
+    const parsed = draftProfileSchema.parse({ ...old, destinations: ["Kyoto, Japan"] });
+    expect(parsed.tripName).toBe("");
+    expect(parsed.destinations).toEqual(["Kyoto, Japan"]);
+    expect(profileSchema.safeParse(parsed).success).toBe(false);
+  });
   it.each(["2027-04-03", "2027-04-01", "2027-02-30", "", "not-a-date"])(
     "rejects invalid return date %s",
     (returnDate) => {

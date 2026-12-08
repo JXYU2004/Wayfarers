@@ -24,6 +24,7 @@ export const migrations = await Promise.all(
     "20261204020000_form_components.sql",
     "20261205000000_profile_retention.sql",
     "20261205010000_form_activity.sql",
+    "20261208000000_countries_trip_name.sql",
   ].map((name) =>
     readFile(new URL(`../../../supabase/migrations/${name}`, import.meta.url), "utf8"),
   ),
@@ -31,7 +32,8 @@ export const migrations = await Promise.all(
 
 export function questionnaire(overrides = {}) {
   return {
-    destinations: ["Japan", "Kyoto, Japan", "Osaka, Japan"],
+    tripName: "Spring holiday",
+    destinations: ["Japan", "Italy", "Indonesia"],
     departureDate: "2027-04-03",
     returnDate: "2027-04-10",
     travellers: 1,
@@ -74,4 +76,4 @@ export const detailTables = [
   "travel_style",
   "practical_preference",
 ];
-export const tables = ["form", ...detailTables, "location"];
+export const tables = ["form", ...detailTables, "country"];

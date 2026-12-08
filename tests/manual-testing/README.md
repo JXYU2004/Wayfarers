@@ -7,9 +7,7 @@ directory; they do not add application RPCs or change UI/draft logic.
 | File | Use |
 | --- | --- |
 | `forms.sql` | Inspect Forms with their interests, trip, destinations and preferences. |
-| `locations.sql` | List the shared Location lookup. |
-| `unused-locations.sql` | List Locations with no referencing Destination, using a LEFT OUTER JOIN. |
-| `delete-unused-locations.sql` | Delete all Locations with no referencing Destination and return the deleted rows. |
+| `countries.sql` | List the predefined Country catalogue. |
 | `info.sql` | Show one row per table: TABLE, PRIMARY KEY, FOREIGN KEYS and PURPOSE. |
 | `delete-account.sql` | Run the entire file to delete the sole local Auth account and its owned data. |
 | `update-form-component.sql` | Preview a selective update for the sole local account, then roll it back. Requires the #15 migration. |
@@ -19,17 +17,7 @@ the `additional_travel_instructions` columns shared by the two preference tables
 which can hide valid data. Eight interests and two destinations produce 16 result
 rows per complete Form. LEFT JOINs also preserve incomplete Forms for inspection.
 
-## Clean up unused Locations
-
-Run `unused-locations.sql` to inspect Locations left behind after Forms are
-replaced or accounts are deleted. Run `delete-unused-locations.sql` to remove
-all currently unreferenced Locations. Locations used by any user's Destination
-remain. The deletion uses `NOT EXISTS`, equivalent to the inspection query's
-LEFT OUTER JOIN with `WHERE d.location IS NULL`, and returns the deleted rows.
-
-Both files run directly in Query Tool with F5; no UUID or helper setup is needed.
-Deleting an account still leaves shared Locations in place until you run this
-separate cleanup.
+Country is a predefined catalogue. Unused entries are retained; account/test cleanup never deletes countries.
 
 ## Preview a selective update
 
@@ -85,7 +73,7 @@ The file defines a session-local helper and calls it immediately. The helper
 deletes only the selected `auth.users` row. ON DELETE CASCADE removes
 that user's Form, dependent answers, owned archived profiles and cascading Auth
 session/identity records. It returns deletion counts. Other accounts, unowned archived records,
-shared Location entries and operational audit logs remain. The statement is atomic.
+shared Country entries and operational audit logs remain. The statement is atomic.
 
 A direct administrator `DELETE FROM auth.users WHERE id = '...'::uuid` uses the
 same database cascades. The helper adds local-connection checks and deletion counts.

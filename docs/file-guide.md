@@ -57,7 +57,7 @@ The draft schema permits incomplete answers so work can be restored. The step an
 | [src/app/layout.tsx](../src/app/layout.tsx) | Root HTML layout, page metadata, local font imports and global stylesheet import. |
 | [src/app/globals.css](../src/app/globals.css) | Application appearance: scenic background, form layout, controls, responsive sizing and visual states. |
 | [src/app/icon.svg](../src/app/icon.svg) | Application icon. |
-| [ui/TripDetails.tsx](../src/modules/travel-profile/ui/TripDetails.tsx) | Collects destinations, dates, travellers, companions, trip endpoints and transport. Displays calculated trip duration. |
+| [ui/TripDetails.tsx](../src/modules/travel-profile/ui/TripDetails.tsx) | Collects a required trip name, catalogue countries, dates, travellers, companions, trip endpoints and transport. Displays calculated trip duration. |
 | [ui/TravelInterests.tsx](../src/modules/travel-profile/ui/TravelInterests.tsx) | Displays interest sliders, applies personality presets and manages the three starred favourites. Favourites are selected independently of slider scores. |
 | [ui/TravelStyle.tsx](../src/modules/travel-profile/ui/TravelStyle.tsx) | Collects pace, adventure level, tourist preference, schedule, free time and style notes. |
 | [ui/PracticalPreferences.tsx](../src/modules/travel-profile/ui/PracticalPreferences.tsx) | Collects budget, accommodation, travel time, walking preferences, previous visits, activities to avoid and extra instructions. |
@@ -125,7 +125,7 @@ in a transaction that rolls back by default. The questionnaire Save remains unch
 ## Tests and project configuration
 
 `tests/manual-testing/` contains SQL files for pgAdmin inspection of saved Forms,
-shared Locations and schema relationships, cleanup of unreferenced Locations, plus
+the Country catalogue and schema relationships, plus
 a session-local helper for deleting a selected localhost account (automatically
 selected when only one exists). These files are not migrations or
 application RPCs. See its README for loading/calling the helpers.
@@ -188,3 +188,5 @@ checks and existing owner-only RLS preserve read isolation. Failed opening/retri
 
 See [draft recovery](draft-recovery.md) for the v2 format, safe v1 migration,
 owner verification, stale-version warning and revision-scoped Save cleanup.
+
+The country catalogue and required Trip name are described in [countries and trip names](countries.md). `src/instrumentation.ts` runs the optional privileged catalogue initializer at server startup; ordinary questionnaire writers only reference Country.

@@ -40,16 +40,16 @@ for #11 counter configuration and scheduled cleanup. CAPTCHA remains deferred.
 
 `public.form.user_id` references the existing `auth.users(id)` with ON DELETE
 CASCADE and is unique. Deleting an Auth account removes its Form and all dependent
-answers. Owned archived profiles cascade from the same account; shared Location
+answers. Owned archived profiles cascade from the same account; shared Country
 entries, unowned archive rows and other accounts remain intact.
 `insert_or_update_form(p_json)` derives `auth.uid()`, serializes writes for that
 owner and atomically replaces only their Form. Cascades remove its dependent rows;
-shared Location entries and the Supabase user remain. Any failure restores the
+shared Country entries and the Supabase user remain. Any failure restores the
 previous complete Form. Missing/unknown ownership never claims legacy rows.
 
 Application roles can execute the public factory but cannot directly mutate tables
 or call its private helper. Owner-only SELECT RLS protects Form and its dependent
-rows. Authenticated users can read shared Location strings as specified by #12.
+rows. Authenticated users can read the shared Country catalogue as specified by #12.
 The restricted `wayfarers_legacy.trip_profiles` archive preserves original records
 and UUIDs, including unowned records. The [90-day inactivity policy](profile-retention.md) determines which anonymous users
 may be deleted; ending/expiring a session does not delete its user or Forms.

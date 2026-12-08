@@ -1,4 +1,5 @@
-import { useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import countries from "../countries.json";
 import type { StepProps } from "../types";
 import { companions, transportOptions, tripDuration } from "../travel-options";
 import { Field, FormInput } from "@/components/ui/FormInput";
@@ -8,10 +9,26 @@ import { Icon } from "@/components/ui/Icon";
 export function TripDetails({ profile, update, errors }: StepProps) {
   const [destination, setDestination] = useState("");
   const [destinationError, setDestinationError] = useState("");
+  const [countriesOpen, setCountriesOpen] = useState(false);
+  const [activeCountry, setActiveCountry] = useState(-1);
+  const countryList = useRef<HTMLUListElement>(null);
+  const matchingCountries = countries.filter(
+    (country) =>
+      !profile.destinations.includes(country) &&
+      country.toLowerCase().includes(destination.trim().toLowerCase()),
+  );
+  useEffect(() => {
+    if (countriesOpen && activeCountry >= 0)
+      countryList.current?.children[activeCountry]?.scrollIntoView({ block: "nearest" });
+  }, [activeCountry, countriesOpen]);
   const duration = tripDuration(profile.departureDate, profile.returnDate);
   function addDestination(value = destination) {
-    const clean = value.trim();
-    if (!clean) return;
+    if (!value.trim()) return;
+    const clean = countries.find((country) => country.toLowerCase() === value.trim().toLowerCase());
+    if (!clean) {
+      setDestinationError("Choose a country from the list.");
+      return;
+    }
     if (profile.destinations.some((item) => item.toLowerCase() === clean.toLowerCase())) {
       setDestinationError("This destination is already on your list.");
       return;
@@ -23,15 +40,40 @@ export function TripDetails({ profile, update, errors }: StepProps) {
     update("destinations", [...profile.destinations, clean]);
     setDestination("");
     setDestinationError("");
+    setCountriesOpen(false);
+    setActiveCountry(-1);
   }
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
-    if (event.key === "Enter" || event.key === ",") {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
-      addDestination();
+      setCountriesOpen(true);
+      setActiveCountry((current) => {
+        if (!matchingCountries.length) return -1;
+        if (event.key === "ArrowDown") return (current + 1) % matchingCountries.length;
+        return current <= 0 ? matchingCountries.length - 1 : current - 1;
+      });
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      setCountriesOpen(false);
+      setActiveCountry(-1);
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      addDestination(
+        countriesOpen && activeCountry >= 0 ? matchingCountries[activeCountry] : destination,
+      );
     }
   }
   return (
     <div className="step-body">
+      <FormInput
+        id="tripName"
+        label="Trip name"
+        required
+        value={profile.tripName}
+        onChange={(event) => update("tripName", event.target.value)}
+        error={errors.tripName}
+        placeholder="e.g. Japan Trip"
+      />
       <Field
         label="Destinations"
         required
@@ -61,21 +103,38 @@ export function TripDetails({ profile, update, errors }: StepProps) {
         )}
         <div
           className={`input-wrap destination-input ${errors.destinations || destinationError ? "invalid" : ""}`}
+          onBlur={(event) => {
+            if (event.currentTarget.contains(event.relatedTarget)) return;
+            setCountriesOpen(false);
+            setActiveCountry(-1);
+            addDestination();
+          }}
         >
           <input
             id="destination"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={countriesOpen}
+            aria-controls="destination-countries"
+            aria-activedescendant={
+              countriesOpen && activeCountry >= 0 ? `country-option-${activeCountry}` : undefined
+            }
+            autoComplete="off"
             className="form-input"
             value={destination}
             maxLength={120}
             placeholder={
-              profile.destinations.length ? "Add another destination" : "City or country"
+              profile.destinations.length ? "Add another destination" : "Search countries"
             }
             onChange={(e) => {
               setDestination(e.target.value);
               setDestinationError("");
+              setCountriesOpen(true);
+              setActiveCountry(-1);
             }}
+            onFocus={() => setCountriesOpen(true)}
+            onClick={() => setCountriesOpen(true)}
             onKeyDown={onKeyDown}
-            onBlur={() => addDestination()}
             aria-invalid={!!(errors.destinations || destinationError)}
             aria-describedby={
               errors.destinations || destinationError ? "destination-error" : undefined
@@ -86,10 +145,45 @@ export function TripDetails({ profile, update, errors }: StepProps) {
             type="button"
             aria-label="Add destination"
             onClick={() => addDestination()}
-            disabled={!destination.trim()}
+            disabled={
+              !countries.some(
+                (country) => country.toLowerCase() === destination.trim().toLowerCase(),
+              )
+            }
           >
             <Icon name="plus" size={18} />
           </button>
+          {countriesOpen && (
+            <div className="country-dropdown">
+              <ul
+                id="destination-countries"
+                role="listbox"
+                tabIndex={-1}
+                aria-label="Countries"
+                ref={countryList}
+              >
+                {matchingCountries.map((country, index) => (
+                  <li
+                    id={`country-option-${index}`}
+                    key={country}
+                    role="option"
+                    tabIndex={-1}
+                    aria-selected={activeCountry === index}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => addDestination(country)}
+                    onMouseEnter={() => setActiveCountry(index)}
+                  >
+                    {country}
+                  </li>
+                ))}
+              </ul>
+              {!matchingCountries.length && (
+                <p className="country-empty" role="status">
+                  No matching countries.
+                </p>
+              )}
+            </div>
+          )}
         </div>
         <div className="suggestions">
           <span>Quick add</span>
