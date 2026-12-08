@@ -166,6 +166,7 @@ export const walkingOptions = [
 ] as const;
 
 export const defaultProfile: TravelProfile = {
+  tripName: "",
   destinations: [],
   departureDate: "",
   returnDate: "",

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { FieldErrors } from "./types";
+import countries from "./countries.json";
 
 const location = z.string().trim().max(120, "Keep this under 120 characters.");
 const notes = z.string().trim().max(2000, "Please keep this under 2,000 characters.");
@@ -26,6 +27,7 @@ export const interestKeySchema = z.enum([
 
 // A structurally valid draft may be incomplete. The full schema below validates submission.
 export const draftProfileSchema = z.object({
+  tripName: z.string().default(""),
   destinations: z.array(location.min(1)).max(10),
   departureDate: z.string().max(10),
   returnDate: z.string().max(10),
@@ -63,10 +65,16 @@ export const draftProfileSchema = z.object({
 export const tripDetailsSchema = draftProfileSchema
   .pick({ destinations: true, travellers: true, companions: true, transport: true })
   .extend({
+    tripName: z.string().trim().min(1, "Enter a trip name."),
     destinations: z
-      .array(location.min(1, "Enter a destination."))
+      .array(
+        location
+          .min(1, "Enter a destination.")
+          .refine((value) => countries.includes(value), "Choose a country from the list."),
+      )
       .min(1, "Add at least one destination.")
-      .max(10, "You can add up to 10 destinations."),
+      .max(10, "You can add up to 10 destinations.")
+      .refine((items) => new Set(items).size === items.length, "Choose different countries."),
     departureDate: date,
     returnDate: date,
     startingLocation: location.min(1, "Tell us where your trip starts."),

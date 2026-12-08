@@ -1,5 +1,9 @@
 # Form application integration — issue #14
 
+Current country-only destinations and required `tripName` are added by
+`20261208000000_countries_trip_name.sql`. See [countries and trip names](countries.md)
+for startup seeding, upgrade requirements and the current contract.
+
 The existing survey now saves through `public.insert_or_update_form(p_json)`.
 Production code changes are confined to the private `storage.ts` and its service
 call in `server.ts`. The HTTP adapter, UI, draft format/logic, public TypeScript and

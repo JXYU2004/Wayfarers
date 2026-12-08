@@ -40,6 +40,7 @@ test("real survey -> Next.js -> Supabase Auth -> factory -> PostgreSQL", async (
       styleNotes: testData.marker,
     };
     await page.goto("/");
+    await page.locator("#tripName").fill(answers.tripName);
     for (const destination of answers.destinations) {
       await page.locator("#destination").fill(destination);
       await page.getByRole("button", { name: "Add destination", exact: true }).click();
@@ -239,8 +240,8 @@ test("local test data is removed when a scenario fails", async ({ page }) => {
     await admin.query(`select json_build_object(
       'users',(select count(*) from auth.users where id in (${ids})),
       'forms',(select count(*) from public.form where user_id in (${ids})),
-      'locations',(select count(*) from public.location where location in (${places}))
+      'countries',(select count(*) from public.country where country in (${places}))
     );`),
   );
-  expect(remaining).toEqual({ users: 0, forms: 0, locations: 0 });
+  expect(remaining).toEqual({ users: 0, forms: 0, countries: 2 });
 });

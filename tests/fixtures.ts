@@ -4,7 +4,8 @@ import type { SavedProfile, TravelProfile } from "../src/modules/travel-profile/
 export function validProfile(): TravelProfile {
   return {
     ...structuredClone(defaultProfile),
-    destinations: ["Kyoto, Japan", "Osaka, Japan"],
+    tripName: "Spring holiday",
+    destinations: ["Japan", "Italy"],
     departureDate: "2027-04-03",
     returnDate: "2027-04-10",
     startingLocation: "Kyoto",

@@ -9,6 +9,7 @@ export type InterestKey =
   | "hiddenGems";
 
 export interface TravelProfile {
+  tripName: string;
   destinations: string[];
   departureDate: string;
   returnDate: string;

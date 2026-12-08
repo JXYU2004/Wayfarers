@@ -71,9 +71,9 @@ test("real authenticated component updates preserve identity and enforce owner-o
         .single<SavedFormRow>();
       expect(changed.error).toBeNull();
       expect(changed.data!.form_id).toBe(first.data!.form_id);
-      const linked = await db.from("destination").select("location").order("location");
+      const linked = await db.from("destination").select("country").order("country");
       expect(linked.error).toBeNull();
-      expect(linked.data!.map((r) => r.location)).toEqual([...destinations].sort());
+      expect(linked.data!.map((r) => r.country)).toEqual([...destinations].sort());
     }
     const before = await db
       .from("form")

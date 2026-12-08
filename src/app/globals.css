@@ -423,6 +423,48 @@ h2 {
 .destination-input .form-input {
   padding-right: 48px;
 }
+.country-dropdown {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 10;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+  box-shadow: 0 6px 18px rgb(32 60 48 / 12%);
+}
+.country-dropdown ul {
+  max-height: 230px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  scrollbar-color: var(--line) var(--paper);
+  scrollbar-width: thin;
+}
+.country-dropdown [role="option"] {
+  min-height: 42px;
+  padding: 10px 12px;
+  border-radius: 4px;
+  color: var(--ink);
+  font-size: 14px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.country-dropdown [role="option"]:hover,
+.country-dropdown [aria-selected="true"] {
+  background: var(--sage);
+  color: var(--forest-dark);
+}
+.country-empty {
+  margin: 0;
+  padding: 10px 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
 .destination-add {
   position: absolute;
   right: 3px;

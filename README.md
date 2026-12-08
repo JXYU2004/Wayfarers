@@ -236,3 +236,5 @@ Playwright covers all four steps in desktop, tablet and mobile Chromium, require
 ## Credits
 
 Scenic photograph: [Lago di Braies via Unsplash](https://images.unsplash.com/photo-1501785888041-af3ef285b470), downloaded as a local asset under the [Unsplash License](https://unsplash.com/license). The licence permits copying and distribution as part of this website, including commercial use; it excludes selling the image unchanged or compiling a competing image service. Typography: DM Sans, distributed by Fontsource under its included open font licence. Icons: Lucide.
+
+Country destinations and the required trip name use the [country catalogue migration and startup initializer](docs/countries.md). Apply the new migration with the matching application; startup seeding optionally uses a server-only secret key.

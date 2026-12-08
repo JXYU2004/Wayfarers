@@ -7,9 +7,10 @@ async function start(page: Page) {
   await expect(page.getByRole("button", { name: "Continue", exact: true })).toBeEnabled();
 }
 async function fillTrip(page: Page) {
-  await page.locator("#destination").fill("Kyoto, Japan");
+  await page.locator("#tripName").fill("Spring holiday");
+  await page.locator("#destination").fill("Japan");
   await page.locator("#destination").press("Enter");
-  await page.locator("#destination").fill("Osaka, Japan");
+  await page.locator("#destination").fill("Italy");
   await page.getByRole("button", { name: "Add destination", exact: true }).click();
   await page.locator("#departureDate").fill("2027-04-03");
   await page.locator("#returnDate").fill("2027-04-10");
@@ -21,6 +22,96 @@ async function noOverflow(page: Page) {
     true,
   );
 }
+
+test("country dropdown filters below the input and supports selection and keyboard controls", async ({
+  page,
+}) => {
+  await start(page);
+  await expect(page.locator("#tripName")).toHaveAttribute("placeholder", "e.g. Japan Trip");
+  const input = page.getByRole("combobox", { name: "Destinationsrequired" });
+  await input.fill("jap");
+  const list = page.getByRole("listbox", { name: "Countries" });
+  await expect(list.getByRole("option")).toHaveText(["Japan"]);
+  const inputBox = (await input.boundingBox())!;
+  const listBox = (await list.boundingBox())!;
+  expect(listBox.y).toBeGreaterThanOrEqual(inputBox.y + inputBox.height);
+  await list.getByRole("option", { name: "Japan", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Remove Japan", exact: true })).toBeVisible();
+  await expect(list).toBeHidden();
+  await input.fill("ind");
+  await expect(list.getByRole("option")).toHaveText([
+    "British Indian Ocean Territory",
+    "India",
+    "Indonesia",
+  ]);
+  await input.press("ArrowDown");
+  await input.press("ArrowDown");
+  await input.press("ArrowDown");
+  await expect(input).toHaveAttribute("aria-activedescendant", "country-option-2");
+  await input.press("Enter");
+  await expect(page.getByRole("button", { name: "Remove Indonesia", exact: true })).toBeVisible();
+  await input.fill("jap");
+  await expect(page.getByText("No matching countries.", { exact: true })).toBeVisible();
+  await input.press("Escape");
+  await expect(list).toBeHidden();
+  await input.fill("ital");
+  await input.press("ArrowUp");
+  await input.press("Enter");
+  await expect(page.getByRole("button", { name: "Remove Italy", exact: true })).toBeVisible();
+  await input.click();
+  await expect(list).toBeVisible();
+  await input.press("Tab");
+  await expect(list).toBeHidden();
+  await noOverflow(page);
+});
+
+test("trip name comes first and destinations accept only catalogue countries", async ({ page }) => {
+  await start(page);
+  await expect(page.locator(".step-body input").first()).toHaveAttribute("id", "tripName");
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(page.getByText("Enter a trip name.", { exact: true })).toBeVisible();
+  await page.locator("#destination").fill("Invented country");
+  await expect(page.getByRole("button", { name: "Add destination", exact: true })).toBeDisabled();
+  await page.locator("#destination").press("Enter");
+  await expect(page.getByText("Choose a country from the list.", { exact: true })).toBeVisible();
+  await expect(page.locator(".destination-tag")).toHaveCount(0);
+  await page.locator("#destination").fill(" japan ");
+  await page.locator("#destination").press("Enter");
+  await expect(page.getByRole("button", { name: "Remove Japan", exact: true })).toBeVisible();
+  await page.locator("#destination").fill("Japan");
+  await page.locator("#destination").press("Enter");
+  await expect(
+    page.getByText("This destination is already on your list.", { exact: true }),
+  ).toBeVisible();
+  await page.locator("#destination").fill("Bonaire, Sint Eustatius and Saba");
+  await page.locator("#destination").press("Enter");
+  await expect(
+    page.getByRole("button", { name: "Remove Bonaire, Sint Eustatius and Saba", exact: true }),
+  ).toBeVisible();
+});
+
+test("older drafts retain answers and reopen page one for the new requirements", async ({
+  page,
+}) => {
+  const draft = unfinishedDraft();
+  const raw = JSON.stringify({
+    ...draft,
+    profile: { ...draft.profile, tripName: undefined, destinations: ["Kyoto, Japan"] },
+  });
+  await page.addInitScript(({ key, value }) => localStorage.setItem(key, value), {
+    key: DRAFT_PREFIX + draft.revision,
+    value: raw,
+  });
+  await start(page);
+  await expect(page.locator("#tripName")).toHaveValue("");
+  await expect(page.locator("#startingLocation")).toHaveValue(draft.profile.startingLocation);
+  await expect(
+    page.getByRole("button", { name: "Remove Kyoto, Japan", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(page.getByText("Enter a trip name.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Choose a country from the list.", { exact: true })).toBeVisible();
+});
 
 test("local scenic background loads behind a readable sharp form", async ({ page }, testInfo) => {
   const imageResponse = page.waitForResponse(
@@ -99,9 +190,7 @@ test("four steps validate, preserve answers, review, edit and report unconfigure
   });
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(page.locator("#travellers")).toHaveValue("3");
-  await expect(
-    page.getByRole("button", { name: "Remove Kyoto, Japan", exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Remove Japan", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(page.getByRole("slider", { name: "Nature & scenery", exact: true })).toHaveValue(
     "9",

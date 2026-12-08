@@ -85,10 +85,11 @@ test("uses real starred interests without changing the Stage 1 draft", async ({ 
   ).toEqual(["sightseeing", "hiddenGems", "food"]);
   await expect(page.locator("#toggle-sightseeing")).toHaveAttribute("aria-expanded", "true");
   await expect(page.locator("#toggle-nature")).toHaveAttribute("aria-expanded", "false");
-  await expect(page.getByText("Your trip: Kyoto, Japan · Osaka, Japan")).toBeVisible();
+  await expect(page.getByText("Your trip: Japan · Italy")).toBeVisible();
   await expect(page.getByText(/Your starred interests set the order/)).toBeVisible();
   expect(await page.evaluate((key) => localStorage.getItem(key), DRAFT_KEY)).toBe(raw);
   await page.getByRole("link", { name: "Wayfarers trip preferences" }).click();
+  await page.getByRole("button", { name: "Resume unfinished answers", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Travel interests", exact: true })).toBeVisible();
   await expect(
     page.getByRole("button", {
