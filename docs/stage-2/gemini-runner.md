@@ -70,11 +70,8 @@ schema, requests JSON, checks completion, parses the returned text and returns
 Zod's validated data. Missing categories, extra fields and malformed JSON fail;
 there is no repair, fallback sample response or automatic continuation.
 
-Current resource settings are a 60-second deadline, 4,096 output
+Initial experiment resource settings are a 60-second deadline, 8,192 output
 tokens and one candidate. SDK retries and continuation are explicitly disabled.
-The output ceiling was reduced from the original 8,192 by issue #36. The terminal
-runner remains an administrator experiment without a user identity; only the
-authenticated application flow enforces the [seven-day allowance](token-allowance.md).
 The output token ceiling does not impose a recommendation count. Other model
 generation settings retain SDK/model defaults. A timeout aborts local waiting;
 the service may still account for work already performed.

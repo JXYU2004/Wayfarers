@@ -65,10 +65,10 @@ for separate connections against a disposable local PostgreSQL cluster. See the
 [integration verification](docs/database/form-integration.md) for the two security checks.
 Migrations and hosted settings are not applied automatically.
 
-For authenticated AI generation, also configure a server-only Supabase secret key
-and the Gemini key/model. See the [seven-day token allowance guide](docs/stage-2/token-allowance.md).
-Users explicitly generate recommendations from their saved trip profile; each Auth
-identity starts with 30,000 tokens per seven-day period.
+The [AI quota table](docs/stage-2/token-allowance.md) prepares a 30,000-token default
+allowance per Auth identity. This migration adds only the schema and access permissions;
+initialization and enforcement are planned for Stage 2.5. No additional secrets are
+required for table setup.
 
 ## Experience
 

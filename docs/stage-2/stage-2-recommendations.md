@@ -4,7 +4,7 @@ Open `/recommendations` directly while running the app, or use **Explore places*
 
 ## Current behaviour
 
-- Eight categories, initially showing five static Japan examples each. Users with a saved profile can explicitly generate personalised places through the authenticated endpoint. The [seven-day token allowance](token-allowance.md) governs those requests.
+- Eight categories, with five static Japan examples each. The [quota table](token-allowance.md) prepares storage for the token enforcement planned in Stage 2.5.
 - Three favourite categories appear first and open; remaining categories keep their default order and start closed. Each section can be toggled independently.
 - The sticky desktop sidebar becomes a horizontally scrollable category bar on tablet/mobile. Navigation opens the destination section before scrolling, focuses its toggle and highlights the active category. Document scrolling updates the highlight.
 - Each section has a separate single-row card rail with native touch/trackpad scrolling, keyboard Left/Right support, a thin scrollbar and Previous/Next controls that disable at the boundaries.
@@ -19,19 +19,19 @@ The adapter reads `profile.topInterests`, **not** numerical interest scores. Sta
 
 When no saved profile is available, `samplePreferences` supplies `food`, `nature`, `culture`. This configuration is isolated from both recommendation data and presentation. The UI explains when sample interests are used. Saved destinations appear in the trip summary.
 
-Stage 1 clears its submitted draft revision after a confirmed database save. The saved-profile endpoint is described in [the integration guide](../database/form-integration.md). Generation requires a successfully loaded saved profile; a missing or unavailable profile does not trigger Gemini.
+Stage 1 clears its submitted draft revision after a confirmed database save. The saved-profile endpoint is described in [the integration guide](../database/form-integration.md). The dashboard retrieves saved preferences but does not generate recommendations.
 
-The initial 40 recommendations remain Japan examples regardless of the user's actual destination. The visible sample-collection note identifies them. Successful generation replaces them and removes that note.
+All 40 recommendations remain Japan examples regardless of the user's actual destination. The visible sample-collection note identifies them.
 
-## Authenticated generation
+## Future backend connection
 
-`src/app/recommendations/page.tsx` passes `mockRecommendations` into `RecommendationExperience` as initial inspiration. **Generate recommendations** explicitly calls `POST /api/recommendations`, which loads the verified owner's saved answers, reserves tokens, generates and validates Gemini output, and settles usage. `generatedPlaces` maps the result into the existing `PlaceRecommendation[]` presentation contract.
+`src/app/recommendations/page.tsx` passes `mockRecommendations` into `RecommendationExperience`. Stages 2.4–2.6 will add owner-scoped recommendation storage, a protected generation endpoint and the automatic save-to-recommendations journey. Keep model calls separate from the presentation components.
 
-The public frontend contracts live in `src/types/recommendations.ts`. The eight category IDs and existing cards remain stable. Generated places still use illustrative category images. Results are held in page state; recommendation storage and automatic generation remain separate work. Setup, reset behavior and failure accounting are documented in the [token allowance guide](token-allowance.md).
+The public frontend contracts live in `src/types/recommendations.ts`. Keep the eight category IDs and existing cards stable when mapping future generated results into `PlaceRecommendation[]`. Replace the sample notice when real results are available. Issue #36 adds only the quota table; enforcement and application integration belong to the later stages below.
 
 ## AI integration roadmap
 
-Planning decisions recorded on 6 December 2026, with Stage 2.2 implementation notes updated on 7 December 2026. The six implementation parts correspond directly to Stages 2.1–2.6 below. The Stage 2.1 contract and four experiment profiles are implemented in #28–29. Stage 2.2 has a standalone Gemini provider and terminal runner; see the [runner guide](gemini-runner.md), [original live evaluation](gemini-evaluation.md) and [optimisation evaluation](gemini-optimisation-evaluation.md). Issue #36 adds on-demand authenticated generation with token allowances. The full storage-backed endpoint and automatic experience in the roadmap remain future work.
+Planning decisions recorded on 6 December 2026, with Stage 2.2 implementation notes updated on 7 December 2026. The six implementation parts correspond directly to Stages 2.1–2.6 below. The Stage 2.1 contract and four experiment profiles are implemented in #28–29. Stage 2.2 has a standalone Gemini provider and terminal runner; see the [runner guide](gemini-runner.md), [original live evaluation](gemini-evaluation.md) and [optimisation evaluation](gemini-optimisation-evaluation.md). Issue #36 is limited to quota table setup; token enforcement belongs to Stage 2.5. The full storage-backed endpoint and automatic experience in the roadmap remain future work.
 
 Stage 2 gives travellers personalised **recommendation inspiration**: places to consider and reasons they might enjoy them. It does not yet create a scheduled itinerary, routes or bookings. Suggestions should still refer to real places within the requested destinations; the experiment must evaluate accuracy as well as presentation.
 
@@ -192,13 +192,32 @@ Review the shared Supabase schema before adding migrations. Store recommendation
 
 ## Stage 2.5: Build the generation endpoint
 
-**Dependencies:** Stages 2.2 and 2.4. Stage 2.3's frontend changes are not required because the endpoint can reuse existing profile retrieval.
+**Dependencies:** Stages 2.2 and 2.4, plus the quota table from [issue #36](https://github.com/JXYU2004/Wayfarers/issues/36). Issue #36 is limited to table setup; token enforcement belongs to this stage. Stage 2.3's frontend changes are not required because the endpoint can reuse existing profile retrieval.
 
 Create a backend generation endpoint that retrieves the authenticated user's saved profile, calls the reusable generation logic, validates the output with Zod and stores the recommendations. Reuse the public travel-profile server interface instead of importing its private storage implementation. Return clear success, missing-profile and failure responses.
 
 Keep generation separate from `POST /api/trips`: an AI failure must not undo a successful profile save. Add generation-specific request limits and duplicate-request protection before the Stage 2.6 automatic flow is enabled. Loading saved results should not itself start a new generation.
 
-**Completion:** An authenticated request generates, validates and saves recommendations, failures leave the saved profile intact, and overlapping requests for the same input reuse existing work.
+Implement the endpoint in this order:
+
+1. Verify the authenticated user and retrieve their saved profile input.
+2. Look for that owner's saved recommendations or in-progress generation for the same input. Return saved results or reuse existing work without reserving or charging another generation allowance. An exhausted allowance must not prevent reading saved recommendations.
+3. If a new generation is needed, prepare the complete Gemini request and establish its full input-token budget, including system instructions and response-schema overhead. Counting failure must prevent generation.
+4. In one database transaction, recheck for matching work, claim the new generation and reserve its token budget. This second check prevents simultaneous requests from each reserving tokens and generating the same input. Do not hold the transaction open during Gemini calls.
+5. Generate with `maxOutputTokens: 4096`, validate with Zod and persist the results with their owner and input snapshot.
+6. Await usage settlement for that generation, returning only unused reserved tokens. Account for known provider consumption even when output validation or recommendation storage fails.
+
+Use a default allowance of **30,000 total tokens per user per seven-day period**. Start the first period on the first admitted generation; subsequent periods stay anchored to that 168-hour schedule. Refresh expired allowances on access, without a scheduled reset job, and do not accumulate unused tokens.
+
+Reserve **the reliable full input-token budget plus 4,096 generated tokens** for each new generation, approximately 5,000 for the existing sample profiles. Larger inputs require larger reservations. Users must afford the complete reservation; do not automatically lower the generation ceiling to fit a smaller remaining balance. Verify that the selected model's output ceiling covers thinking tokens where applicable.
+
+Reservation and settlement must be atomic and idempotent. Tie them to the generation and its original quota period so duplicate completions or late responses cannot create refunds in another period. Missing usage metadata or interrupted requests must not automatically receive a refund; handle uncertain consumption conservatively and ensure abandoned work does not permanently block the user. Only trusted server code may change quota balances or report provider usage.
+
+Return distinct allowance-exhausted responses with the next reset time, alongside missing-profile, in-progress and temporary-failure responses. If the quota database is unavailable or the reservation cannot be committed, do not start generation. Stage 2.6 should consume this protected endpoint as part of the automatic save-to-recommendations journey; this stage does not introduce a separate manual generation button.
+
+Keep verification focused on saved-result reuse without charges, concurrent requests for the same input, insufficient allowance, usage settlement on failures and period rollover.
+
+**Completion:** An authenticated request reuses existing results/work or generates, validates and saves recommendations within the token allowance. Failures leave the saved profile intact, overlapping requests for the same input do not create duplicate generations or reservations, and saved results remain readable after the allowance is exhausted. Enforcement and duplicate-generation protection are complete before Stage 2.6 enables automatic requests.
 
 ## Stage 2.6: Connect the automatic experience
 

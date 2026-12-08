@@ -1,5 +1,4 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BrandMark, Icon } from "@/components/ui/Icon";
 import { orderCategories } from "@/lib/recommendations/categories";
@@ -19,14 +18,10 @@ export function RecommendationDashboard({
   recommendations,
   preferences,
   profileNotice,
-  isGenerated = false,
-  generationControls,
 }: {
   recommendations: PlaceRecommendation[];
   preferences: RecommendationPreferences;
   profileNotice?: { message: string; onRetry?: () => void };
-  isGenerated?: boolean;
-  generationControls?: ReactNode;
 }) {
   const categories = useMemo(
     () => orderCategories(preferences.favourites, preferences.scores),
@@ -196,20 +191,16 @@ export function RecommendationDashboard({
           </div>
         </header>
 
-        {!isGenerated && (
-          <div className={styles.previewNote}>
-            <Icon name="info" size={17} />
-            <p>
-              <strong>Japan sample collection.</strong> These example places are not yet
-              personalised to your destination.{" "}
-              {preferences.source === "saved"
-                ? "Your saved starred interests set the order below."
-                : "Showing three sample top interests until your trip preferences are available."}
-            </p>
-          </div>
-        )}
-
-        {generationControls}
+        <div className={styles.previewNote}>
+          <Icon name="info" size={17} />
+          <p>
+            <strong>Japan sample collection.</strong> These example places are not yet personalised
+            to your destination.{" "}
+            {preferences.source === "saved"
+              ? "Your saved starred interests set the order below."
+              : "Showing three sample top interests until your trip preferences are available."}
+          </p>
+        </div>
 
         {profileNotice && (
           <div className={`${styles.previewNote} ${styles.profileNotice}`}>
