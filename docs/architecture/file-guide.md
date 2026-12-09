@@ -68,7 +68,7 @@ The step components receive `profile`, `update` and `errors` through `StepProps`
 
 ## Recommendation foundations
 
-The dashboard still displays static sample places and loads only saved preferences through `GET /api/trips`. The following recommendation-module files are implemented independently of a recommendation API endpoint:
+The dashboard still displays static sample places and loads only saved preferences through `GET /api/trips`. Newest-completed recommendation read endpoints are available separately; the dashboard does not call them yet.
 
 | File | Purpose |
 | --- | --- |
@@ -76,10 +76,14 @@ The dashboard still displays static sample places and loads only saved preferenc
 | [request.ts](../../src/modules/recommendations/request.ts) | Serializes the complete validated `TravelProfile` and returns the fixed instructions. Historical-context input is not implemented. |
 | [server.ts](../../src/modules/recommendations/server.ts) | Reusable server-only Gemini provider for the standalone runner. Validates output and reports safe usage diagnostics; currently uses an 8,192-token output ceiling. Does not resolve saved results, enforce token allowance or persist recommendations. |
 | [contract.ts](../../src/modules/recommendations/contract.ts) | Eight-category Zod response schema and inferred response type. |
+| [read.ts](../../src/modules/recommendations/read.ts) | Public server-only `findLatestRecommendation()` and `loadLatestRecommendation()` operations for Route Handlers; verifies the existing cookie session, calls the owner-scoped read RPC and validates returned ownership/content. Does not query quota or require a Form. |
+| [read-contract.ts](../../src/modules/recommendations/read-contract.ts) | Browser-safe summary/content schemas and read result types. Metadata contains ID, creation time and trip name; display content also includes the validated eight-category response. |
 | [prompt.ts](../../src/modules/recommendations/prompt.ts) | Fixed generation instructions shared by the runner's requests. |
 | [recommendation-comparison.test.ts](../../tests/unit/recommendation-comparison.test.ts) | Offline calibration, boundary, invalid-input, tie-breaking and immutability checks for context selection. |
 
-See the [comparison policy](../stage-2/snapshot-comparison-policy.md) for implemented scoring and the [storage guide](../database/recommendation-storage.md) for Stage 2.4's protected database operations. The [remaining Stage 2.5 work](../stage-2/stage-2-recommendations.md#stage-25-build-the-generation-endpoint) includes authenticated resolution, saved-change request identity, pending-work tracking, context reconstruction, generation and token accounting. The planned dashboard displays the newest created retained completed set; every saved change requires a new generation, including a return to historical input values. Identity must distinguish those changes while grouping retries and unchanged saves. Snapshot similarity supplies historical context and cannot fulfill a new changed-profile request with an old set.
+`GET /api/recommendations/latest` probes metadata without touching access time. `GET /api/recommendations/latest/content` selects and loads the newest completed set for display, touching only that set. Their Route Handlers share origin checking and response handling in `src/app/api/recommendations/read-response.ts`. Both use the authenticated public server interface and return uncached responses.
+
+See the [comparison policy](../stage-2/snapshot-comparison-policy.md) for implemented scoring and the [storage guide](../database/recommendation-storage.md) for the read API and Stage 2.4 database operations. The [remaining Stage 2.5 work](../stage-2/stage-2-recommendations.md#stage-25-build-the-generation-endpoint) includes saved-change request identity, pending-work tracking, historical-context reconstruction/handoff, generation and token accounting. The planned dashboard automatically opens for returning owners with completed results and displays the newest created retained set; every saved change requires a new generation, including a return to historical input values. Identity must distinguish those changes while grouping retries and unchanged saves. Snapshot similarity supplies historical context and cannot fulfill a new changed-profile request with an old set.
 
 ## Reusable controls
 

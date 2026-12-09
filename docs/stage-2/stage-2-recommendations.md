@@ -2,6 +2,8 @@
 
 Open `/recommendations` directly while running the app, or use **Explore places** in the homepage navigation. The existing Stage 1 route at `/` and its submission flow are unchanged. The Wayfarers brand and desktop **Trip preferences** link return to that survey. No automatic redirect has been added. See [the Vercel readiness audit](../setup/vercel-deployment-readiness.md) for deployment status and release steps.
 
+Stage 2.6 will change ordinary app entry: an authenticated owner with retained completed recommendations will automatically enter `/recommendations`, displaying their newest created completed set. Explicit **Trip preferences** navigation must still open the editable form. This returning-user routing remains planned.
+
 ## Current behaviour
 
 - Eight categories, with five static Japan examples each. The [quota table](token-allowance.md) prepares storage for the token enforcement planned in Stage 2.5.
@@ -25,13 +27,13 @@ All 40 recommendations remain Japan examples regardless of the user's actual des
 
 ## Future backend connection
 
-`src/app/recommendations/page.tsx` passes `mockRecommendations` into `RecommendationExperience`. Stage 2.4's owner-scoped recommendation storage and Stage 2.5.1's offline context selector are implemented, but neither is connected to this page. Stages 2.5.2–2.6 still need to add the protected resolution/generation endpoint and automatic save-to-recommendations journey. Keep model calls separate from the presentation components.
+`src/app/recommendations/page.tsx` passes `mockRecommendations` into `RecommendationExperience`. Stage 2.4's storage, Stage 2.5.1's context selector and Stage 2.5.2's newest-result read APIs are implemented, but they are not connected to this page. Remaining work covers saved-change/work resolution, historical-context handoff, protected generation and the automatic save-to-recommendations journey. Keep model calls separate from the presentation components.
 
 The public frontend contracts live in `src/types/recommendations.ts`. Keep the eight category IDs and existing cards stable when mapping future generated results into `PlaceRecommendation[]`. Replace the sample notice when real results are available. Issue #36 adds only the quota table; enforcement and application integration belong to the later stages below.
 
 ## AI integration roadmap
 
-Planning began on 6 December 2026. Stages 2.1–2.3 are implemented: the AI contract and four experiment profiles, the standalone Gemini provider/terminal runner and saved-profile dashboard preferences. See the [runner guide](gemini-runner.md), [original live evaluation](gemini-evaluation.md) and [optimisation evaluation](gemini-optimisation-evaluation.md) for the completed experiment and its quality limitations. Stage 2.4's storage/LRU operations and Stage 2.5.1's [context comparison](snapshot-comparison-policy.md) are also implemented. Issue #36 supplies only the quota schema. Stages 2.5.2, 2.5.3 and 2.6 remain planned: there is no recommendation resolution/generation endpoint, runtime token enforcement or automatic save-to-results flow. Repository storage completion does not establish that the latest migration has been applied to an existing database.
+Planning began on 6 December 2026. Stages 2.1–2.3 are implemented: the AI contract and four experiment profiles, the standalone Gemini provider/terminal runner and saved-profile dashboard preferences. See the [runner guide](gemini-runner.md), [original live evaluation](gemini-evaluation.md) and [optimisation evaluation](gemini-optimisation-evaluation.md) for the completed experiment and its quality limitations. Stage 2.4's storage/LRU operations and Stage 2.5.1's [context comparison](snapshot-comparison-policy.md) are also implemented. Stage 2.5.2 is partially implemented: #44 supplies newest-completed metadata/content read APIs, while #45–46 still need saved-change/work resolution and historical-context handoff. Issue #36 supplies only the quota schema. Generation/token enforcement (2.5.3) and the automatic experience (2.6) remain planned. Repository completion does not establish that migrations have been applied to an existing database.
 
 Stage 2 gives travellers personalised **recommendation inspiration**: places to consider and reasons they might enjoy them. It does not yet create a scheduled itinerary, routes or bookings. Suggestions should still refer to real places within the requested destinations; the experiment must evaluate accuracy as well as presentation.
 
@@ -65,6 +67,8 @@ The 2.4 storage and 2.5.1 comparator are available for backend integration. Fron
 
 These rules describe the Stage 2.5.2–2.6 flow to build; they are not connected to the current sample dashboard.
 
+- Opening the app at its default entry automatically takes a verified owner with retained completed recommendations to `/recommendations`. They do not need to open the survey or click **Explore places** first. Stage 2.5.2 supplies the owner-scoped existence/latest-result lookup; Stage 2.6 uses it for navigation. Users without a verified completed result keep the existing survey entry, and opening must not create an anonymous identity. Authentication/storage failures retain explicit retry/recovery behavior rather than being treated as confirmed absence.
+- Explicit **Trip preferences** navigation must still open the editable profile form for returning users. The default-entry routing must not redirect an intentional edit back to recommendations or discard its draft. Choose the route/edit-intent mechanism during implementation; the current `/` survey route has not changed yet.
 - Opening or refreshing the dashboard displays the authenticated owner's most recently created retained completed generation. Select by `created_at` descending, with a deterministic UUID tie-breaker. `last_accessed_at` controls LRU retention only; viewing an older set does not make it the newest created set. Read the chosen set through the access-touching owner load operation.
 - Saving identical normalized profile answers does not create a new generation request. If those saved answers are already resolved, retrieve the existing completed result without another Gemini call or reservation. If their generation is pending or failed, keep the unresolved state and follow or retry that same saved-change request.
 - Every successful save that changes normalized profile answers relative to the immediately preceding saved answers creates a new generation request, even if the answers equal an older historical configuration. Compare the complete profile, including budget, exclusions and companions; changes to save timestamps alone do not count. Unsaved edits do not create requests.
@@ -73,6 +77,8 @@ These rules describe the Stage 2.5.2–2.6 flow to build; they are not connected
 - The dirty flag records whether the current saved-change request has a completed result. Displaying the newest older generation while a changed request is pending or has failed does not clear dirty. Return display identity separately from current request status so the dashboard can show existing recommendations and explain that updated recommendations are still pending or unavailable.
 
 Request identity must distinguish separate saved changes, including A → B → A, while grouping retries, unchanged saves and simultaneous callers for the same change. A fingerprint of profile values alone cannot do both. The server-recognized revision/request association is still to be designed in 2.5.2/2.5.3; the browser dirty flag is a hint, not its authority.
+
+Unchanged-save retrieval is one behavior spanning two stages: Stage 2.6 maintains the local dirty flag and requests existing recommendations when the saved change is already resolved; Stage 2.5.2 verifies that request's server state and returns its retained result. Stage 2.5.2 does not implement the local-storage flag or navigation, and the browser flag alone does not establish that a result is still retained.
 
 ## Stage 2.1: Define the AI contract
 
@@ -242,7 +248,7 @@ The agreed two-table scope also includes owner-scoped bookmark storage: `save_my
 
 **Dependencies:** Stage 2.4.1 generation records, owner-scoped load/save operations and completed-generation state. LRU can be implemented and tested with stored fixtures; it does not require the Stage 2.5 endpoint or live Gemini calls.
 
-The [database implementation](../database/recommendation-storage.md) now uses stable UUIDs as sole primary keys with a separate recommendation owner index, versioned comparison snapshots, immutable creation/content fields, owner-serialized insert/eviction triggers and `load_my_recommendation(uuid)` for an access-touching owner load. The trusted-server-only `save_recommendation(uuid, jsonb, jsonb)` validates and saves a completed response atomically with LRU eviction; direct table writes and browser access to this writer remain denied. It retains the existing two-table design; `saved_places` is independent of cache eviction. Plain snapshot inspection and context-only reads do not refresh recency. The storage acceptance audit is complete; endpoint integration and quota/lifecycle handling remain Stage 2.5.2/2.5.3 work. The latest migration is edited in place and has not been reapplied to existing databases.
+The [database implementation](../database/recommendation-storage.md) uses stable UUIDs as sole primary keys with a separate recommendation owner index, versioned comparison snapshots, immutable creation/content fields, owner-serialized insert/eviction triggers and `load_my_recommendation(uuid)` for an access-touching owner load. The trusted-server-only `save_recommendation(uuid, jsonb, jsonb)` validates and saves a completed response atomically with LRU eviction; direct table writes and browser access to this writer remain denied. It retains the existing two-table design; `saved_places` is independent of cache eviction. Plain snapshot inspection and context-only reads do not refresh recency. Stage 2.5.2's newest-result API now wraps these reads; saved-change/context resolution and quota/lifecycle handling remain work for #45–46 and Stage 2.5.3. The original storage migration was edited in place; the new recommendation-read migration is a separate forward migration. Neither statement establishes deployment to an existing database.
 
 Retain at most **three completed recommendation sets per Auth user**. This is a storage-retention rule, not a limit of three Gemini calls. In-progress work and the accounting needed to settle it must not be evicted as completed recommendation sets.
 
@@ -258,7 +264,7 @@ Retain at most **three completed recommendation sets per Auth user**. This is a 
 
 **Dependencies:** Stages 2.2 and 2.4, plus the quota table from [issue #36](https://github.com/JXYU2004/Wayfarers/issues/36). Issue #36 remains limited to table setup. Complete all three parts below before Stage 2.6 enables automatic requests. Stage 2.3's frontend changes are not required to test this backend.
 
-**Current status:** Stage 2.5.1 is implemented and tested offline. Stages 2.5.2 and 2.5.3 are planned; `src/app/api/trips/route.ts` remains the only application API route. No recommendation resolver, saved-change request identity, generation lifecycle or runtime quota accounting is implemented.
+**Current status:** Stage 2.5.1 is implemented and tested offline. Stage 2.5.2's newest-completed metadata/content reads (#44) are implemented as authenticated API routes. Saved-change/work resolution and historical-context handoff (#45–46), generation lifecycle and runtime quota accounting remain unimplemented. The dashboard still uses sample places.
 
 Keep generation separate from `POST /api/trips`: an AI failure must not undo a successful profile save. Reuse the public travel-profile server interface instead of importing its private storage implementation.
 
@@ -276,9 +282,11 @@ This replaces the earlier separate date-overlap/preference-threshold proposal. I
 
 **Dependencies:** Stages 2.4.1, 2.4.2 and 2.5.1, plus the existing authenticated saved-profile retrieval interface. This part needs stored-result lookup, access tracking and comparison; live generation and token reservations are connected in Stage 2.5.3.
 
-**Status:** Planned. The context selector and database save/load primitives exist, but there is no authenticated recommendation resolution endpoint, saved-change request mapping or pending-work lookup. The outcome table below is a target contract, not an implemented response schema or a fixed choice of route/status names.
+**Status:** Partially implemented. #44 adds `GET /api/recommendations/latest` for a non-touching metadata probe and `GET /api/recommendations/latest/content` for an access-touching display read. Both use existing verified session ownership and the new `read_my_latest_recommendation(boolean)` RPC; see the [implemented read contract](../database/recommendation-storage.md#newest-completed-read-api-stage-252-44). Saved-change mapping/pending-work lookup (#45) and historical-context selection/reconstruction for generation (#46) remain planned. The outcome table below describes the complete target; only newest-completed display is connected so far.
 
 Create the authenticated resolution path. Verify the user and retrieve their saved profile through the public travel-profile server interface. For dashboard opening, select the owner's retained completed generation with the greatest `created_at` (deterministic UUID tie-breaker) and load it for display, regardless of which retained set was last accessed. Return no completed set explicitly when none exists; a saved profile without a result can proceed to initial generation. Resolve any current saved-change request separately: displaying an older completed set does not fulfill a pending changed-profile request.
+
+Supply an owner-scoped existence/latest-result lookup for Stage 2.6's default app-entry decision. A verified owner with a retained completed set should enter the recommendations page automatically. The lookup itself performs no navigation, creates no Auth identity and does not touch access timestamps until a result is loaded for display. Preserve the distinction between no retained result and a failed lookup.
 
 When generation is required, inspect only that owner's retained snapshots and pass the saved answers directly to `selectRecommendationContext`; do not insert a preliminary recommendation row. Reconstruct a selected historical `{ categories: { ... } }` response in PostgreSQL for the future generation path, using a context-only read that does not touch recency.
 
@@ -299,6 +307,8 @@ An exhausted allowance must not prevent reading an eligible saved result. Snapsh
 Return enough information to associate the decision with the **current saved-change request identity** and the selected result/work identity. Keep the displayed newest generation, historical context ID and current request's completed result distinct: neither selecting context nor displaying an older result fulfills a new changed-profile request. Do not rewrite a historical snapshot to represent the current input.
 
 **Completion:** The endpoint distinguishes newest-completed display, completed/pending work for the same saved change, context-assisted generation and fresh generation without calling Gemini or reserving tokens. Tests cover cross-owner isolation, newest creation versus latest access, missing profiles versus failures, unchanged saves, A → B → A creating a new request, changes outside the comparison snapshot, deterministic context selection, context reconstruction without access touches, display-only access touches and eviction between inspection and retrieval. Completed/pending lookup needs an explicit saved-change identity and lifecycle contract; fixtures can exercise it before 2.5.3 supplies live generation records. Keep the UI unchanged during this backend work.
+
+The same backend lookup must let Stage 2.6 distinguish returning owners with completed recommendations from verified owners without them. Local dirty-state management, default-entry routing and unchanged-save navigation are Stage 2.6 work; this step supplies their authenticated data and result resolution.
 
 ### 2.5.3: Generate, account for tokens and persist safely
 
@@ -333,9 +343,13 @@ Return clear ready/reused, in-progress, missing-profile, allowance-exhausted and
 
 **Dependencies:** Stage 2.3 saved-profile integration and the input-identity/resolution-response contracts to be defined in Stage 2.5.2 and used by Stage 2.5.3. Stage 2.5.1 supplies context selection only. Dirty-state/navigation work can be prepared alongside Stage 2.5.3, but automatic generation requests must remain disabled until Stage 2.5.3 is complete.
 
+On ordinary app entry, inspect the verified owner's retained-completed-result state through the Stage 2.5.2 backend. If a completed set exists, automatically navigate to `/recommendations` and display the newest created completed set. If none exists, retain the existing survey entry. Session inspection must not create an Auth identity, and lookup failures must remain explicit failures rather than silently proving that no recommendations exist. Keep explicit **Trip preferences** editing reachable without triggering the default-entry redirect; the exact route/edit-intent mechanism is an implementation decision.
+
 After Stage 1 saves successfully, navigate to the recommendations page and resolve recommendations behind the scenes. A separate **Discover Places** click is unnecessary. **Save & Discover Places** remains a suggested label, not an implemented requirement.
 
 Use a browser dirty flag to mean **the current saved-change request has not completed**. Keep this state separate from existing unsaved-draft state. The server tracks the saved change so retries and duplicate callers follow the same work, while a later return to historical input values still generates a new set.
+
+This stage owns detecting unchanged saves in the browser and maintaining local dirty state. For a clean unchanged save, request the existing result through Stage 2.5.2; its backend verifies ownership, saved-change association and retention. These are the browser and server responsibilities for the same no-new-generation behavior.
 
 - Set dirty after a successful save changes the complete normalized profile answers relative to the immediately preceding saved answers. This includes budget changes and A → B → A. An unsaved edit alone does not request generation. An unchanged save preserves the current clean or unresolved state and follows the existing request; completed/pending work does not incur a duplicate call/reservation, while a failed attempt remains subject to the normal retry and quota rules.
 - Store the verified owner, saved-change request/revision identity, normalized saved-answer baseline and resolved generation identity alongside the flag, or derive dirty from current versus completed request identities. A value fingerprint can help detect an unchanged save but cannot identify a change across A → B → A by itself. Ignore save timestamps when comparing answers.
@@ -343,7 +357,7 @@ Use a browser dirty flag to mean **the current saved-change request has not comp
 - Failures, quota errors and in-progress responses do not mark the current request resolved. An unchanged save after a failed attempt remains unresolved and follows the retry path for that request. An older response must not clear a newer revision's dirty state.
 - Scope local-storage records to the verified Auth owner. Identity changes must not carry another user's state into the current session.
 
-**Completion:** Successful changed saves lead into a new recommendation request, including a return to historical input values. Unchanged saves and unsaved drafts do not force new generations, and only a completed response for the current saved-change request can clear dirty state.
+**Completion:** Returning owners with retained completed recommendations automatically enter the recommendations page, explicit profile editing stays reachable, and users without completed sets retain the survey entry. Successful changed saves lead into a new recommendation request, including a return to historical input values. Unchanged saves and unsaved drafts do not force new generations, and only a completed response for the current saved-change request can clear dirty state.
 
 ### 2.6.2: Connect resolution, loading and display
 
@@ -367,7 +381,7 @@ Treat local storage as a browser optimization. A clean flag cannot prove a resul
 
 Handle unavailable/cleared local storage by falling back to authenticated server resolution, including server-recognized saved-change identity; losing local state does not itself create a new saved change. Coordinate other-tab updates with storage events or equivalent state synchronization; update the initiating tab's state directly as well. Tie every response to its owner and saved-change identity, so late requests, newer saves and account changes cannot overwrite current results or clear the wrong dirty flag. A stale/evicted reference triggers owner-scoped re-resolution; returning a displayable older set must preserve any outstanding changed-profile request and normal quota checks.
 
-**Completion:** Refreshes and return visits display the newest created completed set, eviction and missing local state recover predictably, and stale responses cannot fulfill a newer saved change. Keep browser checks focused on newest creation versus latest access, unchanged saves/refreshes, A → B → A generating C, older display while dirty, quota/failure retry, cross-tab/late-response behavior and evicted-result recovery.
+**Completion:** Refreshes and return visits display the newest created completed set, eviction and missing local state recover predictably, and stale responses cannot fulfill a newer saved change. Keep browser checks focused on automatic app entry for owners with completed sets, survey entry without completed sets, explicit edit navigation without redirect loops, newest creation versus latest access, unchanged saves/refreshes, A → B → A generating C, older display while dirty, quota/failure retry, cross-tab/late-response behavior and evicted-result recovery.
 
 Before release, verify the combined journey with contrasting profiles, owner isolation, comparison boundaries, reuse versus context-assisted generation, LRU eviction and token accounting, then deploy and verify on Vercel.
 

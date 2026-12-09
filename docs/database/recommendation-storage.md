@@ -83,11 +83,11 @@ The application must use this RPC when displaying a chosen result. Plain table
 SELECTs remain owner-scoped and do not touch recency, so candidate inspection and
 context-only reads do not count as views. This policy does not implement fuzzy reuse.
 
-The planned dashboard selects the owner's most recently created retained completed
-generation by `created_at` descending, with a deterministic UUID tie-breaker, and
-then uses the load RPC for display. This differs from LRU's access ordering:
+The newest-result read API selects the owner's most recently created retained completed
+generation by `created_at` descending, with ascending UUID as the tie-breaker, and
+uses the load RPC for display. This differs from LRU's access ordering:
 viewing an older set changes recency but not which set was created newest. The
-latest-set application lookup is not yet implemented. Each saved profile change
+sample dashboard does not call this API yet. Each saved profile change
 will require a new generation, including a return to historical input values;
 old rows remain eligible as context and cannot fulfill that new request merely
 because their snapshot or full input values match. Completed/pending association
@@ -150,8 +150,9 @@ call the private validation/trigger functions. The authenticated role also has
 execute permission on the owner-scoped bookmark save/delete functions.
 This migration does not add application API endpoints,
 similarity scoring, selection persistence, token enforcement or UI controls.
-Stage 2.5.1 now supplies a separate offline context selector; owner verification,
-candidate retrieval and selected-response reconstruction remain Stage 2.5.2 work.
+Stage 2.5.1 now supplies a separate offline context selector, and Stage 2.5.2 supplies
+authenticated newest-result reads. Historical candidate retrieval and selected-context
+response reconstruction/handoff remain separate Stage 2.5.2 work.
 
 Deleting an Auth user cascades to both tables. The Auth foreign keys match Form's
 `ON DELETE CASCADE` with default `ON UPDATE NO ACTION`: updates to profile answers
@@ -191,6 +192,46 @@ Stage 2.5.2/2.5.3 work. The full 24-field Gemini input remains unchanged.
 Completion here means implemented and tested storage operations, not deployed
 tables or a connected application flow. No model call is needed for these tests.
 
+## Newest-completed read API (Stage 2.5.2, #44)
+
+Apply the forward migration [`20261209020000_recommendation_reads.sql`](../../supabase/migrations/20261209020000_recommendation_reads.sql)
+after recommendation storage. It adds `read_my_latest_recommendation(p_load_content boolean default false)`,
+executable only by `authenticated`, including anonymous Supabase Auth owners.
+The function derives `auth.uid()` and accepts no owner or generation ID.
+
+| Endpoint | Behavior |
+| --- | --- |
+| `GET /api/recommendations/latest` | Returns the owner's newest completed set's metadata without touching LRU recency. |
+| `GET /api/recommendations/latest/content` | Selects the owner's newest completed set, touches it through `load_my_recommendation` and returns its reconstructed eight-category response. |
+
+Both return HTTP 200 with `{ recommendation: null }` for a verified owner without
+retained results. Metadata is `{ id, createdAt, tripName }`; content adds
+`response: { categories: { ... } }`, checked with the existing Zod response schema.
+The RPC also returns the owner internally for a server-side ownership check;
+the HTTP response omits that envelope.
+
+The content operation requires READ COMMITTED isolation and takes the existing
+owner recommendation lock before selecting by `(created_at DESC, id ASC)`.
+It reselects when called, rather than trusting an earlier entry-probe ID, so
+eviction or a new save between the probe and display is handled safely. SQL
+reconstructs the categories without rewriting snapshots. The metadata probe
+does not acquire that write lock or mark a result as viewed.
+
+The server verifies existing session claims without creating an identity and uses
+only the authenticated publishable-key client. Both endpoints reject mismatched
+origins and return `Cache-Control: no-store`. Missing sessions return 401
+`AUTH_REQUIRED`; missing configuration or temporary Auth failure returns 503
+`DATABASE_NOT_CONFIGURED` or `AUTH_UNAVAILABLE`; failed/invalid storage reads
+return 502 `RECOMMENDATIONS_UNAVAILABLE`. Failures are never empty-history results.
+
+No Form or quota row is required or queried. Saved-profile availability remains
+separate through `GET /api/trips`, where a verified missing Form is `profile: null`;
+recommendations can remain readable when that Form is absent. This read path
+does not call Gemini, reserve tokens, record saved changes, choose historical
+context or implement navigation/dirty bits. Automatic entry and actual dashboard
+integration remain Stage 2.6 work. The migration is not applied to hosted databases
+by running the app or tests.
+
 ## Verification
 
 `npm run test:db` includes `tests/database/recommendation-storage.test.mjs` using
@@ -203,3 +244,17 @@ failed-save rollback and account-deletion cascades. Separate connections in
 No hosted migration is applied by these tests. The existing migration was edited
 in place: databases that already applied an earlier version are unchanged by rerunning normal
 migrations. This edit does not reset or alter an existing local database.
+
+Focused newest-result checks:
+
+```sh
+npm test -- tests/unit/recommendation-read.test.ts
+node --test --experimental-test-isolation=none tests/database/recommendation-read.test.mjs
+node --test tests/database/recommendation-read-concurrency.test.mjs
+```
+
+The database read tests are included in `npm run test:db`; the disposable native
+PostgreSQL concurrency check is included in `npm run test:db:concurrency` (set
+`PG_BIN` when PostgreSQL executables are not on PATH). It verifies that a display
+read waits for a competing owner save and then selects its newly committed result,
+while an entry probe remains nonblocking and does not touch access order.

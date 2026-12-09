@@ -2,7 +2,7 @@
 
 Implemented scoring rules and calibration examples for Stage 2.5.1. See the [roadmap](stage-2-recommendations.md#stage-25-build-the-generation-endpoint) for the remaining endpoint work.
 
-**Status:** Implemented in [`comparison.ts`](../../src/modules/recommendations/comparison.ts) and covered by [`recommendation-comparison.test.ts`](../../tests/unit/recommendation-comparison.test.ts). The comparator uses Stage 2.4's version-1 comparison snapshot. Database retrieval, endpoint integration and Gemini context support are not implemented.
+**Status:** Implemented in [`comparison.ts`](../../src/modules/recommendations/comparison.ts) and covered by [`recommendation-comparison.test.ts`](../../tests/unit/recommendation-comparison.test.ts). The comparator uses Stage 2.4's version-1 comparison snapshot. Historical candidate retrieval, comparator endpoint integration and Gemini context support remain planned. Stage 2.5.2's newest-completed read endpoints exist separately and do not invoke this comparator.
 
 **Purpose:** Select at most one previous recommendation to supply as optional context for a new AI call. Compare the submitted `TravelProfile` directly against the user's up to three retained snapshots, reading only destinations, departure/return dates and eight interest scores. There is no preliminary snapshot insert, full-request fingerprint or comparison of other profile fields. Trip name and starred-interest order do not affect this score.
 
