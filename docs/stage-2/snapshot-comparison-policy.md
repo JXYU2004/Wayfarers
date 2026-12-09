@@ -1,8 +1,8 @@
 # Stage 2.5.1 snapshot comparison policy
 
-Agreed scoring rules and calibration examples. The roadmap instructions in stage-2-recommendations.md remain unchanged.
+Implemented scoring rules and calibration examples for Stage 2.5.1. See the [roadmap](stage-2-recommendations.md#stage-25-build-the-generation-endpoint) for the remaining endpoint work.
 
-**Dependencies:** Stage 2.4's version-1 comparison snapshot. The policy below records the agreed first iteration; it is a specification, not an implemented comparator.
+**Status:** Implemented in [`comparison.ts`](../../src/modules/recommendations/comparison.ts) and covered by [`recommendation-comparison.test.ts`](../../tests/unit/recommendation-comparison.test.ts). The comparator uses Stage 2.4's version-1 comparison snapshot. Database retrieval, endpoint integration and Gemini context support are not implemented.
 
 **Purpose:** Select at most one previous recommendation to supply as optional context for a new AI call. Compare the submitted `TravelProfile` directly against the user's up to three retained snapshots, reading only destinations, departure/return dates and eight interest scores. There is no preliminary snapshot insert, full-request fingerprint or comparison of other profile fields. Trip name and starred-interest order do not affect this score.
 
@@ -33,7 +33,7 @@ Reject a candidate before scoring when any of the following holds:
 - The unadjusted midpoint distance is **more than 30 days**. Exactly 30 is allowed by this gate.
 - The duration difference exceeds `maximum_allowed_difference`.
 
-There are no holiday-calendar rules. Christmas examples influence proximity calibration, but the comparator does not independently identify holidays. One-day examples describe the comparator's date arithmetic; Stage 1 currently requires return after departure. This branch does not change questionnaire validation to enable same-day trips.
+There are no holiday-calendar rules. Christmas examples influence proximity calibration, but the comparator does not independently identify holidays. One-day examples describe the comparator's date arithmetic; Stage 1 currently requires return after departure. Stage 2.5.1 does not change questionnaire validation to enable same-day trips.
 
 #### Linear component scores and weighted combination
 
@@ -93,10 +93,17 @@ Countries match in these examples. Each interest column assumes **all eight scor
 | Dec 12–Jan 10 | 30 | Duration rejection | — | — | — |
 | Jan 12–18 | 7 | Midpoint rejection | — | — | — |
 
-#### Minimal implementation for this branch
+#### Implemented interface and verification
 
-- Add `src/modules/recommendations/comparison.ts` with one exported `selectRecommendationContext(form, candidates, minimumSimilarity = 0.5)` function returning a generation ID or null. Reuse `TravelProfile`; keep any small candidate type local to this file. Private helpers may handle countries, UTC date measurements and scoring. Leave `contract.ts` unchanged.
-- Add `tests/unit/recommendation-comparison.test.ts` covering the calibration examples, all hard boundaries, final-score boundaries, country-set order, unsupported versions, no candidates, deterministic selection and unchanged inputs. These are offline tests with no database or Gemini calls.
-- Keep this section as the policy reference. Database inspection/reconstruction and owner verification belong to 2.5.2; adding context to Gemini requests, quota handling and completed-result persistence belong to 2.5.3. No partial recommendation is inserted, and the current request/provider, database schema, API endpoints and UI are unchanged by 2.5.1.
+- `selectRecommendationContext(form, candidates, minimumSimilarity = 0.5)` returns a generation ID or null. It accepts the existing `TravelProfile` and candidate snapshot columns; its candidate type and scoring helpers stay local to `comparison.ts`. `contract.ts` is unchanged. The caller is responsible for owner-filtering candidates. Country comparison uses the supplied canonical names as sets; it does not translate aliases or infer countries.
+- Invalid calendar dates, reversed date ranges, unsupported snapshot versions and noninteger/out-of-range interest scores reject a candidate. An invalid minimum similarity (nonfinite or outside 0–1) throws `RangeError`.
+- `tests/unit/recommendation-comparison.test.ts` contains 79 cases covering the calibration examples, hard boundaries, final-score boundaries, country-set order, unsupported versions, invalid values, UTC date arithmetic, no candidates, deterministic selection and unchanged inputs. These are offline tests with no database or Gemini calls.
+- Database inspection/reconstruction and owner verification belong to 2.5.2; adding context to Gemini requests, quota handling and completed-result persistence belong to 2.5.3. No partial recommendation is inserted, and the current request/provider, database schema, API endpoints and UI are unchanged by 2.5.1. The comparator is currently called by unit tests, not by an application endpoint.
+
+Run the focused checks with:
+
+```sh
+npm test -- tests/unit/recommendation-comparison.test.ts
+```
 
 **Completion:** Given a submitted form, owner-filtered candidate snapshots and a configurable minimum similarity, the comparator deterministically selects the best eligible context ID or returns null. The agreed rules and calibration cases pass unit tests without database writes, AI calls or input mutation.

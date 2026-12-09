@@ -1,6 +1,6 @@
 # WAYFARERS
 
-A calm, minimal travel personalisation interface. **Stage 1** provides a four-step survey, editable review and anonymous travel-profile storage. **Stage 2** provides a place-discovery dashboard using static sample recommendations. There are no AI integrations, live recommendation searches, itinerary generation, maps, authentication or booking services.
+A calm, minimal travel personalisation interface. **Stage 1** provides a four-step survey, editable review and travel-profile storage owned by anonymous Supabase Auth sessions. **Stage 2** provides a place-discovery dashboard using static sample recommendations. A standalone Gemini runner, recommendation database operations and an offline historical-context selector are implemented; AI generation is not connected to the application. Itinerary generation, maps, account sign-in screens and booking services remain outside the current experience.
 
 ## Run locally
 
@@ -15,7 +15,7 @@ Open [http://localhost:3000](http://localhost:3000). Fonts are served locally; t
 
 Open [the Stage 2 dashboard](http://localhost:3000/recommendations) to explore eight categories of sample Japan places. The dashboard loads your saved destinations and three starred interests through `GET /api/trips`, including after Stage 1 clears its submitted draft. Missing profiles and retrieval/session failures are explained explicitly; clearly labelled sample preferences remain available, with retry for failures. Unfinished browser drafts do not control this page. Stage 1's routes and save behaviour are unchanged. See [the Stage 2 integration guide](docs/stage-2/stage-2-recommendations.md) for the data source, category mapping, fallback behaviour and future backend integration point.
 
-The [Stage 2.1–2.6 AI integration roadmap](docs/stage-2/stage-2-recommendations.md#ai-integration-roadmap) covers the AI contract, standalone experiment with a terminal runner, saved-profile handoff, recommendation storage, generation endpoint and automatic user experience, with dependencies for each stage. Stage 2.1 is implemented: one fixed prompt, all 24 Stage 1 input fields, an eight-category Zod response schema, a hand-authored example with personalised reasons and [four experiment profiles](docs/stage-2/stage-2-recommendations.md#experiment-profiles-29). Stage 2.2 will test live responses. Input optimisation and place favourites remain future considerations. AI generation and the automatic post-save recommendations flow are planned, not implemented.
+The [Stage 2.1–2.6 AI integration roadmap](docs/stage-2/stage-2-recommendations.md#ai-integration-roadmap) separates implemented foundations from the remaining application flow. Stages 2.1–2.3 supply the fixed prompt/full 24-field input, response schema, [four experiment profiles](docs/stage-2/stage-2-recommendations.md#experiment-profiles-29), completed standalone Gemini experiment and saved-profile dashboard preferences. Stage 2.4 supplies owner-scoped recommendation storage, three-set LRU retention and bookmark database operations; completion does not establish deployment to an existing database. Stage 2.5.1's [context selector](docs/stage-2/snapshot-comparison-policy.md) chooses an older result as optional reference for a new call, including when the limited snapshot matches perfectly. It does not identify duplicate requests or authorize unchanged-result reuse. The authenticated resolver (2.5.2), generation/token accounting (2.5.3), automatic post-save flow (2.6) and bookmark UI remain planned.
 
 ## Scenic interface
 
@@ -49,8 +49,9 @@ incompatible with the cutover. Existing deployments need a coordinated write-mai
 window, a backup and a successful dry run before applying these changes.
 
 1. Create a Supabase project and enable **Anonymous Sign-Ins** in Authentication settings.
-2. Apply unapplied migrations in filename order through `20261209000000_ai_token_quota.sql`.
+2. Apply unapplied migrations in filename order through `20261209010000_recommendation_storage.sql`.
    For an existing deployment, follow the [cutover instructions](docs/database/form-schema.md#verification-and-rollout).
+   The [recommendation storage guide](docs/database/recommendation-storage.md#verification) also records an in-place migration edit: normal migration reruns do not update a database that applied an earlier version of that file.
 3. Copy `.env.example` to `.env.local` and set `NEXT_PUBLIC_SUPABASE_URL` and
    `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` using the project's publishable key
    (`sb_publishable_…`). Set them before building and in the running environment.

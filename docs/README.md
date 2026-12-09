@@ -22,13 +22,14 @@ The [complete profile request example](stage-1/personalisation-example.json) acc
 
 | Guide                                                                      | Covers                                                                                                                                        |
 | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| [Place discovery and AI plan](stage-2/stage-2-recommendations.md)          | Current dashboard and Stage 2.1–2.6 roadmap, including three-set LRU storage, snapshot comparison, quota enforcement and browser dirty state. |
+| [Place discovery and AI plan](stage-2/stage-2-recommendations.md)          | Current dashboard and Stage 2.1–2.6 roadmap; storage and context comparison are implemented, while resolution, token enforcement and automatic browser flow remain planned. |
+| [Snapshot comparison policy](stage-2/snapshot-comparison-policy.md)      | Implemented Stage 2.5.1 context selector, scoring formulas, calibration cases and offline tests; similarity does not authorize unchanged-result reuse. |
 | [Gemini terminal runner](stage-2/gemini-runner.md)                         | Standalone Stage 2.2 generation, offline validation, diagnostics and request limits.                                                          |
 | [AI token quota table](stage-2/token-allowance.md)                         | Quota schema, defaults and permissions; runtime enforcement is deferred to Stage 2.5.                                                         |
 | [Original Gemini evaluation](stage-2/gemini-evaluation.md)                 | Four owner-reported live experiments and their quality limitations.                                                                           |
 | [Token optimisation evaluation](stage-2/gemini-optimisation-evaluation.md) | Separately recorded A + B experiment, verification and Stage 2.2 completion review.                                                           |
 
-Start with the [AI integration roadmap](stage-2/stage-2-recommendations.md#ai-integration-roadmap). The [implemented Stage 2.1 contract](stage-2/stage-2-recommendations.md#using-the-implemented-contract-28) provides the fixed prompt, request preparation, response schema and worked example. [Four experiment profiles](stage-2/stage-2-recommendations.md#experiment-profiles-29) cover contrasting preferences and destinations; Stage 2.2 uses the standalone Gemini terminal runner.
+Start with the [AI integration roadmap](stage-2/stage-2-recommendations.md#ai-integration-roadmap). The [implemented Stage 2.1 contract](stage-2/stage-2-recommendations.md#using-the-implemented-contract-28) provides the fixed prompt, request preparation, response schema and worked example. [Four experiment profiles](stage-2/stage-2-recommendations.md#experiment-profiles-29) cover contrasting preferences and destinations; Stage 2.2's standalone integration and evaluation are complete. Stage 2.5.1 selects historical context offline; there is no application recommendation endpoint yet.
 
 ## Database
 
@@ -42,6 +43,8 @@ Read these guides in order when following the Form persistence implementation.
 | [Selective Form updates](database/form-components.md)   | Individual field updates, relational synchronisation and timestamps.    |
 
 [Country catalogue and trip names](database/countries.md) documents the country migration, required trip name and optional startup seeding.
+
+[Recommendation storage](database/recommendation-storage.md) documents the implemented Stage 2.4 snapshots, owner-scoped save/load operations, three-set LRU retention and independent bookmarks, including migration deployment limitations.
 
 ## Setup and deployment
 

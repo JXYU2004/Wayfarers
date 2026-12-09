@@ -35,8 +35,10 @@ identity even though the corresponding output category is sightseeing. Return
 must follow departure. Destinations contain 1–10 non-null, nonempty values.
 The completed-result trigger checks destinations against the existing country
 catalogue and rejects duplicates, even for administrator inserts. Array members
-have no individual foreign key. Their stored order is preserved; comparison of
-country sets and similarity thresholds belongs to Stage 2.5.
+have no individual foreign key. Their stored order is preserved; the implemented
+[Stage 2.5.1 comparator](../stage-2/snapshot-comparison-policy.md) compares country
+sets and scores date/interest similarity outside the database. It is not yet
+connected to an application endpoint.
 
 These fields are a limited snapshot for similarity comparisons, not a complete
 AI request or an exact cache key. Other Stage 1 preferences can change while these
@@ -138,6 +140,8 @@ call the private validation/trigger functions. The authenticated role also has
 execute permission on the owner-scoped bookmark save/delete functions.
 This migration does not add application API endpoints,
 similarity scoring, selection persistence, token enforcement or UI controls.
+Stage 2.5.1 now supplies a separate offline context selector; owner verification,
+candidate retrieval and selected-response reconstruction remain Stage 2.5.2 work.
 
 Deleting an Auth user cascades to both tables. The Auth foreign keys match Form's
 `ON DELETE CASCADE` with default `ON UPDATE NO ACTION`: updates to profile answers
@@ -154,9 +158,11 @@ Neither validator verifies that a place is real or that a reason is factually co
 
 The repository implementation satisfies 2.4.1 and 2.4.2 for the agreed limited
 snapshot (catalogue countries, both trip dates and eight interest scores). The
-trip name is preserved alongside it. Similarity formulas, additional preference
-fields and omitted-input reuse policy are Stage 2.5 decisions, not implicitly
-implemented by storage. The full 24-field Gemini input remains unchanged.
+trip name is preserved alongside it. Stage 2.5.1's separate comparator implements
+the agreed context-selection formulas over this snapshot. Even a perfect match
+only selects historical context; it does not prove that the full request is the
+same. Full-request identity, pending-work tracking and endpoint integration remain
+Stage 2.5.2/2.5.3 work. The full 24-field Gemini input remains unchanged.
 
 | Requirement | Implementation and verification |
 | --- | --- |

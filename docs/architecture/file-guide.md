@@ -66,6 +66,21 @@ The draft schema permits incomplete answers so work can be restored. The step an
 
 The step components receive `profile`, `update` and `errors` through `StepProps`. They report answer changes to `Onboarding`, which owns the full survey state.
 
+## Recommendation foundations
+
+The dashboard still displays static sample places and loads only saved preferences through `GET /api/trips`. The following recommendation-module files are implemented independently of a recommendation API endpoint:
+
+| File | Purpose |
+| --- | --- |
+| [comparison.ts](../../src/modules/recommendations/comparison.ts) | Exposes `selectRecommendationContext(form, candidates, minimumSimilarity = 0.5)`. Selects one historical context ID or null from supplied snapshots without fetching data, checking ownership, touching LRU recency or calling Gemini. |
+| [request.ts](../../src/modules/recommendations/request.ts) | Serializes the complete validated `TravelProfile` and returns the fixed instructions. Historical-context input is not implemented. |
+| [server.ts](../../src/modules/recommendations/server.ts) | Reusable server-only Gemini provider for the standalone runner. Validates output and reports safe usage diagnostics; currently uses an 8,192-token output ceiling. Does not resolve saved results, enforce token allowance or persist recommendations. |
+| [contract.ts](../../src/modules/recommendations/contract.ts) | Eight-category Zod response schema and inferred response type. |
+| [prompt.ts](../../src/modules/recommendations/prompt.ts) | Fixed generation instructions shared by the runner's requests. |
+| [recommendation-comparison.test.ts](../../tests/unit/recommendation-comparison.test.ts) | Offline calibration, boundary, invalid-input, tie-breaking and immutability checks for context selection. |
+
+See the [comparison policy](../stage-2/snapshot-comparison-policy.md) for implemented scoring and the [storage guide](../database/recommendation-storage.md) for Stage 2.4's protected database operations. The [remaining Stage 2.5 work](../stage-2/stage-2-recommendations.md#stage-25-build-the-generation-endpoint) includes authenticated resolution, exact-request identity, pending-work tracking, context reconstruction, generation and token accounting. Snapshot similarity supplies historical context; it does not establish that a completed result answers the same full request.
+
 ## Reusable controls
 
 These files live in `src/components/ui/` and provide controls used by the travel-profile screens.

@@ -21,6 +21,8 @@ Apply `supabase/migrations/20261209000000_ai_token_quota.sql` after the existing
 
 The agreed future generation ceiling is 4,096 tokens, with a reservation of the full input-token budget plus 4,096. A prompt supported by older recommendations must include that context in its input budget. Returning an eligible saved set unchanged uses no new generation allowance; sending a new context-assisted Gemini request does. These are Stage 2.5 requirements; the current standalone provider retains its existing settings.
 
+The implemented [Stage 2.5.1 comparator](snapshot-comparison-policy.md) selects historical context only; a perfect snapshot match does not authorize returning an old set unchanged. Full-request identity for saved-result retrieval and pending-work lookup remains Stage 2.5.2/2.5.3 work. The standalone provider currently uses an 8,192-token output ceiling and usage diagnostics, without input-token budgeting, reservations or settlement.
+
 Stage 2.4's limit of three completed recommendation sets per user is a separate LRU storage policy. Evicting a set never restores tokens, and cleanup must preserve accounting needed by active requests. Stage 2.6's local dirty flag is only a browser hint; it cannot bypass backend comparison or quota enforcement. See the roadmap's smaller steps under [Stage 2.5](stage-2-recommendations.md#stage-25-build-the-generation-endpoint) and [Stage 2.6](stage-2-recommendations.md#stage-26-connect-the-automatic-experience). The dashboard currently reads saved preferences and displays sample places.
 
 ## Focused verification

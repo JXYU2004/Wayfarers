@@ -25,13 +25,13 @@ All 40 recommendations remain Japan examples regardless of the user's actual des
 
 ## Future backend connection
 
-`src/app/recommendations/page.tsx` passes `mockRecommendations` into `RecommendationExperience`. Stages 2.4–2.6 will add owner-scoped recommendation storage, a protected generation endpoint and the automatic save-to-recommendations journey. Keep model calls separate from the presentation components.
+`src/app/recommendations/page.tsx` passes `mockRecommendations` into `RecommendationExperience`. Stage 2.4's owner-scoped recommendation storage and Stage 2.5.1's offline context selector are implemented, but neither is connected to this page. Stages 2.5.2–2.6 still need to add the protected resolution/generation endpoint and automatic save-to-recommendations journey. Keep model calls separate from the presentation components.
 
 The public frontend contracts live in `src/types/recommendations.ts`. Keep the eight category IDs and existing cards stable when mapping future generated results into `PlaceRecommendation[]`. Replace the sample notice when real results are available. Issue #36 adds only the quota table; enforcement and application integration belong to the later stages below.
 
 ## AI integration roadmap
 
-Planning decisions recorded on 6 December 2026, with Stage 2.2 implementation notes updated on 7 December 2026. The six implementation parts correspond directly to Stages 2.1–2.6 below. The Stage 2.1 contract and four experiment profiles are implemented in #28–29. Stage 2.2 has a standalone Gemini provider and terminal runner; see the [runner guide](gemini-runner.md), [original live evaluation](gemini-evaluation.md) and [optimisation evaluation](gemini-optimisation-evaluation.md). Issue #36 is limited to quota table setup; token enforcement belongs to Stage 2.5. The planning update on 9 December 2026 records three-set LRU retention, the country/date/preferences comparison snapshot and frontend dirty-state handling, with smaller implementation steps under Stages 2.4–2.6. These remain planned behavior. The full storage-backed endpoint and automatic experience in the roadmap remain future work.
+Planning began on 6 December 2026. Stages 2.1–2.3 are implemented: the AI contract and four experiment profiles, the standalone Gemini provider/terminal runner and saved-profile dashboard preferences. See the [runner guide](gemini-runner.md), [original live evaluation](gemini-evaluation.md) and [optimisation evaluation](gemini-optimisation-evaluation.md) for the completed experiment and its quality limitations. Stage 2.4's storage/LRU operations and Stage 2.5.1's [context comparison](snapshot-comparison-policy.md) are also implemented. Issue #36 supplies only the quota schema. Stages 2.5.2, 2.5.3 and 2.6 remain planned: there is no recommendation resolution/generation endpoint, runtime token enforcement or automatic save-to-results flow. Repository storage completion does not establish that the latest migration has been applied to an existing database.
 
 Stage 2 gives travellers personalised **recommendation inspiration**: places to consider and reasons they might enjoy them. It does not yet create a scheduled itinerary, routes or bookings. Suggestions should still refer to real places within the requested destinations; the experiment must evaluate accuracy as well as presentation.
 
@@ -52,14 +52,14 @@ These stages do not all need to run sequentially. Stage 2.3 can proceed alongsid
 | ----- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | 2.4.1 | Generation identity and immutable snapshots   | 2.1 output contract, existing Auth ownership and agreed snapshot shape; confirm the result shape against 2.2 before finalising storage.     |
 | 2.4.2 | Access timestamps and three-set LRU retention | 2.4.1 records and owner-scoped load/save operations.                                                                                        |
-| 2.5.1 | Snapshot normalization and comparison         | The 2.4.1 snapshot contract and agreed comparison rules; approximate reuse also requires agreed formulas, thresholds and acceptance policy. |
+| 2.5.1 | Snapshot comparison for context selection    | Implemented over the 2.4.1 version-1 snapshot using the agreed comparison policy; does not establish exact request identity or direct reuse. |
 | 2.5.2 | Resolve saved results and existing work       | 2.4.1, 2.4.2, 2.5.1 and existing authenticated saved-profile retrieval.                                                                     |
 | 2.5.3 | Generate, persist and account for tokens      | 2.2 provider, 2.4.2 storage/LRU, 2.5.2 resolution and the quota table from #36.                                                             |
-| 2.6.1 | Save/navigation and input-scoped dirty state  | 2.3 saved-profile integration, the 2.5.1 input-identity contract and the 2.5.2 response contract.                                           |
+| 2.6.1 | Save/navigation and input-scoped dirty state  | 2.3 saved-profile integration and the input-identity/response contracts still to be defined in 2.5.2 and used by 2.5.3.                      |
 | 2.6.2 | Automatic resolution, loading and display     | 2.6.1 and completed 2.5.3, including token enforcement and duplicate-generation protection.                                                 |
 | 2.6.3 | Refresh, multiple tabs and eviction recovery  | 2.6.1, 2.6.2 and 2.4.2 access/eviction behavior.                                                                                            |
 
-Comparator work in 2.5.1 can proceed alongside 2.4 storage once the snapshot contract is settled. Frontend state/navigation work in 2.6.1 can be prepared alongside 2.5.3 once its input and response contracts are agreed. Automatic generation requests must remain disabled until 2.5.3 is complete. Each substep below states its detailed dependencies and completion criteria.
+The 2.4 storage and 2.5.1 comparator are available for backend integration. Frontend state/navigation work in 2.6.1 can be prepared alongside 2.5.3 once its input and response contracts are agreed. Automatic generation requests must remain disabled until 2.5.3 is complete. Each substep below states its detailed dependencies and completion criteria.
 
 ## Stage 2.1: Define the AI contract
 
@@ -213,13 +213,13 @@ The agreed comparison snapshot contains:
 
 | Snapshot content         | Intended comparison                                                                                                                       |
 | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Country                  | Must match; if multiple countries are supported, define whether this means the same country set.                                          |
-| Trip start and end dates | Must meet a configurable date-overlap threshold. This includes the dates, not only the computed number of trip days.                      |
-| Preferences              | Must meet a configurable preference-similarity threshold. The exact preference fields, scoring rules and weights still need to be agreed. |
+| Country                  | Stage 2.5.1 requires the same canonical country-name set, ignoring order. |
+| Trip start and end dates | Stage 2.5.1 uses inclusive UTC duration and midpoint proximity, with hard eligibility limits and a date component contributing 40% of the raw score. |
+| Eight interest scores    | Stage 2.5.1 rejects any per-interest difference above 5; equally weighted score similarity contributes 60% of the raw score. |
 
-This comparison snapshot is different from the full 24-field `TravelProfile` currently supplied to Gemini. Do not assume they are identical or silently remove fields from the existing prompt input. Before implementing reuse, identify any recommendation-relevant inputs omitted from the snapshot and decide how to account for them in the reuse decision. Record snapshot/schema compatibility so older records are not silently interpreted using a different field definition. The names of stored fields can follow the agreed Stage 2.4 schema.
+This comparison snapshot is different from the full 24-field `TravelProfile` currently supplied to Gemini. Stage 2.5.1 uses it only to select historical context, including when the compared values match perfectly. It cannot establish that a completed result answers the same full request. Identity and prompt/schema compatibility for direct retrieval and duplicate-work protection remain Stage 2.5.2/2.5.3 design work. The complete current profile must still be sent to Gemini.
 
-**Implemented storage contract:** Snapshot version 1 stores the previously agreed catalogue-country destinations, departure/return dates and all eight interest scores as columns, with the trip name alongside them. The [acceptance audit](../database/recommendation-storage.md#final-stage-24-acceptance-audit) records verification of stable global UUIDs, immutable provenance, owner isolation and the four Stage 2.2 output fixtures. Additional comparison fields and reuse policy remain decisions for Stage 2.5; the complete Gemini request is unchanged.
+**Implemented storage contract:** Snapshot version 1 stores catalogue-country destinations, departure/return dates and all eight interest scores as columns, with the trip name alongside them. The [acceptance audit](../database/recommendation-storage.md#final-stage-24-acceptance-audit) records verification of stable global UUIDs, immutable provenance, owner isolation and the four Stage 2.2 output fixtures. The [implemented comparison policy](snapshot-comparison-policy.md) defines context selection over that snapshot; the complete Gemini request is unchanged.
 
 The agreed two-table scope also includes owner-scoped bookmark storage: `save_my_place(text, jsonb)` copies a validated place under `auth.uid()`, `delete_my_saved_place(uuid)` deletes only an owned copy, and SELECT RLS supports listing. These database operations preserve bookmarks after recommendation eviction. Bookmark UI/API integration remains separate work.
 
@@ -229,12 +229,12 @@ The agreed two-table scope also includes owner-scoped bookmark storage: `save_my
 
 **Dependencies:** Stage 2.4.1 generation records, owner-scoped load/save operations and completed-generation state. LRU can be implemented and tested with stored fixtures; it does not require the Stage 2.5 endpoint or live Gemini calls.
 
-The [database implementation](../database/recommendation-storage.md) now uses stable UUIDs as sole primary keys with a separate recommendation owner index, versioned comparison snapshots, immutable creation/content fields, owner-serialized insert/eviction triggers and `load_my_recommendation(uuid)` for an access-touching owner load. The trusted-server-only `save_recommendation(uuid, jsonb, jsonb)` validates and saves a completed response atomically with LRU eviction; direct table writes and browser access to this writer remain denied. It retains the existing two-table design; `saved_places` is independent of cache eviction. Plain snapshot inspection and context-only reads do not refresh recency. The storage acceptance audit is complete; generation endpoint integration, quota/lifecycle handling and comparison policy remain Stage 2.5 work. The latest migration is edited in place and has not been reapplied to existing databases.
+The [database implementation](../database/recommendation-storage.md) now uses stable UUIDs as sole primary keys with a separate recommendation owner index, versioned comparison snapshots, immutable creation/content fields, owner-serialized insert/eviction triggers and `load_my_recommendation(uuid)` for an access-touching owner load. The trusted-server-only `save_recommendation(uuid, jsonb, jsonb)` validates and saves a completed response atomically with LRU eviction; direct table writes and browser access to this writer remain denied. It retains the existing two-table design; `saved_places` is independent of cache eviction. Plain snapshot inspection and context-only reads do not refresh recency. The storage acceptance audit is complete; endpoint integration and quota/lifecycle handling remain Stage 2.5.2/2.5.3 work. The latest migration is edited in place and has not been reapplied to existing databases.
 
 Retain at most **three completed recommendation sets per Auth user**. This is a storage-retention rule, not a limit of three Gemini calls. In-progress work and the accounting needed to settle it must not be evicted as completed recommendation sets.
 
 - Keep a separate mutable access timestamp, such as `last_accessed_at`, alongside the immutable `created_at`. Use database time for both; never use the changing access timestamp as the generation's identity.
-- Loading a generation for the owner updates its access timestamp. Inspecting all three snapshots for comparison must not mark all three sets as recently viewed. If using a set only as prompt context should also count as an access, decide that explicitly.
+- Loading a generation for display updates its access timestamp. Inspecting snapshots and retrieving a set only as prompt context do not update recency; context retrieval must not use the access-touching load RPC.
 - Save a successful new result and remove the least recently accessed completed set in one owner-serialized transaction. Use a deterministic tie-breaker, such as creation time and generation ID, when access timestamps are equal.
 - A failed generation leaves the existing completed sets intact. Delete an evicted set's dependent place records according to the schema, while preserving any lifecycle/accounting records still required by Stage 2.5.
 - Eviction never restores spent tokens. Token consumption and retention of recommendation payloads have separate lifetimes.
@@ -245,65 +245,50 @@ Retain at most **three completed recommendation sets per Auth user**. This is a 
 
 **Dependencies:** Stages 2.2 and 2.4, plus the quota table from [issue #36](https://github.com/JXYU2004/Wayfarers/issues/36). Issue #36 remains limited to table setup. Complete all three parts below before Stage 2.6 enables automatic requests. Stage 2.3's frontend changes are not required to test this backend.
 
+**Current status:** Stage 2.5.1 is implemented and tested offline. Stages 2.5.2 and 2.5.3 are planned; `src/app/api/trips/route.ts` remains the only application API route. No recommendation resolver, exact-request identity, generation lifecycle or runtime quota accounting is implemented.
+
 Keep generation separate from `POST /api/trips`: an AI failure must not undo a successful profile save. Reuse the public travel-profile server interface instead of importing its private storage implementation.
 
 ### 2.5.1: Define and test snapshot comparison
 
-**Dependencies:** The agreed Stage 2.4.1 snapshot contract and the comparison-policy decisions listed below. Comparator work can proceed in parallel with the database implementation once that contract is settled. Approximate reuse stays disabled until its formulas, thresholds and acceptance policy are agreed.
+**Status:** Implemented over Stage 2.4.1's version-1 snapshot. [`selectRecommendationContext(form, candidates, minimumSimilarity = 0.5)`](../../src/modules/recommendations/comparison.ts) returns the best historical generation ID or null. The caller supplies a `TravelProfile` and owner-filtered snapshots; the comparator performs no database access, writes or Gemini calls.
 
-Build a deterministic comparator over the agreed country/date/preferences snapshot. Normalize equivalent representations before comparing or fingerprinting them. Exact request identities used for duplicate protection must remain distinct from fuzzy similarity: similar inputs are not automatically the same generation request.
+The [comparison policy](snapshot-comparison-policy.md) is the reference for formulas and calibration examples. The implementation requires identical country-name sets, supported snapshot versions, valid dates/scores, no interest difference above 5, midpoint distance at most 30 days and a duration difference within the policy's limit. Eligible candidates receive a combined date/interest score with weights of 40%/60%. The final similarity must meet the configurable minimum (default 0.5); highest unrounded score wins, with ascending UUID breaking ties.
 
-A snapshot is a near-match candidate only when all conditions pass independently:
+This replaces the earlier separate date-overlap/preference-threshold proposal. It selects context for a new call, even for a perfect snapshot match. It does not authorize unchanged historical-result reuse, fingerprint a full request or identify in-progress work. Trip name, starred-interest order and profile fields outside the snapshot do not affect the score. Historical snapshots stay immutable and context selection does not touch LRU recency.
 
-```text
-country matches
-AND date_overlap >= date_threshold
-AND preference_similarity >= preference_threshold
-```
-
-A high preference score cannot compensate for a country mismatch or insufficient date overlap. If several candidates qualify, choose one deterministically using the agreed ranking and tie-break rules.
-
-Resolve these policy decisions before enabling approximate reuse:
-
-| Decision                                           | Status / proposed approach                                                                                                                                                                                                    |
-| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Meaning of country match for multiple destinations | Country match is required. Matching the same normalized country set is recommended; confirm this interpretation.                                                                                                              |
-| Date-overlap formula                               | Not agreed. Shared days divided by days covered by either trip is a proposed formula. Define date boundaries consistently. Comparing only trip lengths would be a different policy.                                           |
-| Preference fields, similarity formula and weights  | Not agreed. Compare values rather than shared field names. Categorical values and numerical scores need appropriate comparisons.                                                                                              |
-| Numeric overlap thresholds                         | Not agreed. Keep date and preference thresholds explicit/configurable; do not invent percentages during implementation.                                                                                                       |
-| Hard requirements within preferences               | Define exclusions/accessibility requirements that veto reuse rather than being averaged away by an overall similarity score.                                                                                                  |
-| Inputs omitted from the comparison snapshot        | Decide whether they are irrelevant to reuse or need additional compatibility checks. A reduced snapshot cannot justify ignoring other inputs that change recommendation suitability.                                          |
-| Returning a near-match unchanged                   | Not agreed. The safe initial proposal is direct reuse for equivalent inputs, with near matches used as prompt context. Unchanged approximate reuse needs an explicit acceptance policy, including valid personalised reasons. |
-| Snapshot, prompt and response-schema compatibility | Record enough version/provenance information to decide whether an older result remains eligible. Define which changes invalidate reuse.                                                                                       |
-
-Do not call Gemini just to calculate overlap. Keep saved snapshots immutable even when their results are accepted for different current inputs.
-
-**Completion:** Comparison reports exact/equivalent matches, eligible near-match candidates and misses predictably. Focus checks on country mismatch, each threshold boundary, preference vetoes, normalization and deterministic selection. Exact reuse can be implemented while approximate-reuse policy is still disabled pending the decisions above.
+**Verification:** `npm test -- tests/unit/recommendation-comparison.test.ts` covers 79 cases: calibration examples, hard limits, score boundaries, country-set ordering, invalid/unsupported snapshots, UTC dates, deterministic selection and unchanged inputs. The function is not yet wired into application requests.
 
 ### 2.5.2: Resolve existing results and work for the authenticated owner
 
 **Dependencies:** Stages 2.4.1, 2.4.2 and 2.5.1, plus the existing authenticated saved-profile retrieval interface. This part needs stored-result lookup, access tracking and comparison; live generation and token reservations are connected in Stage 2.5.3.
 
-Create the authenticated resolution path. Verify the user, retrieve their saved profile, derive the agreed snapshot and inspect only that owner's retained generations. Reuse existing work for the same effective request rather than launching a second generation.
+**Status:** Planned. The context selector and database save/load primitives exist, but there is no authenticated recommendation resolution endpoint, full-request identity mapping or pending-work lookup. The outcome table below is a target contract, not an implemented response schema or a fixed choice of route/status names.
+
+Create the authenticated resolution path. Verify the user and retrieve their saved profile through the public travel-profile server interface. Inspect only that owner's retained snapshots and pass the saved answers directly to `selectRecommendationContext`; do not insert a preliminary recommendation row. Reconstruct a selected historical `{ categories: { ... } }` response in PostgreSQL for the future generation path, using a context-only read that does not touch recency.
+
+Separately define how to identify the same effective full request and associate it with completed or pending work. The limited comparison snapshot cannot supply that proof: budget, exclusions, companions and other Gemini inputs can change while the compared values stay identical. Agree normalization and prompt/response compatibility rules, the identity-to-result association, and the pending-work lookup contract before enabling direct reuse. These mechanisms do not exist in the current code or schema. Stage 2.5.3 will connect the lookup to atomic generation claims and reservations; a read-only lookup alone does not prevent concurrent duplicate calls.
 
 Distinguish these outcomes in the backend contract:
 
 | Outcome                                                          | Action                                                                        | New Gemini generation charge? |
 | ---------------------------------------------------------------- | ----------------------------------------------------------------------------- | ----------------------------- |
-| An eligible saved result can be returned unchanged               | Return the result and update its access timestamp.                            | No.                           |
+| A retained result is independently verified for the same effective full request | Return the result and update its access timestamp. Snapshot similarity alone cannot authorize this. | No. |
 | Generation for the same effective request is already in progress | Return its identity/status so the caller can reuse or wait for the same work. | No additional reservation.    |
-| A near match is suitable only as prompt context                  | Pass the selected older snapshot/result to the generation path in 2.5.3.      | Yes, if a new call is made.   |
+| The comparator selects historical context, including a perfect snapshot match | Pass the selected older snapshot/result to the generation path in 2.5.3. | Yes, if a new call is made. |
 | No usable result exists                                          | Use fresh generation in 2.5.3.                                                | Yes.                          |
 
-An exhausted allowance must not prevent reading an eligible saved result. Snapshot inspection is not an LRU touch; touch only the chosen set according to the Stage 2.4 access policy. Handle a record evicted between inspection and retrieval by resolving again rather than trusting a stale generation ID.
+An exhausted allowance must not prevent reading an eligible saved result. Snapshot inspection and context-only reconstruction are not LRU touches; use `load_my_recommendation` only for a result being returned for display. Handle a record evicted between inspection and retrieval by resolving again rather than trusting a stale generation ID. Distinguish unauthenticated callers, verified users without a saved profile and temporary authentication/storage failures; an unavailable lookup must not be treated as a confirmed cache miss.
 
-Return enough information to associate the decision with the **current request's input identity** and the selected generation ID. If approximate direct reuse is enabled later, the accepted current input can differ from the generation's immutable original snapshot; the frontend must still be able to acknowledge the current input correctly.
+Return enough information to associate the decision with the **current request's input identity** and the selected result/work identity. Keep a historical context ID distinct from a ready result ID: selecting context leaves the current request unresolved until a new result is generated. Do not rewrite a historical snapshot to represent the current input.
 
-**Completion:** The endpoint can resolve owner-scoped saved results and in-progress work without another Gemini call or reservation. It can identify when fresh or context-assisted generation is needed. Keep the UI unchanged during this backend work.
+**Completion:** The endpoint distinguishes owner-scoped ready results, matching work, context-assisted generation and fresh generation without calling Gemini or reserving tokens. Tests cover cross-owner isolation, missing profiles versus failures, request changes outside the comparison snapshot, deterministic context selection, context reconstruction without access touches, display-only access touches and eviction between inspection and retrieval. Completed/pending lookup needs an explicit identity and lifecycle contract; fixtures can exercise it before 2.5.3 supplies live generation records, but snapshot similarity must never stand in for that contract. Keep the UI unchanged during this backend work.
 
 ### 2.5.3: Generate, account for tokens and persist safely
 
 **Dependencies:** The reusable Gemini provider from Stage 2.2, storage/LRU operations from Stage 2.4.2, resolution from Stage 2.5.2 and the quota table from issue #36. Agree the generation lifecycle, request identity and quota-claim contract before connecting concurrent requests.
+
+**Status:** Planned. The standalone provider currently accepts only the complete profile, has an 8,192-token output ceiling and reports usage through diagnostics. It has no historical-context parameter, full input-token budgeting, reservation/settlement logic or recommendation persistence. The 4,096-token ceiling and accounting rules below describe the endpoint to build.
 
 Complete the endpoint by connecting resolution to the reusable Gemini provider, Zod validation, Stage 2.4 storage/LRU operations and quota enforcement.
 
@@ -330,7 +315,7 @@ Return clear ready/reused, in-progress, missing-profile, allowance-exhausted and
 
 ### 2.6.1: Save/navigation and input-scoped dirty state
 
-**Dependencies:** Stage 2.3 saved-profile integration, the normalized input-identity contract from Stage 2.5.1 and the resolution-response contract from Stage 2.5.2. Dirty-state/navigation work can be prepared alongside Stage 2.5.3, but automatic generation requests must remain disabled until Stage 2.5.3 is complete.
+**Dependencies:** Stage 2.3 saved-profile integration and the input-identity/resolution-response contracts to be defined in Stage 2.5.2 and used by Stage 2.5.3. Stage 2.5.1 supplies context selection only. Dirty-state/navigation work can be prepared alongside Stage 2.5.3, but automatic generation requests must remain disabled until Stage 2.5.3 is complete.
 
 After Stage 1 saves successfully, navigate to the recommendations page and resolve recommendations behind the scenes. A separate **Discover Places** click is unnecessary. **Save & Discover Places** remains a suggested label, not an implemented requirement.
 
