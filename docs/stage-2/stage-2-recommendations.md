@@ -190,6 +190,8 @@ Handle a missing saved profile, an unavailable database and session/retrieval fa
 
 Review the shared Supabase schema before adding migrations. Store recommendation generations and places with owner-scoped access, the profile input used and retrieval of previously saved results. Give generations their own IDs: Stage 1's full save deletes and replaces the current Form, so recommendation ownership and lifetime must not depend solely on that replaceable Form row. Keep returned results associated with the input snapshot used to generate them.
 
+The [storage schema](../database/recommendation-storage.md) now adds two tables: `recommendation` holds the trip name, dates, destinations, eight interest scores and eight category JSON arrays; `saved_places` holds an independent place JSON copy with its owner and catalogue country. Recommendations use `(user_id, id)` primary keys with numeric slots 1–3, enforcing at most three sets per user. Saved places use generated UUID primary keys with a `(user_id, country)` index. The comparison snapshot stays on the recommendation row and intentionally omits other Stage 1 fields. It is not a complete AI-request snapshot or sufficient on its own for exact-result reuse. Owner reads are enabled; protected writers and application retrieval remain follow-up work. No generation endpoint or bookmark UI is added.
+
 **Completion:** Recommendations survive refreshes, can be retrieved only by their owner and retain their association with the correct profile input.
 
 ## Stage 2.5: Build the generation endpoint

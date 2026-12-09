@@ -12,7 +12,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "ai:test": "node --conditions=react-server --import tsx scripts/ai-test.ts",
-    "test:db": "node --test --test-concurrency=1 tests/database/countries.test.mjs tests/database/form-schema.test.mjs tests/database/form-factories.test.mjs tests/database/form-components.test.mjs tests/database/profile-retention.test.mjs tests/database/ai-token-quota.test.mjs",
+    "test:db": "node --test --test-concurrency=1 tests/database/countries.test.mjs tests/database/form-schema.test.mjs tests/database/form-factories.test.mjs tests/database/form-components.test.mjs tests/database/profile-retention.test.mjs tests/database/ai-token-quota.test.mjs tests/database/recommendation-storage.test.mjs",
     "test:db:concurrency": "node --test tests/database/form-concurrency.test.mjs",
     "test:db:quota": "node --test --experimental-test-isolation=none tests/database/ai-token-quota.test.mjs",
     "test:e2e": "playwright test",

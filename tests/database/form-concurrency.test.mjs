@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFile } from "node:fs/promises";
 import {
   bootstrap,
   migrations,
@@ -9,6 +10,60 @@ import {
   detailTables,
 } from "./support/form-database.mjs";
 import { postgresCluster, waitFor } from "./support/postgres-cluster.mjs";
+
+test(
+  "per-user recommendation slots serialize concurrent inserts",
+  { timeout: 120000 },
+  async () => {
+    const pg = await postgresCluster();
+    try {
+      const storage = await readFile(
+        new URL(
+          "../../supabase/migrations/20261209010000_recommendation_storage.sql",
+          import.meta.url,
+        ),
+        "utf8",
+      );
+      await pg.query(bootstrap + migrations.join("\n") + storage);
+      const insert = (userId = owner) =>
+        `insert into public.recommendation (
+          user_id, trip_name, departure_date, return_date, destinations,
+          nature_score, adventure_score, culture_score, food_score, shopping_score,
+          photography_score, relaxation_score, hidden_gems_score,
+          nature_and_scenery, food_and_drinks, culture_and_heritage, attractions_and_sightseeing,
+          adventure_and_activities, shopping_and_entertainment, relaxation_and_leisure,
+          hidden_gems_and_local_experiences
+        ) values ('${userId}', 'Concurrent', '2027-04-03', '2027-04-10', ARRAY['Japan'],
+          8,8,8,8,8,8,8,8, '[]','[]','[]','[]','[]','[]','[]','[]') returning id;\n`;
+      const a = pg.session(
+        "begin;\n" + insert() + "\\echo INSERTED\n",
+        "storage-recommendation-a",
+        true,
+      );
+      await waitFor(() => a.output().includes("INSERTED"), "first insert to hold allocation lock");
+      assert.equal(a.output().split(/\r?\n/)[0], "1");
+      const b = pg.session("begin;\n" + insert() + "commit;", "storage-recommendation-b");
+      await waitFor(
+        async () =>
+          (await pg.query(
+            "select count(*) from pg_stat_activity where application_name='storage-recommendation-b' and wait_event='advisory';",
+          )) === "1",
+        "competing insert to wait on owner allocation",
+      );
+      // Another owner can independently allocate 1 while the first owner is locked.
+      assert.equal(await pg.query(insert(stranger)), "1");
+      a.child.stdin.end("commit;\n\\q\n");
+      await a.done;
+      assert.equal(await b.done, "2");
+      assert.equal(await pg.query(insert()), "3");
+      await assert.rejects(pg.query(insert()), /at most three recommendation sets/);
+      await pg.query(`delete from public.recommendation where user_id='${owner}' and id=2;`);
+      assert.equal(await pg.query(insert()), "2");
+    } finally {
+      await pg.close();
+    }
+  },
+);
 
 const literal = (value) => `'${JSON.stringify(value).replaceAll("'", "''")}'::jsonb`;
 const begin = (user = owner) =>
