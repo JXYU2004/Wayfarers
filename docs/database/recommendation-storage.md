@@ -91,14 +91,18 @@ viewing an older set changes recency but not which set was created newest. The
 sample dashboard does not call this API yet. Each saved profile change
 will require a new generation, including a return to historical input values;
 old rows remain eligible as context and cannot fulfill that new request merely
-because their snapshot or full input values match. Completed/pending association
-for a particular saved change remains Stage 2.5.2/2.5.3 work.
+because their snapshot or full input values match. #45 implements the request
+association and completed/pending lookup for a particular saved change. Live
+generation admission and token accounting remain Stage 2.5.3 work.
 
 Save and load operations require the default READ COMMITTED isolation level and
 reject other isolation levels. This prevents a pre-lock transaction snapshot from
 missing a competitor's committed results during eviction. Use these operations
-in short transactions, outside model calls. No quota or lifecycle table is touched:
-evicting a payload never refunds tokens or removes state needed for settlement.
+in short transactions, outside model calls. Eviction clears the deleted payload's
+`recommendation_request.result_id` through `ON DELETE SET NULL`, preserving the
+request record, status and work identity. It never refunds tokens, mutates quota
+or removes lifecycle/accounting state still needed for settlement. A completed
+request whose payload was evicted resolves as generation-required.
 
 ## Saved places
 

@@ -74,6 +74,24 @@ recommendation snapshots.
 does not complete the current request. Browser navigation and dirty flags remain
 Stage 2.6 work; only the current request's completion may clear its dirty flag.
 
+## Planned #46 generation preparation
+
+#46 will add a separate server-only handoff for generation-required work while
+preserving the existing HTTP response schemas above. It carries `kind`, the current
+`requestId`, its complete validated `profile`, and required `context`: null or an
+object with `generationId`, the immutable versioned `snapshot`, and the validated
+historical `response`. This is an in-memory preparation object, not another
+persisted survey copy or a browser payload. Ready/in-progress paths keep their
+existing behavior and do not need context selection.
+
+The profile and request ID must be obtained or verified together. A save during
+preparation requires re-resolution or an explicit retryable failure; it must not
+mix a newer profile with an older request ID. Stage 2.5.3 rechecks the current
+pointer and generation versions at atomic admission, even after a valid handoff.
+See the [full handoff contract](stage-2-recommendations.md#planned-46-preparation-and-handoff-contract)
+for fields, owner/eviction behavior and tests. This preparation is not implemented
+by #45.
+
 ## Trusted lifecycle interface
 
 Authenticated owners may SELECT their request rows; ordinary roles cannot insert,

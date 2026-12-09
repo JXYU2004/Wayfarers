@@ -315,9 +315,31 @@ An exhausted allowance must not prevent reading an eligible saved result. Snapsh
 
 Return enough information to associate the decision with the **current saved-change request identity** and the selected result/work identity. Keep the displayed newest generation, historical context ID and current request's completed result distinct: neither selecting context nor displaying an older result fulfills a new changed-profile request. Do not rewrite a historical snapshot to represent the current input.
 
-**Completion:** The endpoint distinguishes newest-completed display, completed/pending work for the same saved change, context-assisted generation and fresh generation without calling Gemini or reserving tokens. #45 checks cover direct comparison with existing `Form.json`, pointer preservation across unchanged full replacements, selective updates, failed-save rollback, A → B → A, stale-tab/concurrent saves, one-time initial request assignment, same-owner lifecycle associations and missing/evicted results. #46 checks cover deterministic context selection and reconstruction without access touches. The complete path also verifies newest creation versus latest access, missing profiles versus failures and display-only access touches. Keep the UI unchanged during this backend work.
+**Completion:** The endpoint distinguishes newest-completed display, completed/pending work for the same saved change, context-assisted generation and fresh generation without calling Gemini or reserving tokens. #45 checks cover direct comparison with existing `Form.json`, pointer preservation across unchanged full replacements, selective updates, failed-save rollback, A → B → A, stale-tab/concurrent saves, one-time initial request assignment, same-owner lifecycle associations and missing/evicted results. #46 checks cover deterministic context selection, reconstruction without access touches, matched profile/request handoff during concurrent saves, null-context versus failure handling, and preservation of existing browser outcomes without exposing internal prompt material. The complete path also verifies newest creation versus latest access, missing profiles versus failures and display-only access touches. Keep the UI unchanged during this backend work.
 
 The same backend lookup must let Stage 2.6 distinguish returning owners with completed recommendations from verified owners without them. Local dirty-state management, default-entry routing and unchanged-save navigation are Stage 2.6 work; this step supplies their authenticated data and result resolution.
+
+#### Planned #46 preparation and handoff contract
+
+#46 reuses #44's newest-result display lookup and #45's current-request resolution. Only a current generation-required request needs historical context preparation; ready, in-progress, missing-profile and failure outcomes continue through their existing paths. Keep the current browser-facing `POST /api/recommendations/resolve` response schemas unchanged. The complete current survey and historical prompt material stay in a separate server-only preparation result for Stage 2.5.3.
+
+For generation-required work, the internal handoff contains:
+
+| Field | Meaning |
+| --- | --- |
+| `kind` | `generation-required`; historical context never makes this request ready. |
+| `requestId` | The verified owner's current saved-change request ID. |
+| `profile` | The complete validated current Stage 1 survey answers paired with that request ID. |
+| `context` | Required field: null when no candidate qualifies, otherwise the selected historical context object. |
+| `context.generationId` | The selected retained historical generation's ID, separate from the current request or displayed result ID. |
+| `context.snapshot` | That generation's immutable versioned country/date/eight-interest comparison snapshot. |
+| `context.response` | Its PostgreSQL-reconstructed eight-category response, validated through the shared response schema. |
+
+This object is assembled in memory from existing data. It is not another database copy of the survey or a new browser response payload. Extend public server interfaces where needed to obtain a consistent profile/request pair; do not import private travel-profile storage. The existing pure comparator and its ranking remain unchanged.
+
+Obtain or verify the authoritative Form JSON and request pointer as a matched pair, using short owner-serialized reads or an explicit request-ID recheck. If another save changes the pointer while profile/context preparation is in progress, discard the stale preparation and re-resolve, or return an explicit retryable failure. Never label a newer profile with an older request ID or relabel old context selection for a new request without recomputing. Cover this save-during-preparation case in tests. Stage 2.5.3 must independently recheck the current request and generation versions again when atomically admitting work, because a save can also occur after preparation returns. No transaction stays open across application preparation or Gemini calls.
+
+Context inspection/reconstruction does not touch LRU recency. If selection is evicted before its payload can be fetched, re-resolve available candidates and allow null context when none qualifies; a database failure remains a failure. Verify the internal contract and existing HTTP outcomes separately so full profile/context data cannot leak into the browser contract by accident.
 
 ### 2.5.3: Generate, account for tokens and persist safely
 
@@ -330,7 +352,7 @@ Complete the endpoint by connecting resolution to the reusable Gemini provider, 
 1. Resolve completed/pending work for the same saved-change request before considering a new reservation. Matching historical profile values do not fulfill a distinct saved change; economic A → premium B → economic again must generate C.
 2. Build the complete request. For context-assisted generation, include the current requirements and only the useful older result/snapshot and changes. Older generated text is reference data; it must not override current requirements. Revalidate the new output normally.
 3. Establish a reliable full input-token budget, including system instructions, response-schema overhead and any previous-result context. Counting failure prevents generation. Context may increase input tokens; do not assume it saves tokens without measuring.
-4. In one database transaction, recheck for a newly completed result or in-progress work for the same saved-change request, then claim a new generation and reserve its token budget only if still needed. Competing callers and retries for that change must reuse the winner's work. Separate saved changes must remain distinct even when their profile values match. Do not hold a database transaction open during Gemini calls.
+4. In one database transaction, verify that the prepared request ID still matches the owner's current Form pointer and the generation versions are still compatible, then recheck for completed/in-progress work for that same request. Discard and re-resolve stale preparation before any new call or reservation. Claim a new generation and reserve its token budget only if still needed. Competing callers and retries for that change must reuse the winner's work. Separate saved changes remain distinct even when their profile values match. Do not hold a database transaction open during Gemini calls.
 5. Call Gemini with `maxOutputTokens: 4096`. Validate and persist the completed result with its own current-input snapshot, then enforce the three-completed-set LRU cap through Stage 2.4's atomic save operation. A failed attempt must not evict a previous successful set.
 6. Await usage settlement, returning only unused reserved tokens. Account for known provider consumption even when validation or storage fails; evicting stored results never refunds that consumption.
 
