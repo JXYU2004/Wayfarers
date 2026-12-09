@@ -1,6 +1,7 @@
 {
   "profile": {
-    "destinations": ["Kyoto, Japan", "Osaka, Japan"],
+    "tripName": "Kyoto and Osaka adventure",
+    "destinations": ["Japan"],
     "departureDate": "2027-04-03",
     "returnDate": "2027-04-10",
     "travellers": 1,

@@ -9,7 +9,7 @@ import { prepareRecommendationRequest } from "@/modules/recommendations/request"
 import { submissionSchema } from "@/modules/travel-profile/contract";
 
 it.each([
-  ["baseline Kyoto and Osaka", sampleRequest],
+  ["baseline Japan and Italy", sampleRequest],
   ["adventurous Kyoto and Osaka", adventureRequest],
   ["relaxed Kyoto", relaxedRequest],
   ["Singapore", singaporeRequest],
@@ -18,7 +18,7 @@ it.each([
   const request = prepareRecommendationRequest(profile);
 
   expect(JSON.parse(request.input)).toEqual(sample);
-  expect(Object.keys(JSON.parse(request.input).profile)).toHaveLength(23);
+  expect(Object.keys(JSON.parse(request.input).profile)).toHaveLength(24);
   expect(request.instructions.trim()).not.toBe("");
   const baseline = submissionSchema.parse(sampleRequest);
   expect(request.instructions).toBe(prepareRecommendationRequest(baseline.profile).instructions);

@@ -1,5 +1,9 @@
 # Selective Form updates — issue #15
 
+Current country-only destinations and required `tripName` are added by
+`20261208000000_countries_trip_name.sql`. See [countries and trip names](countries.md)
+for startup seeding, upgrade requirements and the current contract.
+
 `supabase/migrations/20261204020000_form_components.sql` adds
 `public.update_form_component(p_component text, p_value jsonb)`. It updates one
 questionnaire attribute in place, preserving Form identity and unrelated data.
@@ -13,7 +17,7 @@ select * from public.update_form_component('walking', '"minimal"'::jsonb);
 select * from public.update_form_component('additionalInstructions', '"Avoid stairs"'::jsonb);
 select * from public.update_form_component('interests.hiddenGems', '10'::jsonb);
 select * from public.update_form_component('topInterests', '["nature","food","hiddenGems"]'::jsonb);
-select * from public.update_form_component('destinations', '["Japan","Kyoto, Japan"]'::jsonb);
+select * from public.update_form_component('destinations', '["Japan","Italy"]'::jsonb);
 ```
 
 Call with a genuine authenticated Supabase user client/token. The function derives
@@ -41,7 +45,8 @@ are accepted. Each call replaces the complete value at its selected path.
 
 | Path                                                         | JSON value                                                   | Relational effect                                                 |
 | ------------------------------------------------------------ | ------------------------------------------------------------ | ----------------------------------------------------------------- |
-| `destinations`                                               | 1–10 distinct, nonblank strings, each at most 120 characters | Reconcile Destination membership; insert missing shared Locations |
+| `tripName` | Required nonblank string | Update Trip.trip_name and Form.json.tripName |
+| `destinations`                                               | 1–10 distinct catalogue countries | Reconcile Destination membership; never insert countries |
 | `departureDate`, `returnDate`                                | Valid `YYYY-MM-DD` string; return strictly after departure   | Update the corresponding Trip date                                |
 | `travellers`                                                 | Integer 1–50; must be 1 for `solo`                           | Update Trip traveller count                                       |
 | `companions`                                                 | `solo`, `friends`, `family`, `partner`, `other`              | Update Trip companions                                            |
@@ -89,8 +94,8 @@ The selective function never inserts/deletes Form, Trip, Interest, Travel_Style 
 Practical_Preference rows. Scalar updates address only the corresponding column;
 whole-interest and favourite updates address only their respective columns.
 Unchanged Destination links are retained, removed links are deleted and new links
-are inserted. Shared Location inserts use the same sorted conflict-skipping
-pattern as full saves. Unused Locations remain for separate cleanup.
+are inserted. Countries are a predefined catalogue and are never inserted or
+deleted by either profile writer.
 
 `form_id`, `user_id`, `created_at`, Auth users and archived profiles are preserved.
 The private `set_form_updated_at()` trigger function runs BEFORE UPDATE OF json on Form,
@@ -102,7 +107,7 @@ account age or optimistic version tokens.
 
 Missing Forms or incomplete affected relational rows raise `P0002`. Missing
 authentication raises `42501`; invalid paths/values fail with data exceptions.
-Any failure, including one after the JSON update or shared Location insertion,
+Any failure, including one after the JSON update or Destination insertion,
 rolls back JSON, timestamps and all affected relational changes together.
 
 ## Permissions and direction
@@ -132,7 +137,7 @@ timestamps, unrelated owners/data, invalid values, private-helper/direct-write
 denial, temporary-object shadowing and late-failure rollback. The concurrency
 suite uses disposable native PostgreSQL clusters and observes actual lock waits
 for component/full saves in both orders, initial saves, distinct component updates,
-failure rollback and overlapping shared Locations across owners.
+failure rollback and overlapping selected countries across owners.
 
 Apply this migration after the existing five migrations. It adds functions and one
 Form UPDATE trigger, without changing existing rows or adding tables/columns.

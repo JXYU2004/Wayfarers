@@ -80,7 +80,7 @@ for (const conflictingDraft of [false, true]) {
   }) => {
     const saved = confirmedProfile({
       ...validProfile(),
-      destinations: ["Rome, Italy"],
+      destinations: ["Italy"],
       topInterests: ["photography", "hiddenGems", "food"],
     });
     const draft = unfinishedDraft();
@@ -107,7 +107,7 @@ for (const conflictingDraft of [false, true]) {
     await page.goto("/recommendations");
     for (const refresh of [false, true]) {
       if (refresh) await page.reload();
-      await expect(page.getByText("Your trip: Rome, Italy")).toBeVisible();
+      await expect(page.getByText("Your trip: Italy")).toBeVisible();
       expect(
         await page
           .locator("main section")
@@ -131,7 +131,7 @@ for (const conflictingDraft of [false, true]) {
 test("successful Stage 1 save clears its draft and supplies dashboard preferences", async ({
   page,
 }) => {
-  const answers = { ...validProfile(), destinations: ["Rome, Italy"] };
+  const answers = { ...validProfile(), destinations: ["Italy"] };
   const draft = unfinishedDraft(answers);
   await page.addInitScript(
     ({ prefix, draft }) => {
@@ -158,7 +158,7 @@ test("successful Stage 1 save clears its draft and supplies dashboard preference
   await expect(page.getByRole("heading", { name: "Your travel profile is ready." })).toBeVisible();
   expect(await storedDrafts(page)).toEqual([]);
   await page.goto("/recommendations");
-  await expect(page.getByText("Your trip: Rome, Italy")).toBeVisible();
+  await expect(page.getByText("Your trip: Italy")).toBeVisible();
   await expect(page.getByText(/Your saved starred interests set the order/)).toBeVisible();
   expect(await storedDrafts(page)).toEqual([]);
 });
@@ -173,7 +173,7 @@ test("waits for saved preferences without flashing sample categories", async ({ 
     await route.fulfill({ json: { profile: confirmedProfile() } });
   });
   await page.goto("/recommendations");
-  await expect(page.getByRole("status")).toHaveText("Loading your saved trip preferences…");
+  await expect(page.getByRole("status")).toHaveText("Opening your discoveries…");
   await expect(page.locator("main")).toHaveAttribute("aria-busy", "true");
   await expect(page.locator("main section")).toHaveCount(0);
   release();
@@ -188,7 +188,7 @@ test("times out a stalled profile request and allows retry", async ({ page }) =>
     // Leave the first request pending so the real browser timeout aborts it.
   });
   await page.goto("/recommendations");
-  await expect(page.getByRole("status")).toHaveText("Loading your saved trip preferences…");
+  await expect(page.getByRole("status")).toHaveText("Opening your discoveries…");
   await expect(page.getByRole("status")).toHaveText(
     "Loading your saved profile took too long. Please try again.",
     { timeout: 25_000 },
@@ -297,7 +297,7 @@ test("never uses an unsaved draft when no saved profile exists", async ({ page }
   });
   await page.goto("/recommendations");
   await expect(page.getByRole("status")).toContainText("No saved trip profile was found");
-  await expect(page.getByText("Your trip: Kyoto, Japan · Osaka, Japan")).toHaveCount(0);
+  await expect(page.getByText("Your trip: Japan · Italy")).toHaveCount(0);
   await expect(page.locator("main section").first()).toHaveAttribute("data-category", "food");
 });
 

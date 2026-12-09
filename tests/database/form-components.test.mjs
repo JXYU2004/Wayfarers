@@ -100,7 +100,7 @@ test("all component paths and enum options match full-save mappings while preser
     }
     const retainedLink = (
       await db.query(
-        "select ctid::text from public.destination where form_id=$1 and location='Kyoto, Japan'",
+        "select ctid::text from public.destination where form_id=$1 and country='Italy'",
         [first.form_id],
       )
     ).rows;
@@ -119,7 +119,8 @@ test("all component paths and enum options match full-save mappings while preser
       walking: ["minimal", "moderate", "extensive"],
     };
     const changes = [
-      ["destinations", ["Kyoto, Japan", "New selective place"]],
+      ["tripName", "Updated holiday"],
+      ["destinations", ["Italy", "France"]],
       ["departureDate", "2027-04-04"],
       ["returnDate", "2027-04-12"],
       ...Object.entries(options).flatMap(([key, values]) => values.map((v) => [key, v])),
@@ -133,7 +134,7 @@ test("all component paths and enum options match full-save mappings while preser
       ["interests", Object.fromEntries(Object.keys(expected.interests).map((k) => [k, 5]))],
       ...Object.keys(expected.interests).map((key, i) => [`interests.${key}`, i]),
       ["topInterests", ["adventure", "shopping", "hiddenGems"]],
-      ["destinations", ["New selective place", "Kyoto, Japan"]],
+      ["destinations", ["France", "Italy"]],
       ["travellers", 1],
       ["companions", "solo"],
     ];
@@ -171,13 +172,13 @@ test("all component paths and enum options match full-save mappings while preser
     assert.deepEqual(
       (
         await db.query(
-          "select ctid::text from public.destination where form_id=$1 and location='Kyoto, Japan'",
+          "select ctid::text from public.destination where form_id=$1 and country='Italy'",
           [first.form_id],
         )
       ).rows,
       retainedLink,
     );
-    assert.equal((await db.query("select count(*)::int n from public.location")).rows[0].n, 4);
+    assert.equal((await db.query("select count(*)::int n from public.country")).rows[0].n, 249);
     assert.deepEqual(
       (await db.query("select to_jsonb(u) as row from auth.users u order by id")).rows,
       users,
@@ -204,6 +205,11 @@ test("invalid paths, values and dependent fields roll back the complete saved st
     await save(db);
     const before = await snapshot(db);
     const invalid = [
+      ["tripName", ""],
+      ["tripName", " \t\n"],
+      ["tripName", null],
+      ["tripName", 12],
+      ["destinations", ["Unknown country"]],
       [null, "x"],
       ["", "x"],
       ["user_id", stranger],
@@ -223,7 +229,7 @@ test("invalid paths, values and dependent fields roll back the complete saved st
       ["destinations", []],
       ["destinations", null],
       ["destinations", {}],
-      ["destinations", ["Duplicate", "Duplicate"]],
+      ["destinations", ["Japan", "Japan"]],
       ["destinations", [" "]],
       ["destinations", ["\t\r\n"]],
       ["destinations", ["x".repeat(121)]],
@@ -280,7 +286,7 @@ test("invalid paths, values and dependent fields roll back the complete saved st
     await db.exec(`create function pg_temp.fail_destination() returns trigger language plpgsql as $$
       begin raise exception 'Simulated late destination failure'; end; $$;
       create trigger fail_destination before insert on public.destination for each row execute function pg_temp.fail_destination();`);
-    await assert.rejects(update(db, "destinations", ["Must roll back"]), /Simulated late/);
+    await assert.rejects(update(db, "destinations", ["France"]), /Simulated late/);
     assert.deepEqual(await snapshot(db), before);
     await db.exec("drop trigger fail_destination on public.destination");
     // Missing affected records must not silently leave JSON and relations inconsistent.

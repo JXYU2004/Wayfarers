@@ -102,9 +102,9 @@ it("runs all fixtures sequentially and prints schema-shaped JSON Lines", async (
   expect(peak).toBe(1);
   expect(generate).toHaveBeenCalledTimes(4);
   expect(generate.mock.calls.map(([profile]) => profile.destinations)).toEqual([
-    ["Kyoto, Japan", "Osaka, Japan"],
-    ["Kyoto, Japan", "Osaka, Japan"],
-    ["Kyoto, Japan"],
+    ["Japan", "Italy"],
+    ["Japan"],
+    ["Japan"],
     ["Singapore"],
   ]);
   const lines = stdout.mock.calls

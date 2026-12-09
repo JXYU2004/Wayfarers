@@ -6,7 +6,7 @@ import { validProfile } from "../fixtures";
 import { localTestDatabase, withLocalTestData } from "./support/test-data";
 
 const scripts = await Promise.all(
-  ["forms.sql", "locations.sql", "info.sql", "delete-account.sql"].map((name) =>
+  ["forms.sql", "countries.sql", "info.sql", "delete-account.sql"].map((name) =>
     readFile(new URL(`../manual-testing/${name}`, import.meta.url), "utf8"),
   ),
 );
@@ -61,7 +61,7 @@ test("manual SQL tools inspect data and delete only the selected local account",
         'other_user_exists', exists(select 1 from auth.users where id=${literal(owners[1])}::uuid),
         'other_form_exists', exists(select 1 from public.form where form_id=${literal(forms[1])}::bigint),
         'joined_rows', (select count(*) from (${formsQuery}) f where f.user_id=${literal(owners[1])}::uuid),
-        'shared_locations', (select count(*) from (${placesQuery}) l where l.location in (${testData.destinations.map(literal).join(",")})),
+        'shared_locations', (select count(*) from (${placesQuery}) l where l.country in (${testData.destinations.map(literal).join(",")})),
         'info', (select jsonb_agg(to_jsonb(i)) from pg_temp.info() i)
       );
       rollback;`);
@@ -91,7 +91,7 @@ test("manual SQL tools inspect data and delete only the selected local account",
         "Interest",
         "Trip",
         "Destination",
-        "Location",
+        "Country",
         "Travel_Style",
         "Practical_Preference",
         "auth.users",
@@ -105,10 +105,10 @@ test("manual SQL tools inspect data and delete only the selected local account",
     });
     expect(byTable.get("Interest")?.["PRIMARY KEY"]).toBe("type, form_id");
     expect(byTable.get("Destination")).toMatchObject({
-      "PRIMARY KEY": "location, form_id",
-      "FOREIGN KEYS": "form_id REFERENCES Trip(form_id), location REFERENCES Location(location)",
+      "PRIMARY KEY": "country, form_id",
+      "FOREIGN KEYS": "country REFERENCES Country(country), form_id REFERENCES Trip(form_id)",
     });
-    expect(byTable.get("Location")?.["FOREIGN KEYS"]).toBe("None");
+    expect(byTable.get("Country")?.["FOREIGN KEYS"]).toBe("None");
     for (const row of info) expect(row.PURPOSE.length).toBeGreaterThan(0);
     await expect(admin.query(deleteScript(randomUUID()))).rejects.toThrow(
       "specified local account does not exist",
