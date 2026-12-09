@@ -12,7 +12,7 @@ import {
 import { postgresCluster, waitFor } from "./support/postgres-cluster.mjs";
 
 test(
-  "per-user recommendation slots serialize concurrent inserts",
+  "recommendation loads and concurrent saves serialize LRU eviction per owner",
   { timeout: 120000 },
   async () => {
     const pg = await postgresCluster();
@@ -25,40 +25,105 @@ test(
         "utf8",
       );
       await pg.query(bootstrap + migrations.join("\n") + storage);
-      const insert = (userId = owner) =>
-        `insert into public.recommendation (
-          user_id, trip_name, departure_date, return_date, destinations,
-          nature_score, adventure_score, culture_score, food_score, shopping_score,
-          photography_score, relaxation_score, hidden_gems_score,
-          nature_and_scenery, food_and_drinks, culture_and_heritage, attractions_and_sightseeing,
-          adventure_and_activities, shopping_and_entertainment, relaxation_and_leisure,
-          hidden_gems_and_local_experiences
-        ) values ('${userId}', 'Concurrent', '2027-04-03', '2027-04-10', ARRAY['Japan'],
-          8,8,8,8,8,8,8,8, '[]','[]','[]','[]','[]','[]','[]','[]') returning id;\n`;
+      const { tripName, departureDate, returnDate, destinations, interests } = questionnaire();
+      const snapshot = { tripName, departureDate, returnDate, destinations, interests };
+      const output = {
+        categories: Object.fromEntries(
+          [
+            "nature_and_scenery",
+            "food_and_drinks",
+            "culture_and_heritage",
+            "attractions_and_sightseeing",
+            "adventure_and_activities",
+            "shopping_and_entertainment",
+            "relaxation_and_leisure",
+            "hidden_gems_and_local_experiences",
+          ].map((key) => [key, []]),
+        ),
+      };
+      const insert = (userId = owner) => `set role service_role;
+        select public.save_recommendation('${userId}', ${literal(snapshot)}, ${literal(output)}) ->> 'id';
+        reset role;\n`;
+      const first = await pg.query(insert());
+      const second = await pg.query(insert());
+      const third = await pg.query(insert());
       const a = pg.session(
-        "begin;\n" + insert() + "\\echo INSERTED\n",
+        `begin; set local role authenticated; set local request.jwt.claim.sub='${owner}';
+        select public.load_my_recommendation('${first}') ->> 'id';\n\\echo TOUCHED\n`,
         "storage-recommendation-a",
         true,
       );
-      await waitFor(() => a.output().includes("INSERTED"), "first insert to hold allocation lock");
-      assert.equal(a.output().split(/\r?\n/)[0], "1");
+      await waitFor(() => a.output().includes("TOUCHED"), "owner load to hold LRU lock");
+      assert.equal(a.output().split(/\r?\n/)[0], first);
       const b = pg.session("begin;\n" + insert() + "commit;", "storage-recommendation-b");
       await waitFor(
         async () =>
           (await pg.query(
             "select count(*) from pg_stat_activity where application_name='storage-recommendation-b' and wait_event='advisory';",
           )) === "1",
-        "competing insert to wait on owner allocation",
+        "competing save to wait for the owner load",
       );
-      // Another owner can independently allocate 1 while the first owner is locked.
-      assert.equal(await pg.query(insert(stranger)), "1");
+      // Another owner can save independently while this owner is locked.
+      assert.match(await pg.query(insert(stranger)), /^[0-9a-f-]{36}$/i);
       a.child.stdin.end("commit;\n\\q\n");
       await a.done;
-      assert.equal(await b.done, "2");
-      assert.equal(await pg.query(insert()), "3");
-      await assert.rejects(pg.query(insert()), /at most three recommendation sets/);
-      await pg.query(`delete from public.recommendation where user_id='${owner}' and id=2;`);
-      assert.equal(await pg.query(insert()), "2");
+      const fourth = await b.done;
+      const retained = () =>
+        pg.query(
+          `select string_agg(id::text, ',' order by id) from public.recommendation where user_id='${owner}';`,
+        );
+      assert.deepEqual(new Set((await retained()).split(",")), new Set([first, third, fourth]));
+      assert.equal(
+        await pg.query(`select count(*) from public.recommendation where id='${second}';`),
+        "0",
+      );
+
+      const c = pg.session(
+        "begin;\n" + insert() + "\\echo SAVED\n",
+        "storage-recommendation-c",
+        true,
+      );
+      await waitFor(() => c.output().includes("SAVED"), "first new save to hold its transaction");
+      const fifth = c.output().split(/\r?\n/)[0];
+      const d = pg.session("begin;\n" + insert() + "commit;", "storage-recommendation-d");
+      await waitFor(
+        async () =>
+          (await pg.query(
+            "select count(*) from pg_stat_activity where application_name='storage-recommendation-d' and wait_event='advisory';",
+          )) === "1",
+        "second new save to wait on eviction",
+      );
+      assert.equal((await retained()).split(",").length, 3);
+      c.child.stdin.end("commit;\n\\q\n");
+      await c.done;
+      const sixth = await d.done;
+      assert.deepEqual(new Set((await retained()).split(",")), new Set([fourth, fifth, sixth]));
+      const e = pg.session(
+        "begin;\n" + insert() + "\\echo SAVED\n",
+        "storage-recommendation-e",
+        true,
+      );
+      await waitFor(() => e.output().includes("SAVED"), "uncommitted save to hold eviction lock");
+      const rolledBack = e.output().split(/\r?\n/)[0];
+      const f = pg.session("begin;\n" + insert() + "commit;", "storage-recommendation-f");
+      await waitFor(
+        async () =>
+          (await pg.query(
+            "select count(*) from pg_stat_activity where application_name='storage-recommendation-f' and wait_event='advisory';",
+          )) === "1",
+        "new save to wait for rolling-back competitor",
+      );
+      e.child.stdin.end("rollback;\n\\q\n");
+      await e.done;
+      const seventh = await f.done;
+      assert.notEqual(seventh, rolledBack);
+      assert.deepEqual(new Set((await retained()).split(",")), new Set([fifth, sixth, seventh]));
+      // Loading a set that was evicted returns NULL, never another generation.
+      assert.equal(
+        await pg.query(`set role authenticated; set request.jwt.claim.sub='${owner}';
+        select public.load_my_recommendation('${first}') is null;`),
+        "t",
+      );
     } finally {
       await pg.close();
     }

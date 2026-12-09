@@ -219,11 +219,17 @@ The agreed comparison snapshot contains:
 
 This comparison snapshot is different from the full 24-field `TravelProfile` currently supplied to Gemini. Do not assume they are identical or silently remove fields from the existing prompt input. Before implementing reuse, identify any recommendation-relevant inputs omitted from the snapshot and decide how to account for them in the reuse decision. Record snapshot/schema compatibility so older records are not silently interpreted using a different field definition. The names of stored fields can follow the agreed Stage 2.4 schema.
 
+**Implemented storage contract:** Snapshot version 1 stores the previously agreed catalogue-country destinations, departure/return dates and all eight interest scores as columns, with the trip name alongside them. The [acceptance audit](../database/recommendation-storage.md#final-stage-24-acceptance-audit) records verification of stable global UUIDs, immutable provenance, owner isolation and the four Stage 2.2 output fixtures. Additional comparison fields and reuse policy remain decisions for Stage 2.5; the complete Gemini request is unchanged.
+
+The agreed two-table scope also includes owner-scoped bookmark storage: `save_my_place(text, jsonb)` copies a validated place under `auth.uid()`, `delete_my_saved_place(uuid)` deletes only an owned copy, and SELECT RLS supports listing. These database operations preserve bookmarks after recommendation eviction. Bookmark UI/API integration remains separate work.
+
 **Completion:** The owner can retrieve a generation with its stable ID, immutable creation time, output and agreed input snapshot. Replacing the current Form does not destroy or change that generation's provenance.
 
 ### 2.4.2: Keep three completed sets using LRU
 
 **Dependencies:** Stage 2.4.1 generation records, owner-scoped load/save operations and completed-generation state. LRU can be implemented and tested with stored fixtures; it does not require the Stage 2.5 endpoint or live Gemini calls.
+
+The [database implementation](../database/recommendation-storage.md) now uses stable UUIDs as sole primary keys with a separate recommendation owner index, versioned comparison snapshots, immutable creation/content fields, owner-serialized insert/eviction triggers and `load_my_recommendation(uuid)` for an access-touching owner load. The trusted-server-only `save_recommendation(uuid, jsonb, jsonb)` validates and saves a completed response atomically with LRU eviction; direct table writes and browser access to this writer remain denied. It retains the existing two-table design; `saved_places` is independent of cache eviction. Plain snapshot inspection and context-only reads do not refresh recency. The storage acceptance audit is complete; generation endpoint integration, quota/lifecycle handling and comparison policy remain Stage 2.5 work. The latest migration is edited in place and has not been reapplied to existing databases.
 
 Retain at most **three completed recommendation sets per Auth user**. This is a storage-retention rule, not a limit of three Gemini calls. In-progress work and the accounting needed to settle it must not be evicted as completed recommendation sets.
 
@@ -364,7 +370,7 @@ Before release, verify the combined journey with contrasting profiles, owner iso
 
 ## Future considerations
 
-- **Save/unsave places:** Add bookmark controls and persistent place favourites separately from the six stages. Keep these separate from profile saving and Stage 1's starred interests, and preserve them across later generations.
+- **Save/unsave places UI:** Stage 2.4 supplies persistent saved-place copies and owner-scoped save/delete database functions. Add bookmark controls and their application wiring separately. Keep them separate from profile saving and Stage 1's starred interests.
 - **History and explicit regeneration:** Three completed sets per user with LRU eviction is agreed in Stage 2.4. Whether travellers can browse retained sets or explicitly request a fresh set remains a later product decision; do not add those controls implicitly.
 - **Optimising input/output:** Use experiment results to refine the prompt, field selection, recommendation count, tag vocabulary and text lengths. Begin with all 24 input fields as agreed.
 
