@@ -27,6 +27,8 @@ language sql stable security invoker set search_path = pg_catalog as $$
         when 'public.destination' then 'Relationship set between Trip and Country.'
         when 'public.travel_style' then 'Contains pace, schedule, adventure level and travel-style notes for a Form.'
         when 'public.practical_preference' then 'Contains budget, accommodation, travel limits and practical instructions for a Form.'
+        when 'public.recommendation' then 'Contains generated category JSON arrays and the trip comparison snapshot for an owner.'
+        when 'public.saved_places' then 'Independent bookmarked place JSON with owner and catalogue country; survives recommendation deletion.'
         when 'wayfarers_legacy.trip_profiles' then 'Legacy entity that retains restricted original profiles pre-migration to Form-based database.'
         else coalesce(pg_catalog.obj_description(c.oid, 'pg_class'), 'Application table.')
       end as purpose
