@@ -14,7 +14,7 @@ language sql stable security invoker set search_path = pg_catalog as $$
           when 'destination' then 'Destination'
           when 'travel_style' then 'Travel_Style'
           when 'practical_preference' then 'Practical_Preference'
-          when 'location' then 'Location'
+          when 'country' then 'Country'
           else c.relname
         end
       else n.nspname || '.' || c.relname end as display_name,
@@ -23,8 +23,8 @@ language sql stable security invoker set search_path = pg_catalog as $$
         when 'public.form' then 'Contains JSON and timestamp information for a user.'
         when 'public.interest' then 'Contains scores and top-3 choices for a Form.'
         when 'public.trip' then 'Contains trip dates, travellers, endpoints and transport preferences for a Form.'
-        when 'public.location' then 'Shared entity for city and country names, independent of Destination.'
-        when 'public.destination' then 'Relationship set between Trip and Location.'
+        when 'public.country' then 'Predefined country and territory catalogue, independent of Destination.'
+        when 'public.destination' then 'Relationship set between Trip and Country.'
         when 'public.travel_style' then 'Contains pace, schedule, adventure level and travel-style notes for a Form.'
         when 'public.practical_preference' then 'Contains budget, accommodation, travel limits and practical instructions for a Form.'
         when 'wayfarers_legacy.trip_profiles' then 'Legacy entity that retains restricted original profiles pre-migration to Form-based database.'
@@ -70,7 +70,7 @@ language sql stable security invoker set search_path = pg_catalog as $$
     when 'public.form' then 2
     when 'public.interest' then 3
     when 'public.trip' then 4
-    when 'public.location' then 5
+    when 'public.country' then 5
     when 'public.destination' then 6
     when 'public.travel_style' then 7
     when 'public.practical_preference' then 8

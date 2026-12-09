@@ -75,6 +75,7 @@ test("factories insert complete mappings and replace only the caller's Form", as
     const trip = (await db.query("select to_jsonb(t) - 'form_id' as row from public.trip t"))
       .rows[0].row;
     assert.deepEqual(trip, {
+      trip_name: questionnaire().tripName,
       departure_date: "2027-04-03",
       return_date: "2027-04-10",
       number_of_travellers: 1,
@@ -123,15 +124,15 @@ test("factories insert complete mappings and replace only the caller's Form", as
       },
     );
     assert.deepEqual(
-      (await db.query("select location from public.destination order by location")).rows.map(
-        (r) => r.location,
+      (await db.query("select country from public.destination order by country")).rows.map(
+        (r) => r.country,
       ),
       [...questionnaire().destinations].sort(),
     );
 
     const other = await save(db, questionnaire(), stranger);
     const replacementAnswers = questionnaire({
-      destinations: ["Osaka, Japan", "New destination"],
+      destinations: ["Indonesia", "France"],
       styleNotes: "Changed",
     });
     const second = await save(db, {
@@ -162,7 +163,7 @@ test("factories insert complete mappings and replace only the caller's Form", as
         0,
       );
     }
-    assert.equal((await db.query("select count(*)::int n from public.location")).rows[0].n, 4);
+    assert.equal((await db.query("select count(*)::int n from public.country")).rows[0].n, 249);
     assert.equal((await db.query("select count(*)::int n from public.form")).rows[0].n, 2);
     await db.exec("alter sequence public.form_form_id_seq restart with 9007199254740993");
     assert.equal((await save(db)).form_id, "9007199254740993");
@@ -179,9 +180,9 @@ test("failed replacements roll back the previous JSON, every child, and new look
     for (const [name, answers] of [
       [
         "late enum failure after lookup insertion",
-        questionnaire({ destinations: ["Must roll back"], walking: "invalid" }),
+        questionnaire({ destinations: ["France"], walking: "invalid" }),
       ],
-      ["duplicate destinations", questionnaire({ destinations: ["Duplicate", "Duplicate"] })],
+      ["duplicate destinations", questionnaire({ destinations: ["Japan", "Japan"] })],
       ["oversized destination", questionnaire({ destinations: ["x".repeat(121)] })],
       ["blank destination", questionnaire({ destinations: [" "] })],
       ["invalid date", questionnaire({ returnDate: "invalid" })],
@@ -238,7 +239,7 @@ test("only authenticated owner-scoped RPC execution is allowed; reads retain RLS
       for (const table of tables) {
         for (const sql of [
           `insert into public.${table} overriding system value select * from public.${table}`,
-          `update public.${table} set ${table === "location" ? "location=location" : table === "form" ? "json=json" : "form_id=form_id"}`,
+          `update public.${table} set ${table === "country" ? "country=country" : table === "form" ? "json=json" : "form_id=form_id"}`,
           `delete from public.${table}`,
           `truncate public.${table} cascade`,
         ]) {
@@ -631,7 +632,7 @@ test("deleting an Auth account cascades its Form and answers without affecting o
       ).rows[0].n,
       3,
     );
-    assert.equal((await db.query("select count(*)::int n from public.location")).rows[0].n, 3);
+    assert.equal((await db.query("select count(*)::int n from public.country")).rows[0].n, 249);
     assert.deepEqual((await db.query("select id from auth.users")).rows, [{ id: stranger }]);
   } finally {
     await db.close();
@@ -643,10 +644,16 @@ test("manual deletion selects only a sole account and refuses ambiguous selectio
   try {
     await save(db);
     await save(db, questionnaire(), stranger);
-    const script = await readFile(new URL("../manual-testing/delete-account.sql", import.meta.url), "utf8");
+    const script = await readFile(
+      new URL("../manual-testing/delete-account.sql", import.meta.url),
+      "utf8",
+    );
     await db.exec(script.split("-- EXECUTE DELETION")[0]);
     const before = await snapshot(db);
-    await assert.rejects(db.query("select * from pg_temp.delete_local_account()"), /Multiple local accounts exist/);
+    await assert.rejects(
+      db.query("select * from pg_temp.delete_local_account()"),
+      /Multiple local accounts exist/,
+    );
     assert.deepEqual(await snapshot(db), before);
     assert.deepEqual(
       (await db.query("select * from pg_temp.delete_local_account($1::uuid)", [stranger])).rows,
@@ -654,40 +661,16 @@ test("manual deletion selects only a sole account and refuses ambiguous selectio
     );
     // Execute the unmodified manual file against the sole remaining test owner.
     const results = await db.exec(script);
-    assert.deepEqual(results.at(-1).rows,
-      [{ forms_deleted: 1, archived_profiles_deleted: 0, accounts_deleted: 1 }],
-    );
+    assert.deepEqual(results.at(-1).rows, [
+      { forms_deleted: 1, archived_profiles_deleted: 0, accounts_deleted: 1 },
+    ]);
     for (const table of ["auth.users", "public.form", ...detailTables.map((t) => `public.${t}`)]) {
       assert.equal((await db.query(`select count(*)::int n from ${table}`)).rows[0].n, 0);
     }
-    assert.equal((await db.query("select count(*)::int n from public.location")).rows[0].n, 3);
-    assert.deepEqual(
-      (await db.query("select * from pg_temp.delete_local_account()")).rows,
-      [{ forms_deleted: 0, archived_profiles_deleted: 0, accounts_deleted: 0 }],
-    );
-  } finally {
-    await db.close();
-  }
-});
-
-test("manual Location cleanup deletes only unreferenced rows and retains shared destinations", async () => {
-  const db = await database();
-  try {
-    await save(db);
-    await save(db, questionnaire(), stranger);
-    await db.query("insert into public.location(location) values ($1)", ["Unused test location"]);
-    const [inspect, remove] = await Promise.all(
-      ["unused-locations.sql", "delete-unused-locations.sql"].map((name) =>
-        readFile(new URL(`../manual-testing/${name}`, import.meta.url), "utf8"),
-      ),
-    );
-    const unused = [{ location: "Unused test location" }];
-    assert.deepEqual((await db.query(inspect)).rows, unused);
-    assert.deepEqual((await db.query(remove)).rows, unused);
-    assert.deepEqual((await db.query(inspect)).rows, []);
-    assert.deepEqual((await db.query(remove)).rows, []);
-    assert.equal((await db.query("select count(*)::int n from public.location")).rows[0].n, 3);
-    assert.equal((await db.query("select count(*)::int n from public.destination")).rows[0].n, 6);
+    assert.equal((await db.query("select count(*)::int n from public.country")).rows[0].n, 249);
+    assert.deepEqual((await db.query("select * from pg_temp.delete_local_account()")).rows, [
+      { forms_deleted: 0, archived_profiles_deleted: 0, accounts_deleted: 0 },
+    ]);
   } finally {
     await db.close();
   }

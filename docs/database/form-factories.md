@@ -1,5 +1,9 @@
 # Full Form saves — issue #13
 
+Current country-only destinations and required `tripName` are added by
+`20261208000000_countries_trip_name.sql`. See [countries and trip names](countries.md)
+for startup seeding, upgrade requirements and the current contract.
+
 `supabase/migrations/20261204010000_form_factories.sql` adds the approved full-save
 writer after the [Form schema cutover](form-schema.md). It adds no tables, columns,
 enum types or triggers. The [#14 application integration](form-integration.md) now calls this RPC. Keep
@@ -13,7 +17,7 @@ identity. There is no separate live profile table or new profile-initialization
 workflow. Original profile UUIDs and timestamps remain in the restricted legacy
 archive. Issue #13's earlier references to a separate stable profile and Country
 must be read against this approved schema: retain the Supabase user and archive,
-and use the shared Location lookup for countries and cities.
+and reference the predefined Country catalogue.
 
 `public.insert_or_update_form(p_json jsonb)`:
 
@@ -28,11 +32,10 @@ and use the shared Location lookup for countries and cities.
 5. Returns exactly one saved Form row using the contract below.
 
 All steps participate in one transaction. Any error, including a late decomposition
-failure, restores the old complete form and rolls back new shared lookup values.
-Successful saves preserve existing Location rows and insert missing exact-text
-destinations without geocoding or case normalization. Lookup inserts are sorted
-to acquire overlapping unique-index locks consistently across owners. Destination
-membership is relational; original array order stays in JSON.
+failure, restores the old complete form and all its Destination links.
+Successful saves only reference existing Country rows. Destination membership is
+relational; original array order stays in JSON. `tripName` is required and maps to
+`Trip.trip_name TEXT NOT NULL` without a uniqueness constraint.
 
 The RPC uses PostgreSQL's default READ COMMITTED isolation. A waiting writer sees
 the preceding committed replacement before deleting it. Higher isolation levels
@@ -96,7 +99,7 @@ or new authentication workflow is introduced.
 
 Ordinary roles cannot insert, update, delete or truncate the live tables, or use
 the identity sequence directly. Existing owner-only SELECT RLS remains in place
-for Form and its dependent rows; authenticated users can read shared Location data.
+for Form and its dependent rows; authenticated users can read the Country catalogue.
 The legacy archive stays restricted, and the old writable RPC stays absent.
 
 The #13 migration adds no triggers. Cascades use existing foreign keys and full-save timestamps use
@@ -130,7 +133,7 @@ as a non-root user, as required by initdb.
 Separate connections prove that a second writer waits on the owner lock during
 both first saves and replacements, unrelated owners can save independently,
 a failed waiting writer retains the preceding successful save, and overlapping
-shared destinations can be inserted concurrently. The suite observes actual lock
+Destination links to shared countries can be inserted concurrently. The suite observes actual lock
 waits rather than relying on launch timing.
 
 Before reopening deployed writes, back up and dry-run the cutover, apply the Form

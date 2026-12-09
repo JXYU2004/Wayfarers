@@ -5,7 +5,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { bootstrap, migrations, owner, stranger } from "./support/form-database.mjs";
 
 const migration = await readFile(
-  new URL("../../supabase/migrations/20261208000000_ai_token_quota.sql", import.meta.url),
+  new URL("../../supabase/migrations/20261209000000_ai_token_quota.sql", import.meta.url),
   "utf8",
 );
 const unknownUser = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";

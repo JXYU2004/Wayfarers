@@ -69,9 +69,7 @@ test(
               );
             // An unrelated owner must not wait on this owner's lock.
             await pg.query(
-              begin(stranger) +
-                save(questionnaire({ destinations: ["Independent place"] })) +
-                "commit;",
+              begin(stranger) + save(questionnaire({ destinations: ["France"] })) + "commit;",
             );
             a.child.stdin.end("commit;\n\\q\n");
             await a.done;
@@ -110,7 +108,7 @@ test(
         const successful = result(a.output());
         const b = pg.session(
           begin() +
-            save(questionnaire({ destinations: ["Failed writer location"], walking: "invalid" })) +
+            save(questionnaire({ destinations: ["Norway"], walking: "invalid" })) +
             "commit;",
           "wayfarers-writer-b",
         );
@@ -129,53 +127,41 @@ test(
           successful.form_id,
         );
         assert.equal(
-          await pg.query(
-            "select count(*) from public.location where location='Failed writer location';",
-          ),
+          await pg.query("select count(*) from public.destination where country='Norway';"),
           "0",
         );
       });
-      await t.test(
-        "different owners can concurrently insert overlapping shared locations",
-        async () => {
-          const a = pg.session(
-            begin() +
-              save(questionnaire({ destinations: ["Shared B", "Shared A"] })) +
-              "\\echo SAVED\n",
-            "wayfarers-writer-a",
-            true,
-          );
-          await waitFor(() => a.output().includes("SAVED"), "shared lookup insertion");
-          const b = pg.session(
-            begin(stranger) +
-              save(questionnaire({ destinations: ["Shared A", "Shared B"] })) +
-              "commit;",
-            "wayfarers-writer-b",
-          );
-          await waitFor(
-            async () =>
-              (await pg.query(
-                "select count(*) from pg_stat_activity where application_name='wayfarers-writer-b' and wait_event_type='Lock';",
-              )) === "1",
-            "shared lookup conflict",
-          );
-          a.child.stdin.end("commit;\n\\q\n");
-          await a.done;
-          await b.done;
-          assert.equal(
-            await pg.query(
-              "select count(*) from public.location where location in ('Shared A','Shared B');",
-            ),
-            "2",
-          );
-          assert.equal(
-            await pg.query(
-              "select count(*) from public.destination where location in ('Shared A','Shared B');",
-            ),
-            "4",
-          );
-        },
-      );
+      await t.test("different owners can concurrently select overlapping countries", async () => {
+        const a = pg.session(
+          begin() +
+            save(questionnaire({ destinations: ["Australia", "Canada"] })) +
+            "\\echo SAVED\n",
+          "wayfarers-writer-a",
+          true,
+        );
+        await waitFor(() => a.output().includes("SAVED"), "shared lookup insertion");
+        const b = pg.session(
+          begin(stranger) +
+            save(questionnaire({ destinations: ["Canada", "Australia"] })) +
+            "commit;",
+          "wayfarers-writer-b",
+        );
+        await b.done; // Different owners only read the shared catalogue.
+        a.child.stdin.end("commit;\n\\q\n");
+        await a.done;
+        assert.equal(
+          await pg.query(
+            "select count(*) from public.country where country in ('Canada','Australia');",
+          ),
+          "2",
+        );
+        assert.equal(
+          await pg.query(
+            "select count(*) from public.destination where country in ('Canada','Australia');",
+          ),
+          "4",
+        );
+      });
       await t.test(
         "cleanup skips an in-flight load and preserves its freshly active profile",
         async () => {
@@ -225,9 +211,7 @@ test(
           }
           const other = result(
             await pg.query(
-              begin(stranger) +
-                save(questionnaire({ destinations: ["Independent component place"] })) +
-                "commit;",
+              begin(stranger) + save(questionnaire({ destinations: ["France"] })) + "commit;",
             ),
           );
           const firstAnswers = questionnaire({ styleNotes: "First writer" });
@@ -297,10 +281,10 @@ test(
         });
       }
       await t.test(
-        "failed selective writer retains the preceding full save and rolls back new Locations",
+        "failed selective writer retains the preceding full save and rolls back destination changes",
         async () => {
           await pg.query(`create function public.fail_component_destination() returns trigger language plpgsql as $$
-        begin if new.location='Concurrent rollback location' then raise exception 'Simulated component failure'; end if; return new; end; $$;
+        begin if new.country='Canada' then raise exception 'Simulated component failure'; end if; return new; end; $$;
         create trigger fail_component_destination before insert on public.destination for each row execute function public.fail_component_destination();`);
           const a = pg.session(
             begin() + save(questionnaire({ styleNotes: "Committed full save" })) + "\\echo SAVED\n",
@@ -310,7 +294,7 @@ test(
           await waitFor(() => a.output().includes("SAVED"), "full writer before failed component");
           const first = result(a.output());
           const b = pg.session(
-            begin() + component("destinations", ["Concurrent rollback location"]) + "commit;",
+            begin() + component("destinations", ["Canada"]) + "commit;",
             "wayfarers-component-b",
           );
           await waitFor(
@@ -330,9 +314,7 @@ test(
           );
           assert.deepEqual(stored, first);
           assert.equal(
-            await pg.query(
-              "select count(*) from public.location where location='Concurrent rollback location';",
-            ),
+            await pg.query("select count(*) from public.destination where country='Canada';"),
             "0",
           );
           await pg.query(
@@ -341,35 +323,24 @@ test(
         },
       );
       await t.test(
-        "different owners selectively add overlapping Locations without duplicating or replacing Forms",
+        "different owners selectively add overlapping countries without duplicating or replacing Forms",
         async () => {
           const ids = await pg.query(
             "select string_agg(form_id::text, ',' order by user_id) from public.form;",
           );
           const a = pg.session(
-            begin() +
-              component("destinations", ["Component shared B", "Component shared A"]) +
-              "\\echo SAVED\n",
+            begin() + component("destinations", ["Australia", "Canada"]) + "\\echo SAVED\n",
             "wayfarers-component-a",
             true,
           );
           await waitFor(() => a.output().includes("SAVED"), "component shared lookup insertion");
           const b = pg.session(
-            begin(stranger) +
-              component("destinations", ["Component shared A", "Component shared B"]) +
-              "commit;",
+            begin(stranger) + component("destinations", ["Canada", "Australia"]) + "commit;",
             "wayfarers-component-b",
           );
-          await waitFor(
-            async () =>
-              (await pg.query(
-                "select count(*) from pg_stat_activity where application_name='wayfarers-component-b' and wait_event_type='Lock';",
-              )) === "1",
-            "overlapping component lookup wait",
-          );
+          await b.done; // Different owners only read the shared catalogue.
           a.child.stdin.end("commit;\n\\q\n");
           await a.done;
-          await b.done;
           assert.equal(
             await pg.query(
               "select string_agg(form_id::text, ',' order by user_id) from public.form;",
@@ -378,19 +349,19 @@ test(
           );
           assert.equal(
             await pg.query(
-              "select count(*) from public.location where location in ('Component shared A','Component shared B');",
+              "select count(*) from public.country where country in ('Canada','Australia');",
             ),
             "2",
           );
           assert.equal(
             await pg.query(
-              "select count(*) from public.destination where location in ('Component shared A','Component shared B');",
+              "select count(*) from public.destination where country in ('Canada','Australia');",
             ),
             "4",
           );
           assert.equal(
             await pg.query(
-              "select count(*) from public.form f join public.destination d using(form_id) where f.json->'destinations' ? d.location;",
+              "select count(*) from public.form f join public.destination d using(form_id) where f.json->'destinations' ? d.country;",
             ),
             "4",
           );

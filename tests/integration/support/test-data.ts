@@ -124,7 +124,7 @@ export async function withLocalTestData<T>(
   );
   const runId = randomUUID();
   const marker = `Local integration check ${runId}`;
-  const destinations = [`Integration ${runId} place A`, `Integration ${runId} place B`];
+  const destinations = ["Japan", "Italy"];
   const createdUsers = new Set<string>();
   const registerUser = (id: string) => {
     if (!uuid.test(id) || existingUsers.has(id))
@@ -156,7 +156,6 @@ export async function withLocalTestData<T>(
     const registrations = await Promise.allSettled(pending);
     const ids = [...createdUsers].map((id) => `${literal(id)}::uuid`).join(",");
     const owners = ids ? `array[${ids}]::uuid[]` : "array[]::uuid[]";
-    const locations = destinations.map(literal).join(",");
     await db.query(`begin;
       do $$ begin
         if exists (select 1 from public.form where user_id = any(${owners})
@@ -169,8 +168,6 @@ export async function withLocalTestData<T>(
       end $$;
       -- Account deletion cascades Forms, answer rows and owned archived data.
       delete from auth.users where id = any(${owners});
-      delete from public.location l where l.location in (${locations})
-        and not exists (select 1 from public.destination d where d.location = l.location);
       do $$ begin
         if exists (select 1 from public.form where user_id = any(${owners}))
            or exists (select 1 from auth.users where id = any(${owners})) then

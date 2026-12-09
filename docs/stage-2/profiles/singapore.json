@@ -1,5 +1,6 @@
 {
   "profile": {
+    "tripName": "Singapore discoveries",
     "destinations": ["Singapore"],
     "departureDate": "2027-04-03",
     "returnDate": "2027-04-10",

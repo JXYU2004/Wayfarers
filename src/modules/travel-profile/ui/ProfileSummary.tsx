@@ -62,6 +62,7 @@ export function ProfileSummary({
     <div className="step-body summary-body">
       <Section title="Trip details" onEdit={() => onEdit(0)}>
         <dl className="summary-grid">
+          <Detail label="Trip name">{p.tripName}</Detail>
           <Detail label="Destinations">{p.destinations.join(" → ")}</Detail>
           <Detail label="Your dates">
             {formatDate(p.departureDate)} – {formatDate(p.returnDate)}

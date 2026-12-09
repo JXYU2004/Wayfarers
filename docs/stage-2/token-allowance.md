@@ -15,7 +15,7 @@ Row-level security permits authenticated users to read only their own row. This 
 
 ## Setup and later enforcement
 
-Apply `supabase/migrations/20261208000000_ai_token_quota.sql` after the existing migrations. The migration creates an empty table, its constraints and its access policy. No additional application secrets or scheduled jobs are required.
+Apply `supabase/migrations/20261209000000_ai_token_quota.sql` after the existing migrations. The migration creates an empty table, its constraints and its access policy. No additional application secrets or scheduled jobs are required.
 
 [Stage 2.5](stage-2-recommendations.md#stage-25-build-the-generation-endpoint) will initialize quota rows, start each user's first 168-hour period when a generation is admitted, refresh expired balances on access, and implement reservations and usage settlement. That work follows Stage 2.4 recommendation storage so saved results and matching in-progress generations can be reused without another charge. Reservation fields or generation-linked accounting state will be designed there.
 

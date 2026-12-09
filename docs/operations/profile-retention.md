@@ -92,7 +92,7 @@ rows; foreign-key cascades also remove each expired identity's dependent records
 Busy owners are skipped. The job rechecks eligibility under the same owner lock as
 loads/saves, then locks the Auth row to prevent a concurrent conversion to a
 permanent account. Deleting Auth users cascades Forms, their detail rows
-and owned legacy records in the same database transaction. Shared Location lookup
+and owned legacy records in the same database transaction. Shared Country catalogue
 entries are retained. Errors roll the batch back; reruns are safe.
 
 Each run returns and logs aggregate counts (`examined_users`, `eligible_users`,

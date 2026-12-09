@@ -9,7 +9,7 @@ describe("recommendation preference boundary", () => {
     const profile = validProfile();
     const saved = confirmedProfile({
       ...profile,
-      destinations: ["Rome, Italy"],
+      destinations: ["Italy"],
       topInterests: ["photography", "hiddenGems", "food"],
       interests: { ...profile.interests, nature: 10, photography: 0, hiddenGems: 1, food: 2 },
     });
@@ -27,7 +27,7 @@ describe("recommendation preference boundary", () => {
         relaxation: 5,
         hiddenGems: 1,
       },
-      destinations: ["Rome, Italy"],
+      destinations: ["Italy"],
       source: "saved",
     });
     expect(saved).toEqual(original);
@@ -52,12 +52,24 @@ describe("recommendation preference boundary", () => {
   it("keeps stars first, sorts remaining scores, and breaks ties by default order", () => {
     expect(
       orderCategories(["sightseeing", "hiddenGems", "food"], {
-        sightseeing: 0, hiddenGems: 1, food: 2,
-        nature: 3, culture: 9, adventure: 8, shopping: 9, relaxation: 0,
+        sightseeing: 0,
+        hiddenGems: 1,
+        food: 2,
+        nature: 3,
+        culture: 9,
+        adventure: 8,
+        shopping: 9,
+        relaxation: 0,
       }).map((category) => category.id),
     ).toEqual([
-      "sightseeing", "hiddenGems", "food",
-      "culture", "shopping", "adventure", "nature", "relaxation",
+      "sightseeing",
+      "hiddenGems",
+      "food",
+      "culture",
+      "shopping",
+      "adventure",
+      "nature",
+      "relaxation",
     ]);
   });
 
