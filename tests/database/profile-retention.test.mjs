@@ -179,7 +179,7 @@ test("cleanup previews, bounds batches, cascades expired data and preserves reta
         0,
       );
     }
-    assert.equal((await db.query("select count(*)::int n from public.location")).rows[0].n, 3);
+    assert.equal((await db.query("select count(*)::int n from public.country")).rows[0].n, 249);
     assert.equal((await cleanup(db, false)).deleted_users, 0);
     await assert.rejects(cleanup(db, false, 0));
   } finally {
@@ -245,14 +245,14 @@ test("unowned legacy records expire by creation age without being reassigned", a
 test("upgrade preserves existing activity, falls back to creation and removes the activity table", async () => {
   const db = new PGlite();
   try {
-    await db.exec(bootstrap + migrations.slice(0, -1).join("\n"));
+    await db.exec(bootstrap + migrations.slice(0, -2).join("\n"));
     await save(db);
     await save(db, stranger);
     await db.exec(`update public.form set created_at='2026-01-01Z';
       update wayfarers_private.profile_activity set last_active_at='2026-02-01Z' where user_id='${owner}';
       delete from wayfarers_private.profile_activity where user_id='${stranger}';`);
     const before = (await db.query("select * from public.form order by user_id")).rows;
-    await db.exec(migrations.at(-1));
+    await db.exec(migrations.at(-2));
     const after = (await db.query("select * from public.form order by user_id")).rows;
     assert.deepEqual(
       (

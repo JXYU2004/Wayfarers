@@ -4,7 +4,7 @@ Open `/recommendations` directly while running the app, or use **Explore places*
 
 ## Current behaviour
 
-- Eight categories, with five static Japan examples each.
+- Eight categories, with five static Japan examples each. The [quota table](token-allowance.md) prepares storage for the token enforcement planned in Stage 2.5.
 - Three favourite categories appear first and open; remaining categories keep their default order and start closed. Each section can be toggled independently.
 - The sticky desktop sidebar becomes a horizontally scrollable category bar on tablet/mobile. Navigation opens the destination section before scrolling, focuses its toggle and highlights the active category. Document scrolling updates the highlight.
 - Each section has a separate single-row card rail with native touch/trackpad scrolling, keyboard Left/Right support, a thin scrollbar and Previous/Next controls that disable at the boundaries.
@@ -13,31 +13,31 @@ Open `/recommendations` directly while running the app, or use **Explore places*
 
 ## Favourite categories and destination integration
 
-`src/lib/recommendations/preferences.ts` is the exact read-only integration point. After hydration, `RecommendationExperience` calls `readRecommendationPreferences(window.localStorage)`. This reads the existing `wayfarers:travel-profile:v1` draft and validates its shape using `persistedDraftSchema` from the public `@/modules/travel-profile/contract` entry point. Category mapping also imports the Stage 1 `InterestKey` type from that contract, so both imports follow the current modular architecture.
+After hydration, `RecommendationExperience` retrieves the verified owner's saved profile through `GET /api/trips` and validates it with `savedProfileSchema`. `preferencesFromSavedProfile` in `src/lib/recommendations/preferences.ts` maps those answers into dashboard preferences. Browser drafts do not override the saved profile.
 
 The adapter reads `profile.topInterests`, **not** numerical interest scores. Stage 1 appends stars to this array in selection order; it does not implement a separate ranking control. Stage 2 preserves that array order. `stageOneCategoryMap` in `categories.ts` explicitly translates Stage 1 identities to Stage 2 identities, including `photography` → `sightseeing`. No Stage 1 field, type, name or persisted value is changed.
 
-When three distinct valid stars are unavailable, `samplePreferences` supplies `food`, `nature`, `culture`. This configuration is isolated from both recommendation data and presentation. The UI explains when these sample interests are used. Valid draft destinations are shown as a trip summary even if stars are incomplete.
+When no saved profile is available, `samplePreferences` supplies `food`, `nature`, `culture`. This configuration is isolated from both recommendation data and presentation. The UI explains when sample interests are used. Saved destinations appear in the trip summary.
 
-Stage 1 clears its submitted draft revision after a confirmed database save. An owner-scoped saved-profile read endpoint now exists at `GET /api/trips` (see [the integration guide](../database/form-integration.md)), but the Stage 2 adapter still reads only the browser draft. Consequently Stage 2 falls back to sample preferences when no valid draft is available, including after a successful save or in a different browser. The current dashboard does not read from Supabase. Future integration should use the saved profile to provide `RecommendationPreferences` at the adapter/experience boundary.
+Stage 1 clears its submitted draft revision after a confirmed database save. The saved-profile endpoint is described in [the integration guide](../database/form-integration.md). The dashboard retrieves saved preferences but does not generate recommendations.
 
-All 40 recommendations remain Japan examples regardless of the user's actual destination. The visible sample-collection note makes this distinction explicit.
+All 40 recommendations remain Japan examples regardless of the user's actual destination. The visible sample-collection note identifies them.
 
 ## Future backend connection
 
-`src/app/recommendations/page.tsx` currently passes `mockRecommendations` into `RecommendationExperience`. Replace that import/source with a validated future backend response matching `PlaceRecommendation[]`; continue passing data through the same `recommendations` prop. No backend, model provider or fetching library is coupled to the cards or category components.
+`src/app/recommendations/page.tsx` passes `mockRecommendations` into `RecommendationExperience`. Stages 2.4–2.6 will add owner-scoped recommendation storage, a protected generation endpoint and the automatic save-to-recommendations journey. Keep model calls separate from the presentation components.
 
-The public frontend contracts live in `src/types/recommendations.ts`. Keep the eight stable category IDs and stable place IDs. Optional future fields can be added to the place interface and displayed in `PlaceCard` without changing category ordering or rail behaviour. Replace the sample-collection notice and illustrative image caption when real personalised content/photos are introduced. No future fields, API routes, database models, migrations or LLM calls are implemented here.
+The public frontend contracts live in `src/types/recommendations.ts`. Keep the eight category IDs and existing cards stable when mapping future generated results into `PlaceRecommendation[]`. Replace the sample notice when real results are available. Issue #36 adds only the quota table; enforcement and application integration belong to the later stages below.
 
 ## AI integration roadmap
 
-Planning decisions recorded on 6 December 2026, with Stage 2.2 implementation notes updated on 7 December 2026. The six implementation parts correspond directly to Stages 2.1–2.6 below. The Stage 2.1 contract and four experiment profiles are implemented in #28–29. Stage 2.2 now has a standalone Gemini provider and terminal runner; see the [runner guide](gemini-runner.md), [original live evaluation](gemini-evaluation.md) and [optimisation evaluation](gemini-optimisation-evaluation.md). Application integration remains planned, and the application still uses the static recommendations described above.
+Planning decisions recorded on 6 December 2026, with Stage 2.2 implementation notes updated on 7 December 2026. The six implementation parts correspond directly to Stages 2.1–2.6 below. The Stage 2.1 contract and four experiment profiles are implemented in #28–29. Stage 2.2 has a standalone Gemini provider and terminal runner; see the [runner guide](gemini-runner.md), [original live evaluation](gemini-evaluation.md) and [optimisation evaluation](gemini-optimisation-evaluation.md). Issue #36 is limited to quota table setup; token enforcement belongs to Stage 2.5. The full storage-backed endpoint and automatic experience in the roadmap remain future work.
 
 Stage 2 gives travellers personalised **recommendation inspiration**: places to consider and reasons they might enjoy them. It does not yet create a scheduled itinerary, routes or bookings. Suggestions should still refer to real places within the requested destinations; the experiment must evaluate accuracy as well as presentation.
 
 | Stage                                                                                       | Work and intended result                                                                                  | Dependencies                                                                                 |
 | ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| [2.1: Define the AI contract](#stage-21-define-the-ai-contract)                             | Fixed prompt, all 23 input fields, eight-category output schema, sample profiles and an example response. | None.                                                                                        |
+| [2.1: Define the AI contract](#stage-21-define-the-ai-contract)                             | Fixed prompt, all 24 input fields, eight-category output schema, sample profiles and an example response. | None.                                                                                        |
 | [2.2: Build the standalone AI experiment](#stage-22-build-the-standalone-ai-experiment)     | A terminal runner calls the selected LLM with sample profiles and displays or saves validated JSON.       | Stage 2.1; experiment results may lead to contract revisions.                                |
 | [2.3: Connect Stage 2 to the saved profile](#stage-23-connect-stage-2-to-the-saved-profile) | Saved destinations and starred interests drive dashboard preferences.                                     | Independent of the AI stages; reuses existing saved-profile retrieval.                       |
 | [2.4: Add recommendation storage](#stage-24-add-recommendation-storage)                     | Owner-scoped persistence and retrieval of recommendations and the profile input used.                     | Stage 2.1 defines the shape; finalise storage after Stage 2.2 confirms suitable output.      |
@@ -72,14 +72,16 @@ These checks validate all four complete profile requests, preserve their input d
 
 ### Experiment profiles (#29)
 
-Use these four hand-authored requests with the same fixed prompt. Each file contains all 23 fields in the existing `{ "profile": ... }` envelope; validate it with `submissionSchema` before preparing the request. The baseline stays in its existing Stage 1 file.
+Use these four hand-authored requests with the same fixed prompt. Each file contains all 24 fields in the existing `{ "profile": ... }` envelope; validate it with `submissionSchema` before preparing the request. The baseline stays in its existing Stage 1 file.
 
 | Profile                                                            | Key differences                                                                                                                                                                                                                  | Inspect during the live experiment                                                                                                                                                             |
 | ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [Baseline: Kyoto + Osaka](../stage-1/personalisation-example.json) | Balanced pace; moderate walking; food, culture and hidden gems starred; vegetarian preference.                                                                                                                                   | Look for suitable suggestions across both destinations and reasons linked to those priorities; dietary suitability must not be presented as verified.                                          |
-| [Adventure: Kyoto + Osaka](profiles/japan-adventure.json)          | Same destinations and dates; packed pace, extensive walking and high nature/adventure scores. Stars are adventure, nature and food; food scores 4 while unstarred photography scores 8.                                          | Compare places and reasons with the baseline: expect more active outdoor choices while retaining the independently starred food preference and excluding theme parks.                          |
+| [Baseline: Japan + Italy](../stage-1/personalisation-example.json) | Balanced pace; moderate walking; food, culture and hidden gems starred; vegetarian preference.                                                                                                                                   | Look for suitable suggestions across both destinations and reasons linked to those priorities; dietary suitability must not be presented as verified.                                          |
+| [Adventure: Kyoto + Osaka](profiles/japan-adventure.json)          | Japan destination and the same dates; packed pace, extensive walking and high nature/adventure scores. Stars are adventure, nature and food; food scores 4 while unstarred photography scores 8.                                 | Compare places and reasons with the relaxed Japan profile: expect more active outdoor choices while retaining the independently starred food preference and excluding theme parks.             |
 | [Relaxed: Kyoto](profiles/kyoto-relaxed.json)                      | Two partners; minimal walking, easy activities, late starts and short travel tolerance; culture, relaxation and food starred. Explicitly welcomes Kyoto revisits; excludes strenuous hikes, steep stairs and long walking tours. | Look for gentle Kyoto options with short walking stretches and breaks. Prior visits should not automatically exclude familiar places; the suggestion should explain suitability for a revisit. |
 | [Singapore](profiles/singapore.json)                               | Retains the baseline's scores, stars, dates and travel style; changes destinations, trip endpoints and prior-visit context.                                                                                                      | Suggestions should move to Singapore and retain the same food/culture/local-experience preferences, with no Kyoto, Osaka or other Japan recommendations.                                       |
+
+The sample requests now include `tripName` and catalogue-country destinations to match the current Stage 1 contract. Japan profiles retain their city context in trip endpoints and notes. Previously recorded token measurements describe the earlier request contract and are not measurements of these updated inputs.
 
 The existing [worked response](recommendation-example.json) illustrates the baseline only. Local checks validate input and response structure; they do not establish that an AI responds differently or that suggested places are real and suitable. During Stage 2.2, also inspect repeated places across the three starred categories, the allowed overlap involving unstarred categories, and the prompt's one-sentence descriptions (20 words maximum) and reasons (25 words maximum). Keep the provisional count, empty-category and tag policies described above until experiment results support a change.
 
@@ -88,11 +90,11 @@ The existing [worked response](recommendation-example.json) illustrates the base
 Each request contains:
 
 1. One fixed instruction prompt defining the task, the eight categories and the output requirements.
-2. One JSON object containing **all 23 top-level Stage 1 profile fields**, preserving their existing names and value shapes.
+2. One JSON object containing **all 24 top-level Stage 1 profile fields**, preserving their existing names and value shapes.
 
-Keep the instruction prompt separate from the profile data. Use the existing [`TravelProfile` field inventory](../stage-1/personalisation-inputs.md) and [complete sample request](../stage-1/personalisation-example.json); the latter wraps the profile object in `{ "profile": ... }`. The eight interest scores live inside `interests`, so 23 top-level fields include more than 23 individual answers. Preserve both those scores and the separately selected `topInterests`.
+Keep the instruction prompt separate from the profile data. Use the existing [`TravelProfile` field inventory](../stage-1/personalisation-inputs.md) and [complete sample request](../stage-1/personalisation-example.json); the latter wraps the profile object in `{ "profile": ... }`. The eight interest scores live inside `interests`, so 24 top-level fields include more than 24 individual answers. Preserve both those scores and the separately selected `topInterests`.
 
-Input selection and optimisation are deferred. Stage 2.1 starts with the complete profile rather than deciding which fields to remove. Authentication IDs, database metadata and browser draft state are not part of the 23 profile fields.
+Input selection and optimisation are deferred. Stage 2.1 starts with the complete profile rather than deciding which fields to remove. Authentication IDs, database metadata and browser draft state are not part of the 24 profile fields.
 
 ### Eight fixed output categories
 
@@ -192,13 +194,32 @@ Review the shared Supabase schema before adding migrations. Store recommendation
 
 ## Stage 2.5: Build the generation endpoint
 
-**Dependencies:** Stages 2.2 and 2.4. Stage 2.3's frontend changes are not required because the endpoint can reuse existing profile retrieval.
+**Dependencies:** Stages 2.2 and 2.4, plus the quota table from [issue #36](https://github.com/JXYU2004/Wayfarers/issues/36). Issue #36 is limited to table setup; token enforcement belongs to this stage. Stage 2.3's frontend changes are not required because the endpoint can reuse existing profile retrieval.
 
 Create a backend generation endpoint that retrieves the authenticated user's saved profile, calls the reusable generation logic, validates the output with Zod and stores the recommendations. Reuse the public travel-profile server interface instead of importing its private storage implementation. Return clear success, missing-profile and failure responses.
 
 Keep generation separate from `POST /api/trips`: an AI failure must not undo a successful profile save. Add generation-specific request limits and duplicate-request protection before the Stage 2.6 automatic flow is enabled. Loading saved results should not itself start a new generation.
 
-**Completion:** An authenticated request generates, validates and saves recommendations, failures leave the saved profile intact, and overlapping requests for the same input reuse existing work.
+Implement the endpoint in this order:
+
+1. Verify the authenticated user and retrieve their saved profile input.
+2. Look for that owner's saved recommendations or in-progress generation for the same input. Return saved results or reuse existing work without reserving or charging another generation allowance. An exhausted allowance must not prevent reading saved recommendations.
+3. If a new generation is needed, prepare the complete Gemini request and establish its full input-token budget, including system instructions and response-schema overhead. Counting failure must prevent generation.
+4. In one database transaction, recheck for matching work, claim the new generation and reserve its token budget. This second check prevents simultaneous requests from each reserving tokens and generating the same input. Do not hold the transaction open during Gemini calls.
+5. Generate with `maxOutputTokens: 4096`, validate with Zod and persist the results with their owner and input snapshot.
+6. Await usage settlement for that generation, returning only unused reserved tokens. Account for known provider consumption even when output validation or recommendation storage fails.
+
+Use a default allowance of **30,000 total tokens per user per seven-day period**. Start the first period on the first admitted generation; subsequent periods stay anchored to that 168-hour schedule. Refresh expired allowances on access, without a scheduled reset job, and do not accumulate unused tokens.
+
+Reserve **the reliable full input-token budget plus 4,096 generated tokens** for each new generation, approximately 5,000 for the existing sample profiles. Larger inputs require larger reservations. Users must afford the complete reservation; do not automatically lower the generation ceiling to fit a smaller remaining balance. Verify that the selected model's output ceiling covers thinking tokens where applicable.
+
+Reservation and settlement must be atomic and idempotent. Tie them to the generation and its original quota period so duplicate completions or late responses cannot create refunds in another period. Missing usage metadata or interrupted requests must not automatically receive a refund; handle uncertain consumption conservatively and ensure abandoned work does not permanently block the user. Only trusted server code may change quota balances or report provider usage.
+
+Return distinct allowance-exhausted responses with the next reset time, alongside missing-profile, in-progress and temporary-failure responses. If the quota database is unavailable or the reservation cannot be committed, do not start generation. Stage 2.6 should consume this protected endpoint as part of the automatic save-to-recommendations journey; this stage does not introduce a separate manual generation button.
+
+Keep verification focused on saved-result reuse without charges, concurrent requests for the same input, insufficient allowance, usage settlement on failures and period rollover.
+
+**Completion:** An authenticated request reuses existing results/work or generates, validates and saves recommendations within the token allowance. Failures leave the saved profile intact, overlapping requests for the same input do not create duplicate generations or reservations, and saved results remain readable after the allowance is exhausted. Enforcement and duplicate-generation protection are complete before Stage 2.6 enables automatic requests.
 
 ## Stage 2.6: Connect the automatic experience
 
@@ -217,7 +238,7 @@ Verify each stage as it is implemented. Before release, test contrasting profile
 - **Save/unsave places:** Add bookmark controls and persistent place favourites separately from the six stages. Keep these separate from profile saving and Stage 1's starred interests, and preserve them across later generations.
 - **Generations:** Decide when travellers can request a new set, whether they can browse older sets and how profile changes affect which results are shown. Stage 2.4 supplies basic generation records; a full history/regeneration experience remains a later decision.
 - **Duplicate generation:** Account for refreshes, retries and multiple tabs. Although listed here as a design consideration, baseline protection is required in Stage 2.5 before enabling the Stage 2.6 automatic flow.
-- **Optimising input/output:** Use experiment results to refine the prompt, field selection, recommendation count, tag vocabulary and text lengths. Begin with all 23 input fields as agreed.
+- **Optimising input/output:** Use experiment results to refine the prompt, field selection, recommendation count, tag vocabulary and text lengths. Begin with all 24 input fields as agreed.
 
 ## File inventory
 

@@ -15,7 +15,7 @@ Open [http://localhost:3000](http://localhost:3000). Fonts are served locally; t
 
 Open [the Stage 2 dashboard](http://localhost:3000/recommendations) to explore eight categories of sample Japan places. The dashboard loads your saved destinations and three starred interests through `GET /api/trips`, including after Stage 1 clears its submitted draft. Missing profiles and retrieval/session failures are explained explicitly; clearly labelled sample preferences remain available, with retry for failures. Unfinished browser drafts do not control this page. Stage 1's routes and save behaviour are unchanged. See [the Stage 2 integration guide](docs/stage-2/stage-2-recommendations.md) for the data source, category mapping, fallback behaviour and future backend integration point.
 
-The [Stage 2.1–2.6 AI integration roadmap](docs/stage-2/stage-2-recommendations.md#ai-integration-roadmap) covers the AI contract, standalone experiment with a terminal runner, saved-profile handoff, recommendation storage, generation endpoint and automatic user experience, with dependencies for each stage. Stage 2.1 is implemented: one fixed prompt, all 23 Stage 1 input fields, an eight-category Zod response schema, a hand-authored example with personalised reasons and [four experiment profiles](docs/stage-2/stage-2-recommendations.md#experiment-profiles-29). Stage 2.2 will test live responses. Input optimisation and place favourites remain future considerations. AI generation and the automatic post-save recommendations flow are planned, not implemented.
+The [Stage 2.1–2.6 AI integration roadmap](docs/stage-2/stage-2-recommendations.md#ai-integration-roadmap) covers the AI contract, standalone experiment with a terminal runner, saved-profile handoff, recommendation storage, generation endpoint and automatic user experience, with dependencies for each stage. Stage 2.1 is implemented: one fixed prompt, all 24 Stage 1 input fields, an eight-category Zod response schema, a hand-authored example with personalised reasons and [four experiment profiles](docs/stage-2/stage-2-recommendations.md#experiment-profiles-29). Stage 2.2 will test live responses. Input optimisation and place favourites remain future considerations. AI generation and the automatic post-save recommendations flow are planned, not implemented.
 
 ## Scenic interface
 
@@ -49,7 +49,7 @@ incompatible with the cutover. Existing deployments need a coordinated write-mai
 window, a backup and a successful dry run before applying these changes.
 
 1. Create a Supabase project and enable **Anonymous Sign-Ins** in Authentication settings.
-2. Apply unapplied migrations in filename order through `20261205010000_form_activity.sql`.
+2. Apply unapplied migrations in filename order through `20261209000000_ai_token_quota.sql`.
    For an existing deployment, follow the [cutover instructions](docs/database/form-schema.md#verification-and-rollout).
 3. Copy `.env.example` to `.env.local` and set `NEXT_PUBLIC_SUPABASE_URL` and
    `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` using the project's publishable key
@@ -64,6 +64,11 @@ for separate connections against a disposable local PostgreSQL cluster. See the
 [authentication guide](docs/stage-1/anonymous-auth.md) for session behavior and the
 [integration verification](docs/database/form-integration.md) for the two security checks.
 Migrations and hosted settings are not applied automatically.
+
+The [AI quota table](docs/stage-2/token-allowance.md) prepares a 30,000-token default
+allowance per Auth identity. This migration adds only the schema and access permissions;
+initialization and enforcement are planned for Stage 2.5. No additional secrets are
+required for table setup.
 
 ## Experience
 
@@ -171,15 +176,15 @@ See [the personalisation input inventory](docs/stage-1/personalisation-inputs.md
 
 Zod validates every field on the server before insertion, trims text, enforces valid dates, score ranges, unique favourites, enum values and bounded notes. The API accepts payloads up to 32 KiB. It rejects mismatched browser origins and does not return private database errors. Responses are not cached.
 
-| Status          | Meaning                                                                                                                    |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| 200 | Profile created or updated; returns `{ profile: { id, createdAt, updatedAt, answers } }` |
-| 400 / 413 / 415 | Invalid JSON, oversized payload or unsupported content type                                                                |
-| 403             | Browser origin does not match the application origin                                                                       |
-| 401 | Missing or invalid authentication; draft retained |
-| 422             | Invalid profile; includes field errors                                                                                     |
-| 503             | Supabase is not configured or authentication is temporarily unavailable; retry is available                                                                                  |
-| 502             | Database write failed; retry is available                                                                                  |
+| Status          | Meaning                                                                                     |
+| --------------- | ------------------------------------------------------------------------------------------- |
+| 200             | Profile created or updated; returns `{ profile: { id, createdAt, updatedAt, answers } }`    |
+| 400 / 413 / 415 | Invalid JSON, oversized payload or unsupported content type                                 |
+| 403             | Browser origin does not match the application origin                                        |
+| 401             | Missing or invalid authentication; draft retained                                           |
+| 422             | Invalid profile; includes field errors                                                      |
+| 503             | Supabase is not configured or authentication is temporarily unavailable; retry is available |
+| 502             | Database write failed; retry is available                                                   |
 
 Form stores the complete questionnaire JSON, a generated replaceable BIGINT form_id, the stable Supabase user_id and Form timestamps. Owner-only RLS allows reads; authenticated writes use the restricted factory. Direct table mutations are denied and legacy rows stay in a restricted archive. The API keeps { id, createdAt, updatedAt, answers }: id is user_id, the timestamps belong to the current Form, and answers comes from Form.json. Form IDs remain internal and are never converted to JavaScript numbers. Ordinary saves use a user-scoped publishable-key client. See the [authentication guide](docs/stage-1/anonymous-auth.md) for the migration and retry rules. One Save operation now creates or updates the profile, and the survey stays editable after saving. Owner-aware draft recovery is described in [the #10 guide](docs/stage-1/draft-recovery.md); Save API limits and 90-day anonymous retention are described in [the operations guide](docs/operations/profile-retention.md).
 
@@ -243,3 +248,5 @@ Playwright covers all four steps in desktop, tablet and mobile Chromium, require
 ## Credits
 
 Scenic photograph: [Lago di Braies via Unsplash](https://images.unsplash.com/photo-1501785888041-af3ef285b470), downloaded as a local asset under the [Unsplash License](https://unsplash.com/license). The licence permits copying and distribution as part of this website, including commercial use; it excludes selling the image unchanged or compiling a competing image service. Typography: DM Sans, distributed by Fontsource under its included open font licence. Icons: Lucide.
+
+Country destinations and the required trip name use the [country catalogue migration and startup initializer](docs/database/countries.md). Apply the new migration with the matching application; startup seeding optionally uses a server-only secret key.

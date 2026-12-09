@@ -21,7 +21,7 @@ tests mock the Gemini SDK and do not need a key.
 
 Available profile names, in batch order:
 
-1. `baseline`: `docs/stage-1/personalisation-example.json` (Kyoto + Osaka).
+1. `baseline`: `docs/stage-1/personalisation-example.json` (Japan + Italy).
 2. `japan-adventure`: `docs/stage-2/profiles/japan-adventure.json`.
 3. `kyoto-relaxed`: `docs/stage-2/profiles/kyoto-relaxed.json`.
 4. `singapore`: `docs/stage-2/profiles/singapore.json`.
@@ -94,7 +94,7 @@ of about 8–12 words, personalised reasons of about 12–18 words and usually o
 two distinct, useful tags. The existing one-sentence maxima remain 20 and 25
 words respectively. These preferences add no Zod constraints or fixed counts.
 
-All 23 profile fields, eight category names, four required place fields,
+All 24 profile fields, eight category names, four required place fields,
 independent scores and manually starred interests, hard exclusions, photography
 handling, revisit context, destination boundaries, duplicate policy and factual
 cautions are retained. Empty categories remain acceptable when no suitable place

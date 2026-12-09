@@ -23,18 +23,18 @@ For a completed submission, the browser sends `{ profile }` plus session cookies
 
 Paths in this section are relative to `src/modules/travel-profile/`, unless they begin with `src/`.
 
-| File | Role | What it does |
-| --- | --- | --- |
-| [ui/Onboarding.tsx](../../src/modules/travel-profile/ui/Onboarding.tsx) | Browser onboarding controller | Owns answers, steps, validation, local drafts and request states. Records the session check on opening and retrieves the saved Form for an existing identity. Offers an explicit resume/load choice when local and saved answers both exist. Creates an identity on Save only after recorded absence or explicit recovery. |
-| [src/app/api/trips/route.ts](../../src/app/api/trips/route.ts) | HTTP endpoint | Handles GET and POST at `/api/trips` through the public server interface. Shares origin checks and no-store responses; POST also checks content type, JSON syntax and payload size. Maps service results to safe HTTP responses. |
-| [server.ts](../../src/modules/travel-profile/server.ts) | Backend profile service | Exposes `loadTravelProfile()`, `submitTravelProfile(body: unknown)` and `isDatabaseConfigured`. Independently verifies cookie authentication for each operation, validates submissions and coordinates owner-scoped storage. Returns typed results without HTTP objects or private database errors. |
-| [storage.ts](../../src/modules/travel-profile/storage.ts) | Database repository | Uses the request-scoped authenticated client to read the owner's Form or save through `insert_or_update_form`. Validates ownership and maps `user_id`, Form timestamps and `form.json` into the shared saved-profile response. SQL owns decomposition and atomic replacement. Stays server-only. |
-| [drafts.ts](../../src/modules/travel-profile/drafts.ts) | Private browser draft helper | Validates v2 snapshots and legacy imports, selects owner-matching drafts, compares saved baselines and stores immutable revision keys so late Save responses preserve newer edits. Shared by loading, choices, Save and Reset. |
-| [contract.ts](../../src/modules/travel-profile/contract.ts) | Shared public interface | Re-exports the profile types and validation schemas that other parts of the app may import. Keeps callers independent of the module's internal file layout. The rules themselves live in `types.ts` and `validation.ts`. |
-| [types.ts](../../src/modules/travel-profile/types.ts) | TypeScript data definitions | Defines `TravelProfile`, `InterestKey`, `FieldErrors`, `StepProps` and `SavedProfile`. Uses string literal unions, such as `"solo" \| "friends" \| "family" \| "partner" \| "other"`, to restrict values during development and type checking. These are union types, not TypeScript `enum` declarations. |
-| [validation.ts](../../src/modules/travel-profile/validation.ts) | Runtime validation and parsing | Defines Zod schemas that check actual data in the browser and backend. Enforces allowed categorical values, required fields, dates, score ranges, three unique favourites and other rules. Schema parsing can also trim text and produce validated data. `validationErrors` turns schema issues into field messages. |
-| [travel-options.ts](../../src/modules/travel-profile/travel-options.ts) | Defaults, display choices and helpers | Defines `defaultProfile`, selectable labels, interest descriptions, personality presets and step labels. Also provides `optionLabel`, `tripDuration` and `formatDate`. |
-| [ui/index.ts](../../src/modules/travel-profile/ui/index.ts) | Public UI entry point | Exports `Onboarding` for the home page to import. |
+| File                                                                    | Role                                  | What it does                                                                                                                                                                                                                                                                                                               |
+| ----------------------------------------------------------------------- | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [ui/Onboarding.tsx](../../src/modules/travel-profile/ui/Onboarding.tsx) | Browser onboarding controller         | Owns answers, steps, validation, local drafts and request states. Records the session check on opening and retrieves the saved Form for an existing identity. Offers an explicit resume/load choice when local and saved answers both exist. Creates an identity on Save only after recorded absence or explicit recovery. |
+| [src/app/api/trips/route.ts](../../src/app/api/trips/route.ts)          | HTTP endpoint                         | Handles GET and POST at `/api/trips` through the public server interface. Shares origin checks and no-store responses; POST also checks content type, JSON syntax and payload size. Maps service results to safe HTTP responses.                                                                                           |
+| [server.ts](../../src/modules/travel-profile/server.ts)                 | Backend profile service               | Exposes `loadTravelProfile()`, `submitTravelProfile(body: unknown)` and `isDatabaseConfigured`. Independently verifies cookie authentication for each operation, validates submissions and coordinates owner-scoped storage. Returns typed results without HTTP objects or private database errors.                        |
+| [storage.ts](../../src/modules/travel-profile/storage.ts)               | Database repository                   | Uses the request-scoped authenticated client to read the owner's Form or save through `insert_or_update_form`. Validates ownership and maps `user_id`, Form timestamps and `form.json` into the shared saved-profile response. SQL owns decomposition and atomic replacement. Stays server-only.                           |
+| [drafts.ts](../../src/modules/travel-profile/drafts.ts)                 | Private browser draft helper          | Validates v2 snapshots and legacy imports, selects owner-matching drafts, compares saved baselines and stores immutable revision keys so late Save responses preserve newer edits. Shared by loading, choices, Save and Reset.                                                                                             |
+| [contract.ts](../../src/modules/travel-profile/contract.ts)             | Shared public interface               | Re-exports the profile types and validation schemas that other parts of the app may import. Keeps callers independent of the module's internal file layout. The rules themselves live in `types.ts` and `validation.ts`.                                                                                                   |
+| [types.ts](../../src/modules/travel-profile/types.ts)                   | TypeScript data definitions           | Defines `TravelProfile`, `InterestKey`, `FieldErrors`, `StepProps` and `SavedProfile`. Uses string literal unions, such as `"solo" \| "friends" \| "family" \| "partner" \| "other"`, to restrict values during development and type checking. These are union types, not TypeScript `enum` declarations.                  |
+| [validation.ts](../../src/modules/travel-profile/validation.ts)         | Runtime validation and parsing        | Defines Zod schemas that check actual data in the browser and backend. Enforces allowed categorical values, required fields, dates, score ranges, three unique favourites and other rules. Schema parsing can also trim text and produce validated data. `validationErrors` turns schema issues into field messages.       |
+| [travel-options.ts](../../src/modules/travel-profile/travel-options.ts) | Defaults, display choices and helpers | Defines `defaultProfile`, selectable labels, interest descriptions, personality presets and step labels. Also provides `optionLabel`, `tripDuration` and `formatDate`.                                                                                                                                                     |
+| [ui/index.ts](../../src/modules/travel-profile/ui/index.ts)             | Public UI entry point                 | Exports `Onboarding` for the home page to import.                                                                                                                                                                                                                                                                          |
 
 ### Types, validation and JSON parsing
 
@@ -51,18 +51,18 @@ The draft schema permits incomplete answers so work can be restored. The step an
 
 ## Pages and form sections
 
-| File | Purpose |
-| --- | --- |
-| [src/app/page.tsx](../../src/app/page.tsx) | Server-rendered home page. Checks database configuration and passes the resulting boolean to `Onboarding`. |
-| [src/app/layout.tsx](../../src/app/layout.tsx) | Root HTML layout, page metadata, local font imports and global stylesheet import. |
-| [src/app/globals.css](../../src/app/globals.css) | Application appearance: scenic background, form layout, controls, responsive sizing and visual states. |
-| [src/app/icon.svg](../../src/app/icon.svg) | Application icon. |
-| [ui/TripDetails.tsx](../../src/modules/travel-profile/ui/TripDetails.tsx) | Collects destinations, dates, travellers, companions, trip endpoints and transport. Displays calculated trip duration. |
-| [ui/TravelInterests.tsx](../../src/modules/travel-profile/ui/TravelInterests.tsx) | Displays interest sliders, applies personality presets and manages the three starred favourites. Favourites are selected independently of slider scores. |
-| [ui/TravelStyle.tsx](../../src/modules/travel-profile/ui/TravelStyle.tsx) | Collects pace, adventure level, tourist preference, schedule, free time and style notes. |
-| [ui/PracticalPreferences.tsx](../../src/modules/travel-profile/ui/PracticalPreferences.tsx) | Collects budget, accommodation, travel time, walking preferences, previous visits, activities to avoid and extra instructions. |
-| [ui/ProfileSummary.tsx](../../src/modules/travel-profile/ui/ProfileSummary.tsx) | Displays answers for review and lets the user return to a section to edit it. |
-| [ui/ProgressIndicator.tsx](../../src/modules/travel-profile/ui/ProgressIndicator.tsx) | Displays survey progress and provides step navigation. |
+| File                                                                                        | Purpose                                                                                                                                                  |
+| ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [src/app/page.tsx](../../src/app/page.tsx)                                                  | Server-rendered home page. Checks database configuration and passes the resulting boolean to `Onboarding`.                                               |
+| [src/app/layout.tsx](../../src/app/layout.tsx)                                              | Root HTML layout, page metadata, local font imports and global stylesheet import.                                                                        |
+| [src/app/globals.css](../../src/app/globals.css)                                            | Application appearance: scenic background, form layout, controls, responsive sizing and visual states.                                                   |
+| [src/app/icon.svg](../../src/app/icon.svg)                                                  | Application icon.                                                                                                                                        |
+| [ui/TripDetails.tsx](../../src/modules/travel-profile/ui/TripDetails.tsx)                   | Collects a required trip name, catalogue countries, dates, travellers, companions, trip endpoints and transport. Displays calculated trip duration.      |
+| [ui/TravelInterests.tsx](../../src/modules/travel-profile/ui/TravelInterests.tsx)           | Displays interest sliders, applies personality presets and manages the three starred favourites. Favourites are selected independently of slider scores. |
+| [ui/TravelStyle.tsx](../../src/modules/travel-profile/ui/TravelStyle.tsx)                   | Collects pace, adventure level, tourist preference, schedule, free time and style notes.                                                                 |
+| [ui/PracticalPreferences.tsx](../../src/modules/travel-profile/ui/PracticalPreferences.tsx) | Collects budget, accommodation, travel time, walking preferences, previous visits, activities to avoid and extra instructions.                           |
+| [ui/ProfileSummary.tsx](../../src/modules/travel-profile/ui/ProfileSummary.tsx)             | Displays answers for review and lets the user return to a section to edit it.                                                                            |
+| [ui/ProgressIndicator.tsx](../../src/modules/travel-profile/ui/ProgressIndicator.tsx)       | Displays survey progress and provides step navigation.                                                                                                   |
 
 The step components receive `profile`, `update` and `errors` through `StepProps`. They report answer changes to `Onboarding`, which owns the full survey state.
 
@@ -70,12 +70,12 @@ The step components receive `profile`, `update` and `errors` through `StepProps`
 
 These files live in `src/components/ui/` and provide controls used by the travel-profile screens.
 
-| File | Purpose |
-| --- | --- |
-| [FormInput.tsx](../../src/components/ui/FormInput.tsx) | Shared form input and field wrappers for labels, required markers and error messages. |
-| [SelectCard.tsx](../../src/components/ui/SelectCard.tsx) | Selectable cards and choice groups. |
-| [Slider.tsx](../../src/components/ui/Slider.tsx) | Interest score slider and favourite star control. |
-| [Icon.tsx](../../src/components/ui/Icon.tsx) | Shared icons and the brand mark. |
+| File                                                     | Purpose                                                                               |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| [FormInput.tsx](../../src/components/ui/FormInput.tsx)   | Shared form input and field wrappers for labels, required markers and error messages. |
+| [SelectCard.tsx](../../src/components/ui/SelectCard.tsx) | Selectable cards and choice groups.                                                   |
+| [Slider.tsx](../../src/components/ui/Slider.tsx)         | Interest score slider and favourite star control.                                     |
+| [Icon.tsx](../../src/components/ui/Icon.tsx)             | Shared icons and the brand mark.                                                      |
 
 ## Database and reference documents
 
@@ -94,14 +94,14 @@ the writer with `npm run test:db`; `tests/database/form-concurrency.test.mjs` ch
 separate connections with `npm run test:db:concurrency`. Shared fixtures and the
 disposable local PostgreSQL runner live in `tests/database/support/`. The [integration guide](../database/form-integration.md) documents the unchanged API response and the two security checks.
 
-| File | Purpose |
-| --- | --- |
-| [supabase/migrations/20261201000000_create_trip_profiles.sql](../../supabase/migrations/20261201000000_create_trip_profiles.sql) | Defines the `trip_profiles` table, database constraints and access restrictions. Applied to Supabase separately from running the application. |
-| [.env.example](../../.env.example) | Lists the public project URL and publishable key needed to configure browser and authenticated server clients. Never expose privileged keys. Local values belong in the ignored `.env.local` file. |
-| [docs/stage-1/personalisation-inputs.md](../stage-1/personalisation-inputs.md) | Field reference covering meanings, defaults, allowed values, validation and database column mappings. |
-| [docs/stage-1/personalisation-example.json](../stage-1/personalisation-example.json) | Complete questionnaire request; authentication comes from session cookies. |
-| [README.md](../../README.md) | Setup instructions, architecture overview, API responses and project checks. |
-| [public/images/alpine-lake.jpg](../../public/images/alpine-lake.jpg) | Locally served scenic background image. |
+| File                                                                                                                             | Purpose                                                                                                                                                                                            |
+| -------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [supabase/migrations/20261201000000_create_trip_profiles.sql](../../supabase/migrations/20261201000000_create_trip_profiles.sql) | Defines the `trip_profiles` table, database constraints and access restrictions. Applied to Supabase separately from running the application.                                                      |
+| [.env.example](../../.env.example)                                                                                               | Lists the public project URL and publishable key needed to configure browser and authenticated server clients. Never expose privileged keys. Local values belong in the ignored `.env.local` file. |
+| [docs/stage-1/personalisation-inputs.md](../stage-1/personalisation-inputs.md)                                                   | Field reference covering meanings, defaults, allowed values, validation and database column mappings.                                                                                              |
+| [docs/stage-1/personalisation-example.json](../stage-1/personalisation-example.json)                                             | Complete questionnaire request; authentication comes from session cookies.                                                                                                                         |
+| [README.md](../../README.md)                                                                                                     | Setup instructions, architecture overview, API responses and project checks.                                                                                                                       |
+| [public/images/alpine-lake.jpg](../../public/images/alpine-lake.jpg)                                                             | Locally served scenic background image.                                                                                                                                                            |
 
 The [localhost guide](../setup/local-supabase.md) covers the real Supabase test stack.
 `supabase/config.toml` enables anonymous Auth and local stack mode;
@@ -125,44 +125,44 @@ in a transaction that rolls back by default. The questionnaire Save remains unch
 ## Tests and project configuration
 
 `tests/manual-testing/` contains SQL files for pgAdmin inspection of saved Forms,
-shared Locations and schema relationships, cleanup of unreferenced Locations, plus
+the Country catalogue and schema relationships, plus
 a session-local helper for deleting a selected localhost account (automatically
 selected when only one exists). These files are not migrations or
 application RPCs. See its README for loading/calling the helpers.
 
-| File | Purpose |
-| --- | --- |
-| [tests/fixtures.ts](../../tests/fixtures.ts) | Shared valid profile data and identifiers for tests. |
-| [tests/unit/travel-profile/validation.test.ts](../../tests/unit/travel-profile/validation.test.ts) | Checks schemas, defaults, the example request and date helpers. |
-| [tests/unit/travel-profile/server.test.ts](../../tests/unit/travel-profile/server.test.ts) | Checks authentication gating, whole-questionnaire RPC arguments, returned ownership, response mapping and retries with a mocked Supabase client. |
-| [tests/unit/api.test.ts](../../tests/unit/api.test.ts) | Checks HTTP request handling and how service results become API responses. |
-| [tests/e2e/onboarding.spec.ts](../../tests/e2e/onboarding.spec.ts) | Exercises the complete form in a browser, including navigation, drafts, review, submission and responsive layout. |
-| [tests/server-only.ts](../../tests/server-only.ts) | Test substitute for the `server-only` marker, allowing server modules to run in unit tests. |
-| [package.json](../../package.json) | Project scripts, dependencies and supported Node.js versions. |
-| [package-lock.json](../../package-lock.json) | Records resolved dependency versions for repeatable npm installs. |
-| [tsconfig.json](../../tsconfig.json) | TypeScript compiler settings and the `@/` import alias. |
-| [next.config.ts](../../next.config.ts) | Next.js application configuration. |
-| [eslint.config.mjs](../../eslint.config.mjs) | Code checks, including module boundaries that require outside callers to use public entry points. |
-| [postcss.config.mjs](../../postcss.config.mjs) | PostCSS setup for Tailwind CSS. |
-| [vitest.config.ts](../../vitest.config.ts) | Unit test setup, import aliases and the `server-only` test substitute. |
-| [playwright.config.ts](../../playwright.config.ts) | Browser test setup and development server configuration. |
-| [.prettierrc.json](../../.prettierrc.json) and [.prettierignore](../../.prettierignore) | Formatting preferences and files excluded from formatting. |
-| [.gitignore](../../.gitignore) | Files excluded from version control, including local secrets and generated output. |
-| [AGENTS.md](../../AGENTS.md) | Repository instructions for coding agents. |
+| File                                                                                               | Purpose                                                                                                                                          |
+| -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [tests/fixtures.ts](../../tests/fixtures.ts)                                                       | Shared valid profile data and identifiers for tests.                                                                                             |
+| [tests/unit/travel-profile/validation.test.ts](../../tests/unit/travel-profile/validation.test.ts) | Checks schemas, defaults, the example request and date helpers.                                                                                  |
+| [tests/unit/travel-profile/server.test.ts](../../tests/unit/travel-profile/server.test.ts)         | Checks authentication gating, whole-questionnaire RPC arguments, returned ownership, response mapping and retries with a mocked Supabase client. |
+| [tests/unit/api.test.ts](../../tests/unit/api.test.ts)                                             | Checks HTTP request handling and how service results become API responses.                                                                       |
+| [tests/e2e/onboarding.spec.ts](../../tests/e2e/onboarding.spec.ts)                                 | Exercises the complete form in a browser, including navigation, drafts, review, submission and responsive layout.                                |
+| [tests/server-only.ts](../../tests/server-only.ts)                                                 | Test substitute for the `server-only` marker, allowing server modules to run in unit tests.                                                      |
+| [package.json](../../package.json)                                                                 | Project scripts, dependencies and supported Node.js versions.                                                                                    |
+| [package-lock.json](../../package-lock.json)                                                       | Records resolved dependency versions for repeatable npm installs.                                                                                |
+| [tsconfig.json](../../tsconfig.json)                                                               | TypeScript compiler settings and the `@/` import alias.                                                                                          |
+| [next.config.ts](../../next.config.ts)                                                             | Next.js application configuration.                                                                                                               |
+| [eslint.config.mjs](../../eslint.config.mjs)                                                       | Code checks, including module boundaries that require outside callers to use public entry points.                                                |
+| [postcss.config.mjs](../../postcss.config.mjs)                                                     | PostCSS setup for Tailwind CSS.                                                                                                                  |
+| [vitest.config.ts](../../vitest.config.ts)                                                         | Unit test setup, import aliases and the `server-only` test substitute.                                                                           |
+| [playwright.config.ts](../../playwright.config.ts)                                                 | Browser test setup and development server configuration.                                                                                         |
+| [.prettierrc.json](../../.prettierrc.json) and [.prettierignore](../../.prettierignore)            | Formatting preferences and files excluded from formatting.                                                                                       |
+| [.gitignore](../../.gitignore)                                                                     | Files excluded from version control, including local secrets and generated output.                                                               |
+| [AGENTS.md](../../AGENTS.md)                                                                       | Repository instructions for coding agents.                                                                                                       |
 
 ## Where to make common changes
 
-| Intended change | Files to review |
-| --- | --- |
-| Change a starting answer or a preset | `travel-options.ts` |
-| Change a label or explanation | The relevant step component and/or `travel-options.ts` |
-| Change an allowed categorical value | `types.ts`, `validation.ts`, `travel-options.ts` and any matching database constraint in a migration |
-| Add a saved profile field | `types.ts`, `validation.ts`, `travel-options.ts`, the relevant form section, `ProfileSummary.tsx`, `storage.ts`, a database migration and the field reference/example |
-| Change required fields or cross-field rules | `validation.ts` |
-| Change draft saving or step navigation | `ui/Onboarding.tsx` |
-| Change HTTP request rules or response statuses | `src/app/api/trips/route.ts` |
-| Change the backend submission workflow | `server.ts` |
-| Change database queries or column mapping | `storage.ts`; use a migration if the table structure must also change |
+| Intended change                                | Files to review                                                                                                                                                       |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Change a starting answer or a preset           | `travel-options.ts`                                                                                                                                                   |
+| Change a label or explanation                  | The relevant step component and/or `travel-options.ts`                                                                                                                |
+| Change an allowed categorical value            | `types.ts`, `validation.ts`, `travel-options.ts` and any matching database constraint in a migration                                                                  |
+| Add a saved profile field                      | `types.ts`, `validation.ts`, `travel-options.ts`, the relevant form section, `ProfileSummary.tsx`, `storage.ts`, a database migration and the field reference/example |
+| Change required fields or cross-field rules    | `validation.ts`                                                                                                                                                       |
+| Change draft saving or step navigation         | `ui/Onboarding.tsx`                                                                                                                                                   |
+| Change HTTP request rules or response statuses | `src/app/api/trips/route.ts`                                                                                                                                          |
+| Change the backend submission workflow         | `server.ts`                                                                                                                                                           |
+| Change database queries or column mapping      | `storage.ts`; use a migration if the table structure must also change                                                                                                 |
 
 Update the relevant tests when changing these behaviours. Code outside the module should use its public `contract`, `ui` and `server` entry points; internal implementation files remain private.
 
@@ -188,3 +188,5 @@ checks and existing owner-only RLS preserve read isolation. Failed opening/retri
 
 See [draft recovery](../stage-1/draft-recovery.md) for the v2 format, safe v1 migration,
 owner verification, stale-version warning and revision-scoped Save cleanup.
+
+The country catalogue and required Trip name are described in [countries and trip names](../database/countries.md). `src/instrumentation.ts` runs the optional privileged catalogue initializer at server startup; ordinary questionnaire writers only reference Country.

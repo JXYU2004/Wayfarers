@@ -12,7 +12,7 @@ Guides are grouped by topic. Start with the [project README](../README.md) to ru
 
 | Guide                                                       | Covers                                                                          |
 | ----------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| [Personalisation inputs](stage-1/personalisation-inputs.md) | All 23 profile keys, field meanings, validation, defaults and storage mappings. |
+| [Personalisation inputs](stage-1/personalisation-inputs.md) | All 24 profile keys, field meanings, validation, defaults and storage mappings. |
 | [Anonymous authentication](stage-1/anonymous-auth.md)       | Profile ownership, anonymous sessions, saving and retrieval.                    |
 | [Draft recovery](stage-1/draft-recovery.md)                 | Browser drafts, saved-profile conflicts, legacy migration and recovery.         |
 
@@ -24,6 +24,7 @@ The [complete profile request example](stage-1/personalisation-example.json) acc
 | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | [Place discovery and AI plan](stage-2/stage-2-recommendations.md)          | Current sample dashboard, eight categories and the Stage 2.1–2.6 AI integration roadmap with dependencies and future considerations. |
 | [Gemini terminal runner](stage-2/gemini-runner.md)                         | Standalone Stage 2.2 generation, offline validation, diagnostics and request limits.                                                 |
+| [AI token quota table](stage-2/token-allowance.md)                         | Quota schema, defaults and permissions; runtime enforcement is deferred to Stage 2.5.                                                |
 | [Original Gemini evaluation](stage-2/gemini-evaluation.md)                 | Four owner-reported live experiments and their quality limitations.                                                                  |
 | [Token optimisation evaluation](stage-2/gemini-optimisation-evaluation.md) | Separately recorded A + B experiment, verification and Stage 2.2 completion review.                                                  |
 
@@ -39,6 +40,8 @@ Read these guides in order when following the Form persistence implementation.
 | [Full Form saves](database/form-factories.md)           | SQL factories, atomic profile replacement and the save contract.        |
 | [Application integration](database/form-integration.md) | Application-to-database mapping, verification and security checks.      |
 | [Selective Form updates](database/form-components.md)   | Individual field updates, relational synchronisation and timestamps.    |
+
+[Country catalogue and trip names](database/countries.md) documents the country migration, required trip name and optional startup seeding.
 
 ## Setup and deployment
 
