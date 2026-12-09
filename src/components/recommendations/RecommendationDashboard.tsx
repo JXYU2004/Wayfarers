@@ -2,11 +2,18 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BrandMark, Icon } from "@/components/ui/Icon";
 import { orderCategories } from "@/lib/recommendations/categories";
+import {
+  formatGenerationDate,
+  sampleGenerationHistory,
+} from "@/lib/recommendations/sample-history";
 import type {
   PlaceRecommendation,
   RecommendationCategory,
   RecommendationPreferences,
 } from "@/types/recommendations";
+import { BookmarksPanel } from "./BookmarksPanel";
+import { CollectionToolbar } from "./CollectionToolbar";
+import { useRecommendationCollections } from "./RecommendationCollectionProvider";
 import { RecommendationSection } from "./RecommendationSection";
 import styles from "./recommendations.module.css";
 
@@ -23,6 +30,11 @@ export function RecommendationDashboard({
   preferences: RecommendationPreferences;
   profileNotice?: { message: string; onRetry?: () => void };
 }) {
+  const generations = useMemo(() => sampleGenerationHistory(recommendations), [recommendations]);
+  const { view, setView, selectedId, setSelectedId, bookmarks, toggleBookmark } =
+    useRecommendationCollections();
+  const selectedGeneration = generations.find(({ id }) => id === selectedId) ?? generations[0];
+  const isLatest = selectedGeneration.id === generations[0].id;
   const categories = useMemo(
     () => orderCategories(preferences.favourites, preferences.scores),
     [preferences.favourites, preferences.scores],
@@ -39,7 +51,7 @@ export function RecommendationDashboard({
     let settleTimer = 0;
     function updateActive() {
       frame = 0;
-      if (navigationTarget.current) return;
+      if (navigationTarget.current || view !== "recommendations") return;
       const firstSection = document.getElementById(sectionId(categories[0].id));
       // Use the same offset as anchor navigation, including the compact sticky bar.
       const offset = firstSection ? parseFloat(getComputedStyle(firstSection).scrollMarginTop) : 24;
@@ -70,7 +82,7 @@ export function RecommendationDashboard({
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onScroll);
     };
-  }, [categories]);
+  }, [categories, view]);
 
   // Keep the active mobile tab visible without moving the document vertically.
   useEffect(() => {
@@ -86,6 +98,7 @@ export function RecommendationDashboard({
   }, [active]);
 
   function navigateTo(category: RecommendationCategory) {
+    setView("recommendations");
     navigationTarget.current = category;
     setActive(category);
     setExpanded((current) => new Set(current).add(category));
@@ -113,6 +126,17 @@ export function RecommendationDashboard({
     });
   }
 
+  function selectGeneration(id: string) {
+    if (!generations.some((generation) => generation.id === id)) return;
+    setSelectedId(id);
+    setView("recommendations");
+  }
+
+  function returnToRecommendations() {
+    setView("recommendations");
+    document.getElementById("recommendations-tab")?.focus();
+  }
+
   return (
     <div className={styles.dashboard}>
       <a className="skip-link" href="#discoveries">
@@ -134,8 +158,10 @@ export function RecommendationDashboard({
               key={category.id}
               href={`#${sectionId(category.id)}`}
               data-category={category.id}
-              className={`${styles.navItem} ${active === category.id ? styles.navActive : ""}`}
-              aria-current={active === category.id ? "location" : undefined}
+              className={`${styles.navItem} ${view === "recommendations" && active === category.id ? styles.navActive : ""}`}
+              aria-current={
+                view === "recommendations" && active === category.id ? "location" : undefined
+              }
               onClick={(event) => {
                 event.preventDefault();
                 navigateTo(category.id);
@@ -184,9 +210,11 @@ export function RecommendationDashboard({
           <div className={styles.tripSummary}>
             <Icon name="mapPin" size={17} />
             <span>
-              {preferences.destinations.length
-                ? `Your trip: ${preferences.destinations.join(" · ")}`
-                : "A little inspiration from Japan"}
+              {!isLatest
+                ? `Past trip: ${selectedGeneration.destinations.join(" · ")}`
+                : preferences.destinations.length
+                  ? `Your trip: ${preferences.destinations.join(" · ")}`
+                  : "A little inspiration from Japan"}
             </span>
           </div>
         </header>
@@ -194,8 +222,10 @@ export function RecommendationDashboard({
         <div className={styles.previewNote}>
           <Icon name="info" size={17} />
           <p>
-            <strong>Japan sample collection.</strong> These example places are not yet personalised
-            to your destination.{" "}
+            <strong>
+              {isLatest ? "Japan sample collection." : "Historical sample collection."}
+            </strong>{" "}
+            These example places are not yet personalised to your destination.{" "}
             {preferences.source === "saved"
               ? "Your saved starred interests set the order below."
               : "Showing three sample top interests until your trip preferences are available."}
@@ -219,25 +249,85 @@ export function RecommendationDashboard({
           </div>
         )}
 
-        <div className={styles.collectionHeading}>
-          <p>Explore by interest</p>
-          <span>
-            {categories.length} categories <span aria-hidden="true">·</span>{" "}
-            {recommendations.length} places
-          </span>
+        <CollectionToolbar
+          view={view}
+          bookmarkCount={bookmarks.size}
+          generations={generations}
+          selectedId={selectedGeneration.id}
+          onViewChange={setView}
+          onGenerationChange={selectGeneration}
+        />
+
+        <div
+          id="recommendations-panel"
+          role="tabpanel"
+          aria-labelledby="recommendations-tab"
+          hidden={view !== "recommendations"}
+          tabIndex={0}
+        >
+          <div className={styles.generationSummary} aria-live="polite" aria-atomic="true">
+            <div>
+              <span className={styles.generationLabel}>
+                {isLatest ? "Latest sample" : "Past sample"}
+              </span>
+              <h2>{selectedGeneration.tripName}</h2>
+              <p>
+                <span>{selectedGeneration.destinations.join(" · ")}</span>
+                <span aria-hidden="true"> · </span>
+                <time dateTime={selectedGeneration.createdAt}>
+                  {formatGenerationDate(selectedGeneration.createdAt)}
+                </time>
+              </p>
+            </div>
+            {!isLatest && (
+              <button
+                type="button"
+                className={styles.textButton}
+                onClick={() => selectGeneration(generations[0].id)}
+              >
+                Back to latest <Icon name="arrowRight" size={15} />
+              </button>
+            )}
+          </div>
+          <div className={styles.collectionHeading}>
+            <p>Explore by interest</p>
+            <span>
+              {categories.length} categories <span aria-hidden="true">·</span>{" "}
+              {selectedGeneration.recommendations.length} places
+            </span>
+          </div>
+          <div className={styles.sections}>
+            {categories.map((category) => (
+              <RecommendationSection
+                key={`${selectedGeneration.id}:${category.id}`}
+                id={sectionId(category.id)}
+                category={category}
+                places={selectedGeneration.recommendations.filter(
+                  (place) => place.category === category.id,
+                )}
+                favourite={preferences.favourites.includes(category.id)}
+                expanded={expanded.has(category.id)}
+                onToggle={() => toggle(category.id)}
+                bookmarks={bookmarks}
+                onToggleBookmark={toggleBookmark}
+              />
+            ))}
+          </div>
         </div>
-        <div className={styles.sections}>
-          {categories.map((category) => (
-            <RecommendationSection
-              key={category.id}
-              id={sectionId(category.id)}
-              category={category}
-              places={recommendations.filter((place) => place.category === category.id)}
-              favourite={preferences.favourites.includes(category.id)}
-              expanded={expanded.has(category.id)}
-              onToggle={() => toggle(category.id)}
+        <div
+          id="bookmarks-panel"
+          role="tabpanel"
+          aria-labelledby="bookmarks-tab"
+          hidden={view !== "bookmarks"}
+          tabIndex={0}
+        >
+          {view === "bookmarks" && (
+            <BookmarksPanel
+              places={[...bookmarks.values()]}
+              onToggleBookmark={toggleBookmark}
+              onReturn={returnToRecommendations}
             />
-          ))}
+          )}
         </div>
         <footer className={styles.pageFooter}>
           <BrandMark />

@@ -4,8 +4,21 @@ import { Icon } from "@/components/ui/Icon";
 import type { PlaceRecommendation } from "@/types/recommendations";
 import styles from "./recommendations.module.css";
 
-export function PlaceCard({ place }: { place: PlaceRecommendation }) {
+export function PlaceCard({
+  place,
+  bookmarked,
+  onToggleBookmark,
+  categoryName,
+}: {
+  place: PlaceRecommendation;
+  bookmarked: boolean;
+  onToggleBookmark: (place: PlaceRecommendation) => void;
+  categoryName?: string;
+}) {
   const [failedImage, setFailedImage] = useState<string | null>(null);
+  const bookmarkLabel = bookmarked
+    ? `Remove ${place.name} from bookmarks`
+    : `Bookmark ${place.name}`;
   return (
     <article className={styles.card}>
       <div className={styles.cardImage}>
@@ -24,9 +37,24 @@ export function PlaceCard({ place }: { place: PlaceRecommendation }) {
             <span>A place to discover</span>
           </div>
         )}
+        <button
+          type="button"
+          className={styles.bookmarkButton}
+          aria-label={bookmarkLabel}
+          title={bookmarkLabel}
+          aria-pressed={bookmarked}
+          data-bookmark-control
+          onClick={(event) => {
+            event.stopPropagation();
+            onToggleBookmark(place);
+          }}
+        >
+          <Icon name="heart" size={21} />
+        </button>
         <span className={styles.imageLabel}>Illustrative preview</span>
       </div>
       <div className={styles.cardBody}>
+        {categoryName && <span className={styles.cardCategory}>{categoryName}</span>}
         <h3>{place.name}</h3>
         <ul className={styles.tags} aria-label="Place tags">
           {place.tags.map((tag) => (
@@ -34,6 +62,12 @@ export function PlaceCard({ place }: { place: PlaceRecommendation }) {
           ))}
         </ul>
         <p>{place.description}</p>
+        {place.personalisedReason && (
+          <div className={styles.personalisedReason}>
+            <span>Why it fits</span>
+            <p>{place.personalisedReason}</p>
+          </div>
+        )}
       </div>
     </article>
   );

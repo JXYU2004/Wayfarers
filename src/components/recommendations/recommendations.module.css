@@ -569,6 +569,303 @@
   margin-left: auto;
 }
 
+.bookmarkButton {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid #fffefa90;
+  border-radius: 50%;
+  color: var(--forest);
+  background: #fffefaf2;
+  box-shadow: 0 2px 8px #203c3014;
+  transition:
+    background 150ms,
+    transform 150ms;
+}
+
+.bookmarkButton:hover {
+  background: #fffefa;
+  transform: translateY(-1px);
+}
+
+.bookmarkButton:active {
+  transform: scale(0.94);
+}
+
+.bookmarkButton[aria-pressed="true"] {
+  background: var(--sage);
+  border-color: #fffefab3;
+}
+
+.bookmarkButton[aria-pressed="true"] svg {
+  fill: currentColor;
+}
+
+.cardCategory {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--forest);
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.personalisedReason {
+  margin-top: 13px;
+  padding-top: 12px;
+  border-top: 1px solid #e8eadf;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.75;
+}
+
+.personalisedReason > span {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--forest);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.collectionTools {
+  padding: 27px 0 23px;
+}
+
+.collectionToolbar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 20px;
+}
+
+.viewTabs {
+  display: inline-flex;
+  max-width: 100%;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #eeefe7;
+}
+
+.viewTabs button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 8px 13px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: var(--muted);
+  background: transparent;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.viewTabs button:hover {
+  color: var(--forest);
+}
+
+.viewTabs button[aria-selected="true"] {
+  border-color: #dce2d4;
+  color: var(--forest-dark);
+  background: var(--paper);
+  box-shadow: 0 1px 3px #203c3009;
+  font-weight: 600;
+}
+
+.bookmarkCount {
+  display: inline-grid;
+  min-width: 21px;
+  height: 21px;
+  padding: 0 5px;
+  place-items: center;
+  border-radius: 20px;
+  background: var(--sage);
+  color: var(--forest);
+  font-size: 10px;
+}
+
+.historyField {
+  display: grid;
+  gap: 7px;
+  width: min(100%, 330px);
+  min-width: 0;
+}
+
+.historyField label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.historyField select {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 28px 10px 12px;
+  overflow: hidden;
+  border: 1px solid #d7ddcf;
+  border-radius: 7px;
+  color: var(--forest);
+  background: var(--paper);
+  font-size: 11px;
+  text-overflow: ellipsis;
+}
+
+.sessionNote {
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.7;
+}
+
+.generationSummary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 22px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--paper);
+}
+
+.generationLabel {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.generationSummary h2 {
+  margin: 4px 0 7px;
+  color: var(--forest-dark);
+  font-size: 19px;
+  font-weight: 500;
+  letter-spacing: -0.4px;
+}
+
+.generationSummary p {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+
+.textButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  gap: 7px;
+  min-height: 44px;
+  padding: 8px 0;
+  border: 0;
+  border-radius: 3px;
+  color: var(--forest);
+  background: transparent;
+  font-size: 11px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.bookmarksHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 22px;
+  padding: 3px 0 24px;
+}
+
+.bookmarksHeading h2 {
+  color: var(--forest-dark);
+  font-size: 23px;
+  font-weight: 500;
+  letter-spacing: -0.6px;
+}
+
+.bookmarksHeading p {
+  margin-top: 7px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.8;
+}
+
+.bookmarkGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
+  gap: 20px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bookmarkGrid > li {
+  min-width: 0;
+}
+
+.bookmarksEmpty {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  padding: 55px 22px 60px;
+  border: 1px dashed #cdd6c3;
+  border-radius: 10px;
+  background: #fffefa80;
+  text-align: center;
+}
+
+.emptyHeart {
+  display: grid;
+  width: 64px;
+  height: 64px;
+  margin-bottom: 20px;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--forest);
+  background: var(--sage);
+}
+
+.bookmarksEmpty h3 {
+  color: var(--forest-dark);
+  font-size: 22px;
+  font-weight: 500;
+  letter-spacing: -0.5px;
+}
+
+.bookmarksEmpty p {
+  max-width: 320px;
+  margin: 11px 0 23px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.9;
+}
+
+.primaryButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 11px 17px;
+  border: 1px solid var(--forest);
+  border-radius: 6px;
+  color: var(--paper);
+  background: var(--forest);
+  font-size: 12px;
+}
+
+.primaryButton:hover {
+  background: var(--forest-dark);
+}
+
 @media (min-width: 1800px) {
   .cardRail > li {
     flex-basis: 290px;
@@ -655,6 +952,37 @@
 }
 
 @media (max-width: 600px) {
+  .collectionToolbar {
+    align-items: stretch;
+    gap: 18px;
+  }
+  .viewTabs {
+    width: 100%;
+  }
+  .viewTabs button {
+    flex: 1;
+    gap: 5px;
+    padding-inline: 7px;
+    font-size: 10px;
+  }
+  .viewTabs button > svg {
+    width: 15px;
+  }
+  .historyField {
+    width: 100%;
+  }
+  .generationSummary {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 8px;
+    padding: 17px;
+  }
+  .bookmarksHeading h2 {
+    font-size: 21px;
+  }
+  .bookmarksEmpty {
+    padding: 37px 18px 40px;
+  }
   .sidebar {
     padding-inline: 18px;
   }

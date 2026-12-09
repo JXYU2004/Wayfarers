@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { RecommendationExperience } from "@/components/recommendations/RecommendationExperience";
+import { RecommendationCollectionProvider } from "@/components/recommendations/RecommendationCollectionProvider";
 import { mockRecommendations } from "@/lib/recommendations/mock-places";
 
 export const metadata: Metadata = {
@@ -9,5 +10,9 @@ export const metadata: Metadata = {
 };
 
 export default function RecommendationsPage() {
-  return <RecommendationExperience recommendations={mockRecommendations} />;
+  return (
+    <RecommendationCollectionProvider>
+      <RecommendationExperience recommendations={mockRecommendations} />
+    </RecommendationCollectionProvider>
+  );
 }
