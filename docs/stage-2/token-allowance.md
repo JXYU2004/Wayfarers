@@ -19,7 +19,9 @@ Apply `supabase/migrations/20261209000000_ai_token_quota.sql` after the existing
 
 [Stage 2.5](stage-2-recommendations.md#stage-25-build-the-generation-endpoint) will initialize quota rows, start each user's first 168-hour period when a generation is admitted, refresh expired balances on access, and implement reservations and usage settlement. That work follows Stage 2.4 recommendation storage so saved results and matching in-progress generations can be reused without another charge. Reservation fields or generation-linked accounting state will be designed there.
 
-The agreed future generation ceiling is 4,096 tokens, with a reservation of the full input-token budget plus 4,096. These are Stage 2.5 requirements; the current standalone provider retains its existing settings. Stage 2.6 will connect the automatic save-to-recommendations flow. The dashboard currently reads saved preferences and displays sample places.
+The agreed future generation ceiling is 4,096 tokens, with a reservation of the full input-token budget plus 4,096. A prompt supported by older recommendations must include that context in its input budget. Returning an eligible saved set unchanged uses no new generation allowance; sending a new context-assisted Gemini request does. These are Stage 2.5 requirements; the current standalone provider retains its existing settings.
+
+Stage 2.4's limit of three completed recommendation sets per user is a separate LRU storage policy. Evicting a set never restores tokens, and cleanup must preserve accounting needed by active requests. Stage 2.6's local dirty flag is only a browser hint; it cannot bypass backend comparison or quota enforcement. See the roadmap's smaller steps under [Stage 2.5](stage-2-recommendations.md#stage-25-build-the-generation-endpoint) and [Stage 2.6](stage-2-recommendations.md#stage-26-connect-the-automatic-experience). The dashboard currently reads saved preferences and displays sample places.
 
 ## Focused verification
 
