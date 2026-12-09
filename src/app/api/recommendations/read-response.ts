@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { findLatestRecommendation, loadLatestRecommendation } from "@/modules/recommendations/read";
+import type { RecommendationReadResult } from "@/modules/recommendations/read-contract";
 
 const headers = { "Cache-Control": "no-store" };
 
-export async function recommendationReadResponse(request: NextRequest, loadContent: boolean) {
+export function rejectRecommendationOrigin(request: NextRequest) {
   const origin = request.headers.get("origin");
   if (origin) {
     let sameOrigin = false;
@@ -22,26 +23,36 @@ export async function recommendationReadResponse(request: NextRequest, loadConte
         { status: 403, headers },
       );
   }
+  return null;
+}
 
-  const result = await (loadContent ? loadLatestRecommendation() : findLatestRecommendation());
-  if (result.kind === "loaded")
-    return NextResponse.json({ recommendation: result.recommendation }, { headers });
-
+export function recommendationFailureResponse(
+  kind: Exclude<RecommendationReadResult<never>, { kind: "loaded" }>["kind"],
+) {
   const failures = {
     unauthenticated: { status: 401, code: "AUTH_REQUIRED" },
     unavailable: { status: 503, code: "DATABASE_NOT_CONFIGURED" },
     "auth-unavailable": { status: 503, code: "AUTH_UNAVAILABLE" },
     "storage-failed": { status: 502, code: "RECOMMENDATIONS_UNAVAILABLE" },
   };
-  const failure = failures[result.kind];
+  const failure = failures[kind];
   return NextResponse.json(
     {
       code: failure.code,
       message:
-        result.kind === "unauthenticated"
+        kind === "unauthenticated"
           ? "Your browser session could not be verified."
           : "We couldn’t load your recommendations right now. Please try again.",
     },
     { status: failure.status, headers },
   );
+}
+
+export async function recommendationReadResponse(request: NextRequest, loadContent: boolean) {
+  const rejected = rejectRecommendationOrigin(request);
+  if (rejected) return rejected;
+  const result = await (loadContent ? loadLatestRecommendation() : findLatestRecommendation());
+  if (result.kind === "loaded")
+    return NextResponse.json({ recommendation: result.recommendation }, { headers });
+  return recommendationFailureResponse(result.kind);
 }

@@ -20,8 +20,9 @@ user_id uuid not null references auth.users(id) on delete cascade
 create index recommendation_user_idx on public.recommendation(user_id);
 ```
 
-IDs are never recycled as numbered slots. Only completed recommendation payloads belong here; pending generation and
-token-accounting state remain separate Stage 2.5 work.
+IDs are never recycled as numbered slots. Only completed recommendation payloads belong here;
+#45's separate request table tracks pending/completed work associations. Live
+generation and token accounting remain Stage 2.5.3 work.
 It has database-generated `created_at` and `last_accessed_at`, a required nonblank
 `trip_name`, and eight `jsonb` category arrays using the AI contract's existing keys.
 Category arrays can be empty and retain place order. There is no separate full
@@ -172,8 +173,9 @@ snapshot (catalogue countries, both trip dates and eight interest scores). The
 trip name is preserved alongside it. Stage 2.5.1's separate comparator implements
 the agreed context-selection formulas over this snapshot. Even a perfect match
 only selects historical context; it does not prove that the full request is the
-same. Saved-change request identity, pending-work tracking and endpoint integration remain
-Stage 2.5.2/2.5.3 work. The full 24-field Gemini input remains unchanged.
+same. #45 implements saved-change identity and pending/completed lookup separately
+from payload storage; context handoff and admitted generation remain #46/Stage 2.5.3
+work. The full 24-field Gemini input remains unchanged.
 
 | Requirement | Implementation and verification |
 | --- | --- |
@@ -191,6 +193,37 @@ Stage 2.5.2/2.5.3 work. The full 24-field Gemini input remains unchanged.
 
 Completion here means implemented and tested storage operations, not deployed
 tables or a connected application flow. No model call is needed for these tests.
+
+## Saved-change tracking (Stage 2.5.2, #45)
+
+The implemented tracking uses the already stored `Form.json` as the comparison source.
+During a full save, compare all normalized incoming survey answers with the current
+Form under the owner lock before deleting/replacing it. Selective JSON updates
+must use the same change rules. Keep a current request ID as Form metadata and
+preserve it across unchanged replacements. Changed answers create a new request,
+including economic A → premium B → economic again requesting C. Save failure
+rolls back both Form and request changes.
+
+The new `recommendation_request` table contains request ID, owner, status,
+optional work/result IDs and lifecycle/compatibility metadata. No additional
+complete survey JSON is stored merely for comparison, and no separate
+`recommendation_profile_state`/JSON-baseline table is added. Same-owner
+associations are enforced; request records survive Form replacement and payload eviction,
+while Auth deletion removes them. An evicted result cannot be returned as ready.
+
+Production is still at Stage 1, so legacy recommendation backfill/association
+reconstruction is outside scope. An existing Stage 1 Form without a request ID
+receives one once, atomically, when initial recommendation resolution needs it.
+Repeated requests reuse it. This setup does not call Gemini or reserve tokens.
+
+`POST /api/recommendations/resolve` returns the current request's missing-profile,
+generation-required, in-progress or ready disposition. Stage 2.6 keeps the browser
+dirty flag and follows server request identity; Stage 2.5.3 admits work and performs
+token accounting. #45 defines the guarded, service-only work/result association
+interface and verifies it with fixtures; browser callers cannot claim completion
+or attach arbitrary results. See the [request guide](../stage-2/recommendation-requests.md)
+for the migration, full API/version/lifecycle contract and focused checks. #46's
+historical context selection/handoff remains unimplemented.
 
 ## Newest-completed read API (Stage 2.5.2, #44)
 
