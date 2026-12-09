@@ -31,7 +31,7 @@ The public frontend contracts live in `src/types/recommendations.ts`. Keep the e
 
 ## AI integration roadmap
 
-Planning decisions recorded on 6 December 2026, with Stage 2.2 implementation notes updated on 7 December 2026. The six implementation parts correspond directly to Stages 2.1–2.6 below. The Stage 2.1 contract and four experiment profiles are implemented in #28–29. Stage 2.2 has a standalone Gemini provider and terminal runner; see the [runner guide](gemini-runner.md), [original live evaluation](gemini-evaluation.md) and [optimisation evaluation](gemini-optimisation-evaluation.md). Issue #36 is limited to quota table setup; token enforcement belongs to Stage 2.5. The full storage-backed endpoint and automatic experience in the roadmap remain future work.
+Planning decisions recorded on 6 December 2026, with Stage 2.2 implementation notes updated on 7 December 2026. The six implementation parts correspond directly to Stages 2.1–2.6 below. The Stage 2.1 contract and four experiment profiles are implemented in #28–29. Stage 2.2 has a standalone Gemini provider and terminal runner; see the [runner guide](gemini-runner.md), [original live evaluation](gemini-evaluation.md) and [optimisation evaluation](gemini-optimisation-evaluation.md). Issue #36 is limited to quota table setup; token enforcement belongs to Stage 2.5. The planning update on 9 December 2026 records three-set LRU retention, the country/date/preferences comparison snapshot and frontend dirty-state handling, with smaller implementation steps under Stages 2.4–2.6. These remain planned behavior. The full storage-backed endpoint and automatic experience in the roadmap remain future work.
 
 Stage 2 gives travellers personalised **recommendation inspiration**: places to consider and reasons they might enjoy them. It does not yet create a scheduled itinerary, routes or bookings. Suggestions should still refer to real places within the requested destinations; the experiment must evaluate accuracy as well as presentation.
 
@@ -40,11 +40,26 @@ Stage 2 gives travellers personalised **recommendation inspiration**: places to 
 | [2.1: Define the AI contract](#stage-21-define-the-ai-contract)                             | Fixed prompt, all 24 input fields, eight-category output schema, sample profiles and an example response. | None.                                                                                        |
 | [2.2: Build the standalone AI experiment](#stage-22-build-the-standalone-ai-experiment)     | A terminal runner calls the selected LLM with sample profiles and displays or saves validated JSON.       | Stage 2.1; experiment results may lead to contract revisions.                                |
 | [2.3: Connect Stage 2 to the saved profile](#stage-23-connect-stage-2-to-the-saved-profile) | Saved destinations and starred interests drive dashboard preferences.                                     | Independent of the AI stages; reuses existing saved-profile retrieval.                       |
-| [2.4: Add recommendation storage](#stage-24-add-recommendation-storage)                     | Owner-scoped persistence and retrieval of recommendations and the profile input used.                     | Stage 2.1 defines the shape; finalise storage after Stage 2.2 confirms suitable output.      |
-| [2.5: Build the generation endpoint](#stage-25-build-the-generation-endpoint)               | Retrieve the saved profile, generate, validate and store recommendations.                                 | Stages 2.2 and 2.4; frontend work in Stage 2.3 is not required.                              |
-| [2.6: Connect the automatic experience](#stage-26-connect-the-automatic-experience)         | Successful profile saving leads to loading or generating recommendations on the recommendations page.     | Stages 2.3 and 2.5, with duplicate-generation protection before enabling automatic requests. |
+| [2.4: Add recommendation storage](#stage-24-add-recommendation-storage)                     | Owner-scoped snapshots, access timestamps and LRU retention of three completed sets.                      | Stage 2.1 defines the shape; finalise storage after Stage 2.2 confirms suitable output.      |
+| [2.5: Build the generation endpoint](#stage-25-build-the-generation-endpoint)               | Compare snapshots, resolve/reuse results and generate with context and token enforcement.                 | Stages 2.2 and 2.4; frontend work in Stage 2.3 is not required.                              |
+| [2.6: Connect the automatic experience](#stage-26-connect-the-automatic-experience)         | Automatic save-to-results flow with input-scoped dirty state, reuse and recovery.                         | Stages 2.3 and 2.5, with duplicate-generation protection before enabling automatic requests. |
 
 These stages do not all need to run sequentially. Stage 2.3 can proceed alongside Stages 2.1–2.2, and storage design can begin once the contract is defined. The immediate AI experiment spans Stages 2.1 and 2.2; review its results before connecting live generation to the application.
+
+### Numbered substeps and dependencies
+
+| Step  | Goal                                          | Dependencies                                                                                                                                |
+| ----- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2.4.1 | Generation identity and immutable snapshots   | 2.1 output contract, existing Auth ownership and agreed snapshot shape; confirm the result shape against 2.2 before finalising storage.     |
+| 2.4.2 | Access timestamps and three-set LRU retention | 2.4.1 records and owner-scoped load/save operations.                                                                                        |
+| 2.5.1 | Snapshot normalization and comparison         | The 2.4.1 snapshot contract and agreed comparison rules; approximate reuse also requires agreed formulas, thresholds and acceptance policy. |
+| 2.5.2 | Resolve saved results and existing work       | 2.4.1, 2.4.2, 2.5.1 and existing authenticated saved-profile retrieval.                                                                     |
+| 2.5.3 | Generate, persist and account for tokens      | 2.2 provider, 2.4.2 storage/LRU, 2.5.2 resolution and the quota table from #36.                                                             |
+| 2.6.1 | Save/navigation and input-scoped dirty state  | 2.3 saved-profile integration, the 2.5.1 input-identity contract and the 2.5.2 response contract.                                           |
+| 2.6.2 | Automatic resolution, loading and display     | 2.6.1 and completed 2.5.3, including token enforcement and duplicate-generation protection.                                                 |
+| 2.6.3 | Refresh, multiple tabs and eviction recovery  | 2.6.1, 2.6.2 and 2.4.2 access/eviction behavior.                                                                                            |
+
+Comparator work in 2.5.1 can proceed alongside 2.4 storage once the snapshot contract is settled. Frontend state/navigation work in 2.6.1 can be prepared alongside 2.5.3 once its input and response contracts are agreed. Automatic generation requests must remain disabled until 2.5.3 is complete. Each substep below states its detailed dependencies and completion criteria.
 
 ## Stage 2.1: Define the AI contract
 
@@ -186,58 +201,171 @@ Handle a missing saved profile, an unavailable database and session/retrieval fa
 
 ## Stage 2.4: Add recommendation storage
 
-**Dependencies:** Stage 2.1 defines the data shape. Storage design can begin then; finalise it after Stage 2.2 confirms the output is suitable.
+**Dependencies:** Stage 2.1 defines the output shape. Finalise storage with the agreed comparison snapshot below and the completed Stage 2.2 experiment. This stage supplies storage and access operations; Stage 2.5 decides when to reuse results or call Gemini.
 
-Review the shared Supabase schema before adding migrations. Store recommendation generations and places with owner-scoped access, the profile input used and retrieval of previously saved results. Give generations their own IDs: Stage 1's full save deletes and replaces the current Form, so recommendation ownership and lifetime must not depend solely on that replaceable Form row. Keep returned results associated with the input snapshot used to generate them.
+### 2.4.1: Generation identity and immutable input snapshots
 
-**Completion:** Recommendations survive refreshes, can be retrieved only by their owner and retain their association with the correct profile input.
+**Dependencies:** Stage 2.1 output contract, existing Supabase Auth ownership and an agreed comparison-snapshot shape. Confirm the stored result shape against the Stage 2.2 experiment before finalising the schema. Similarity formulas and thresholds are not prerequisites for storing snapshots.
+
+Store generations and their places with owner-scoped access. Give each generation a stable ID and associate it with the authenticated user, independently of the replaceable current Form row. Preserve an immutable creation timestamp and the input snapshot associated with its output.
+
+The agreed comparison snapshot contains:
+
+| Snapshot content         | Intended comparison                                                                                                                       |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Country                  | Must match; if multiple countries are supported, define whether this means the same country set.                                          |
+| Trip start and end dates | Must meet a configurable date-overlap threshold. This includes the dates, not only the computed number of trip days.                      |
+| Preferences              | Must meet a configurable preference-similarity threshold. The exact preference fields, scoring rules and weights still need to be agreed. |
+
+This comparison snapshot is different from the full 24-field `TravelProfile` currently supplied to Gemini. Do not assume they are identical or silently remove fields from the existing prompt input. Before implementing reuse, identify any recommendation-relevant inputs omitted from the snapshot and decide how to account for them in the reuse decision. Record snapshot/schema compatibility so older records are not silently interpreted using a different field definition. The names of stored fields can follow the agreed Stage 2.4 schema.
+
+**Completion:** The owner can retrieve a generation with its stable ID, immutable creation time, output and agreed input snapshot. Replacing the current Form does not destroy or change that generation's provenance.
+
+### 2.4.2: Keep three completed sets using LRU
+
+**Dependencies:** Stage 2.4.1 generation records, owner-scoped load/save operations and completed-generation state. LRU can be implemented and tested with stored fixtures; it does not require the Stage 2.5 endpoint or live Gemini calls.
+
+Retain at most **three completed recommendation sets per Auth user**. This is a storage-retention rule, not a limit of three Gemini calls. In-progress work and the accounting needed to settle it must not be evicted as completed recommendation sets.
+
+- Keep a separate mutable access timestamp, such as `last_accessed_at`, alongside the immutable `created_at`. Use database time for both; never use the changing access timestamp as the generation's identity.
+- Loading a generation for the owner updates its access timestamp. Inspecting all three snapshots for comparison must not mark all three sets as recently viewed. If using a set only as prompt context should also count as an access, decide that explicitly.
+- Save a successful new result and remove the least recently accessed completed set in one owner-serialized transaction. Use a deterministic tie-breaker, such as creation time and generation ID, when access timestamps are equal.
+- A failed generation leaves the existing completed sets intact. Delete an evicted set's dependent place records according to the schema, while preserving any lifecycle/accounting records still required by Stage 2.5.
+- Eviction never restores spent tokens. Token consumption and retention of recommendation payloads have separate lifetimes.
+
+**Completion:** Successful inserts leave no more than three completed sets per owner, loading updates LRU order, failures preserve existing sets and concurrent writes cannot bypass the cap. Keep database checks focused on ownership, snapshot immutability, access updates, fourth-set eviction and failure/concurrency behavior.
 
 ## Stage 2.5: Build the generation endpoint
 
-**Dependencies:** Stages 2.2 and 2.4, plus the quota table from [issue #36](https://github.com/JXYU2004/Wayfarers/issues/36). Issue #36 is limited to table setup; token enforcement belongs to this stage. Stage 2.3's frontend changes are not required because the endpoint can reuse existing profile retrieval.
+**Dependencies:** Stages 2.2 and 2.4, plus the quota table from [issue #36](https://github.com/JXYU2004/Wayfarers/issues/36). Issue #36 remains limited to table setup. Complete all three parts below before Stage 2.6 enables automatic requests. Stage 2.3's frontend changes are not required to test this backend.
 
-Create a backend generation endpoint that retrieves the authenticated user's saved profile, calls the reusable generation logic, validates the output with Zod and stores the recommendations. Reuse the public travel-profile server interface instead of importing its private storage implementation. Return clear success, missing-profile and failure responses.
+Keep generation separate from `POST /api/trips`: an AI failure must not undo a successful profile save. Reuse the public travel-profile server interface instead of importing its private storage implementation.
 
-Keep generation separate from `POST /api/trips`: an AI failure must not undo a successful profile save. Add generation-specific request limits and duplicate-request protection before the Stage 2.6 automatic flow is enabled. Loading saved results should not itself start a new generation.
+### 2.5.1: Define and test snapshot comparison
 
-Implement the endpoint in this order:
+**Dependencies:** The agreed Stage 2.4.1 snapshot contract and the comparison-policy decisions listed below. Comparator work can proceed in parallel with the database implementation once that contract is settled. Approximate reuse stays disabled until its formulas, thresholds and acceptance policy are agreed.
 
-1. Verify the authenticated user and retrieve their saved profile input.
-2. Look for that owner's saved recommendations or in-progress generation for the same input. Return saved results or reuse existing work without reserving or charging another generation allowance. An exhausted allowance must not prevent reading saved recommendations.
-3. If a new generation is needed, prepare the complete Gemini request and establish its full input-token budget, including system instructions and response-schema overhead. Counting failure must prevent generation.
-4. In one database transaction, recheck for matching work, claim the new generation and reserve its token budget. This second check prevents simultaneous requests from each reserving tokens and generating the same input. Do not hold the transaction open during Gemini calls.
-5. Generate with `maxOutputTokens: 4096`, validate with Zod and persist the results with their owner and input snapshot.
-6. Await usage settlement for that generation, returning only unused reserved tokens. Account for known provider consumption even when output validation or recommendation storage fails.
+Build a deterministic comparator over the agreed country/date/preferences snapshot. Normalize equivalent representations before comparing or fingerprinting them. Exact request identities used for duplicate protection must remain distinct from fuzzy similarity: similar inputs are not automatically the same generation request.
 
-Use a default allowance of **30,000 total tokens per user per seven-day period**. Start the first period on the first admitted generation; subsequent periods stay anchored to that 168-hour schedule. Refresh expired allowances on access, without a scheduled reset job, and do not accumulate unused tokens.
+A snapshot is a near-match candidate only when all conditions pass independently:
 
-Reserve **the reliable full input-token budget plus 4,096 generated tokens** for each new generation, approximately 5,000 for the existing sample profiles. Larger inputs require larger reservations. Users must afford the complete reservation; do not automatically lower the generation ceiling to fit a smaller remaining balance. Verify that the selected model's output ceiling covers thinking tokens where applicable.
+```text
+country matches
+AND date_overlap >= date_threshold
+AND preference_similarity >= preference_threshold
+```
 
-Reservation and settlement must be atomic and idempotent. Tie them to the generation and its original quota period so duplicate completions or late responses cannot create refunds in another period. Missing usage metadata or interrupted requests must not automatically receive a refund; handle uncertain consumption conservatively and ensure abandoned work does not permanently block the user. Only trusted server code may change quota balances or report provider usage.
+A high preference score cannot compensate for a country mismatch or insufficient date overlap. If several candidates qualify, choose one deterministically using the agreed ranking and tie-break rules.
 
-Return distinct allowance-exhausted responses with the next reset time, alongside missing-profile, in-progress and temporary-failure responses. If the quota database is unavailable or the reservation cannot be committed, do not start generation. Stage 2.6 should consume this protected endpoint as part of the automatic save-to-recommendations journey; this stage does not introduce a separate manual generation button.
+Resolve these policy decisions before enabling approximate reuse:
 
-Keep verification focused on saved-result reuse without charges, concurrent requests for the same input, insufficient allowance, usage settlement on failures and period rollover.
+| Decision                                           | Status / proposed approach                                                                                                                                                                                                    |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Meaning of country match for multiple destinations | Country match is required. Matching the same normalized country set is recommended; confirm this interpretation.                                                                                                              |
+| Date-overlap formula                               | Not agreed. Shared days divided by days covered by either trip is a proposed formula. Define date boundaries consistently. Comparing only trip lengths would be a different policy.                                           |
+| Preference fields, similarity formula and weights  | Not agreed. Compare values rather than shared field names. Categorical values and numerical scores need appropriate comparisons.                                                                                              |
+| Numeric overlap thresholds                         | Not agreed. Keep date and preference thresholds explicit/configurable; do not invent percentages during implementation.                                                                                                       |
+| Hard requirements within preferences               | Define exclusions/accessibility requirements that veto reuse rather than being averaged away by an overall similarity score.                                                                                                  |
+| Inputs omitted from the comparison snapshot        | Decide whether they are irrelevant to reuse or need additional compatibility checks. A reduced snapshot cannot justify ignoring other inputs that change recommendation suitability.                                          |
+| Returning a near-match unchanged                   | Not agreed. The safe initial proposal is direct reuse for equivalent inputs, with near matches used as prompt context. Unchanged approximate reuse needs an explicit acceptance policy, including valid personalised reasons. |
+| Snapshot, prompt and response-schema compatibility | Record enough version/provenance information to decide whether an older result remains eligible. Define which changes invalidate reuse.                                                                                       |
 
-**Completion:** An authenticated request reuses existing results/work or generates, validates and saves recommendations within the token allowance. Failures leave the saved profile intact, overlapping requests for the same input do not create duplicate generations or reservations, and saved results remain readable after the allowance is exhausted. Enforcement and duplicate-generation protection are complete before Stage 2.6 enables automatic requests.
+Do not call Gemini just to calculate overlap. Keep saved snapshots immutable even when their results are accepted for different current inputs.
+
+**Completion:** Comparison reports exact/equivalent matches, eligible near-match candidates and misses predictably. Focus checks on country mismatch, each threshold boundary, preference vetoes, normalization and deterministic selection. Exact reuse can be implemented while approximate-reuse policy is still disabled pending the decisions above.
+
+### 2.5.2: Resolve existing results and work for the authenticated owner
+
+**Dependencies:** Stages 2.4.1, 2.4.2 and 2.5.1, plus the existing authenticated saved-profile retrieval interface. This part needs stored-result lookup, access tracking and comparison; live generation and token reservations are connected in Stage 2.5.3.
+
+Create the authenticated resolution path. Verify the user, retrieve their saved profile, derive the agreed snapshot and inspect only that owner's retained generations. Reuse existing work for the same effective request rather than launching a second generation.
+
+Distinguish these outcomes in the backend contract:
+
+| Outcome                                                          | Action                                                                        | New Gemini generation charge? |
+| ---------------------------------------------------------------- | ----------------------------------------------------------------------------- | ----------------------------- |
+| An eligible saved result can be returned unchanged               | Return the result and update its access timestamp.                            | No.                           |
+| Generation for the same effective request is already in progress | Return its identity/status so the caller can reuse or wait for the same work. | No additional reservation.    |
+| A near match is suitable only as prompt context                  | Pass the selected older snapshot/result to the generation path in 2.5.3.      | Yes, if a new call is made.   |
+| No usable result exists                                          | Use fresh generation in 2.5.3.                                                | Yes.                          |
+
+An exhausted allowance must not prevent reading an eligible saved result. Snapshot inspection is not an LRU touch; touch only the chosen set according to the Stage 2.4 access policy. Handle a record evicted between inspection and retrieval by resolving again rather than trusting a stale generation ID.
+
+Return enough information to associate the decision with the **current request's input identity** and the selected generation ID. If approximate direct reuse is enabled later, the accepted current input can differ from the generation's immutable original snapshot; the frontend must still be able to acknowledge the current input correctly.
+
+**Completion:** The endpoint can resolve owner-scoped saved results and in-progress work without another Gemini call or reservation. It can identify when fresh or context-assisted generation is needed. Keep the UI unchanged during this backend work.
+
+### 2.5.3: Generate, account for tokens and persist safely
+
+**Dependencies:** The reusable Gemini provider from Stage 2.2, storage/LRU operations from Stage 2.4.2, resolution from Stage 2.5.2 and the quota table from issue #36. Agree the generation lifecycle, request identity and quota-claim contract before connecting concurrent requests.
+
+Complete the endpoint by connecting resolution to the reusable Gemini provider, Zod validation, Stage 2.4 storage/LRU operations and quota enforcement.
+
+1. Resolve existing results/work before considering a new reservation.
+2. Build the complete request. For context-assisted generation, include the current requirements and only the useful older result/snapshot and changes. Older generated text is reference data; it must not override current requirements. Revalidate the new output normally.
+3. Establish a reliable full input-token budget, including system instructions, response-schema overhead and any previous-result context. Counting failure prevents generation. Context may increase input tokens; do not assume it saves tokens without measuring.
+4. In one database transaction, recheck for newly available eligible results and matching in-progress work, then claim a new generation and reserve its token budget only if still needed. Competing callers must reuse the winner's work, rather than create duplicate calls or reservations. Do not hold a database transaction open during Gemini calls.
+5. Call Gemini with `maxOutputTokens: 4096`. Validate and persist the completed result with its own current-input snapshot, then enforce the three-completed-set LRU cap through Stage 2.4's atomic save operation. A failed attempt must not evict a previous successful set.
+6. Await usage settlement, returning only unused reserved tokens. Account for known provider consumption even when validation or storage fails; evicting stored results never refunds that consumption.
+
+Use **30,000 total tokens per user per seven-day period**. Start the first period on the first admitted generation; later periods stay anchored to that 168-hour schedule. Refresh expired balances on access, without a scheduled job, and do not accumulate unused tokens.
+
+Reserve **the reliable full input-token budget plus 4,096 generated tokens** for each new call. Existing simple requests were roughly 5,000 tokens reserved; added context and larger inputs require larger reservations. Users must afford the full reservation. Do not automatically reduce the generation ceiling to fit a smaller balance. Verify that the selected model's ceiling covers thinking tokens where applicable.
+
+Reservation and settlement must be atomic and idempotent, tied to the generation and original quota period. Duplicate completions or late responses cannot create refunds in another period. Missing usage metadata and interrupted requests must not automatically receive a refund; handle uncertain consumption conservatively while ensuring abandoned work cannot permanently block the user. LRU cleanup must not remove state still needed to settle active work. Only trusted server code may change balances or report usage.
+
+Return clear ready/reused, in-progress, missing-profile, allowance-exhausted and temporary-failure outcomes. Allowance errors include the next reset time. If quota storage is unavailable or a reservation cannot be committed, do not start generation. There is no separate manual generation button introduced by this stage; direct authenticated requests/integration tests can exercise it before 2.6.
+
+**Completion:** The backend returns saved results or safely generates, validates, saves and accounts for a new result. Keep verification focused on no-charge reuse, fresh/context-assisted reservation sizes, concurrent duplicate requests, failure settlement, period rollover and preservation of retained sets on failure.
 
 ## Stage 2.6: Connect the automatic experience
 
-**Dependencies:** Stages 2.3 and 2.5, including storage from Stage 2.4. Duplicate-generation protection must be in place before automatic requests are enabled.
+**Dependencies:** Stage 2.3 and all of Stage 2.5, including Stage 2.4 storage/LRU behavior. Backend comparison, quota enforcement and duplicate-generation protection must be in place before enabling automatic requests. The following work belongs primarily in `RecommendationExperience`; `RecommendationDashboard` remains responsible for presenting results and category interactions.
 
-The intended experience is to save Stage 1 successfully, navigate to the recommendations page and automatically generate recommendations behind the scenes. A separate **Discover Places** click is unnecessary in this flow. **Save & Discover Places** was suggested as a clearer button label; it is not implemented.
+### 2.6.1: Save/navigation and input-scoped dirty state
 
-On opening, retrieve existing results for the saved profile input or request generation when needed. The page should show that the profile was saved and recommendations are loading. If generation fails, preserve the saved profile and offer a generation retry. After successful generation, show the recommendations across the eight categories, including personalised reasons. Map the AI response to the existing dashboard contract and replace the sample-collection notice for generated results. Refreshes and return visits should retrieve existing results rather than automatically start a new generation.
+**Dependencies:** Stage 2.3 saved-profile integration, the normalized input-identity contract from Stage 2.5.1 and the resolution-response contract from Stage 2.5.2. Dirty-state/navigation work can be prepared alongside Stage 2.5.3, but automatic generation requests must remain disabled until Stage 2.5.3 is complete.
 
-**Completion:** The complete save-to-recommendations journey works, with loading, success and retry states, personalised reasons and persistent results.
+After Stage 1 saves successfully, navigate to the recommendations page and resolve recommendations behind the scenes. A separate **Discover Places** click is unnecessary. **Save & Discover Places** remains a suggested label, not an implemented requirement.
 
-Verify each stage as it is implemented. Before release, test contrasting profiles and destinations, response validation, owner isolation, generation failures, duplicate requests, post-save navigation and refresh behaviour, then deploy and verify on Vercel.
+Use a browser dirty flag to mean **the current saved input has not yet been resolved to suitable recommendations**, rather than an instruction to call Gemini unconditionally. Keep this state separate from existing unsaved-draft state.
+
+- Set dirty after a successful save changes the normalized inputs relevant to the agreed reuse policy. An unsaved edit alone does not request generation, and an unchanged save does not automatically require a new call.
+- Store the owner identity, effective input fingerprint/revision and last resolved generation identity alongside the flag, or derive the flag from current versus acknowledged input identities. Do not assume the comparator snapshot contains all 24 profile fields.
+- Clear dirty only after the server resolves the **current** input to ready recommendations, whether generated or validly reused. A reused generation may have an older original snapshot; acknowledge the current input without rewriting that snapshot.
+- Failures, quota errors and in-progress responses do not mark the current input resolved. An older response must not clear a newer revision's dirty state.
+- Scope local-storage records to the verified Auth owner. Identity changes must not carry another user's state into the current session.
+
+**Completion:** Successful saves lead into recommendation resolution with the correct owner/input state. Unchanged saves and unsaved drafts do not force new generations, and only a response for the current input can clear dirty state.
+
+### 2.6.2: Connect resolution, loading and display
+
+**Dependencies:** Stages 2.6.1 and 2.5.3. The complete protected endpoint, including duplicate-generation handling and token enforcement, must be available before the page automatically requests generation.
+
+On opening, ask the backend to resolve suitable saved results or request generation when needed. A dirty flag may help schedule/refetch this work, but the backend makes the final reuse/generation decision. The page should show that the profile was saved and recommendations are loading.
+
+Handle ready/reused results, in-progress work, missing profiles, exhausted allowance and failures explicitly. Follow the same in-progress generation instead of creating another. Show the next reset time when allowance is insufficient, while keeping accessible saved results readable. Preserve the saved profile on failure and offer a retry through the same protected endpoint.
+
+Display actual results across the eight categories, including personalised reasons. Map the validated response into the existing dashboard contract and replace the sample-collection notice. Fetching saved results updates access order through Stage 2.4's load operation. The three-set backend retention policy does not by itself require a new history-browser UI.
+
+**Completion:** The save-to-recommendations journey handles loading, reuse, new generation, success and retry. Viewing a saved set updates LRU order without consuming another generation allowance.
+
+### 2.6.3: Refresh, multiple tabs and eviction recovery
+
+**Dependencies:** Stages 2.6.1 and 2.6.2, together with the Stage 2.4.2 access/eviction behavior. Exercise the integrated endpoint and browser state so cross-tab updates, late responses and evicted results can be recovered safely.
+
+Treat local storage as a browser optimization. A clean flag cannot prove a result still exists: another device/request may have changed the saved profile or evicted the referenced set. On refresh/return, verify the saved input and result with the backend; reuse valid retained results instead of blindly generating again.
+
+Handle unavailable/cleared local storage by falling back to authenticated server resolution. Coordinate other-tab updates with storage events or equivalent state synchronization; update the initiating tab's state directly as well. Tie every response to its owner and input identity, so late requests, newer saves and account changes cannot overwrite current results or clear the wrong dirty flag. A stale/evicted generation reference should cause resolution of the current input, subject to normal backend reuse and quota rules.
+
+**Completion:** Refreshes and return visits reuse valid server results, eviction and missing local state recover predictably, and stale responses cannot overwrite a newer profile's recommendations. Keep browser checks focused on unchanged refresh, changed saved input, quota/failure retry, cross-tab/late-response behavior and evicted-result recovery.
+
+Before release, verify the combined journey with contrasting profiles, owner isolation, comparison boundaries, reuse versus context-assisted generation, LRU eviction and token accounting, then deploy and verify on Vercel.
 
 ## Future considerations
 
 - **Save/unsave places:** Add bookmark controls and persistent place favourites separately from the six stages. Keep these separate from profile saving and Stage 1's starred interests, and preserve them across later generations.
-- **Generations:** Decide when travellers can request a new set, whether they can browse older sets and how profile changes affect which results are shown. Stage 2.4 supplies basic generation records; a full history/regeneration experience remains a later decision.
-- **Duplicate generation:** Account for refreshes, retries and multiple tabs. Although listed here as a design consideration, baseline protection is required in Stage 2.5 before enabling the Stage 2.6 automatic flow.
+- **History and explicit regeneration:** Three completed sets per user with LRU eviction is agreed in Stage 2.4. Whether travellers can browse retained sets or explicitly request a fresh set remains a later product decision; do not add those controls implicitly.
 - **Optimising input/output:** Use experiment results to refine the prompt, field selection, recommendation count, tag vocabulary and text lengths. Begin with all 24 input fields as agreed.
 
 ## File inventory

@@ -20,13 +20,13 @@ The [complete profile request example](stage-1/personalisation-example.json) acc
 
 ## Stage 2: place discovery and AI
 
-| Guide                                                                      | Covers                                                                                                                               |
-| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| [Place discovery and AI plan](stage-2/stage-2-recommendations.md)          | Current sample dashboard, eight categories and the Stage 2.1–2.6 AI integration roadmap with dependencies and future considerations. |
-| [Gemini terminal runner](stage-2/gemini-runner.md)                         | Standalone Stage 2.2 generation, offline validation, diagnostics and request limits.                                                 |
-| [AI token quota table](stage-2/token-allowance.md)                         | Quota schema, defaults and permissions; runtime enforcement is deferred to Stage 2.5.                                                |
-| [Original Gemini evaluation](stage-2/gemini-evaluation.md)                 | Four owner-reported live experiments and their quality limitations.                                                                  |
-| [Token optimisation evaluation](stage-2/gemini-optimisation-evaluation.md) | Separately recorded A + B experiment, verification and Stage 2.2 completion review.                                                  |
+| Guide                                                                      | Covers                                                                                                                                        |
+| -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Place discovery and AI plan](stage-2/stage-2-recommendations.md)          | Current dashboard and Stage 2.1–2.6 roadmap, including three-set LRU storage, snapshot comparison, quota enforcement and browser dirty state. |
+| [Gemini terminal runner](stage-2/gemini-runner.md)                         | Standalone Stage 2.2 generation, offline validation, diagnostics and request limits.                                                          |
+| [AI token quota table](stage-2/token-allowance.md)                         | Quota schema, defaults and permissions; runtime enforcement is deferred to Stage 2.5.                                                         |
+| [Original Gemini evaluation](stage-2/gemini-evaluation.md)                 | Four owner-reported live experiments and their quality limitations.                                                                           |
+| [Token optimisation evaluation](stage-2/gemini-optimisation-evaluation.md) | Separately recorded A + B experiment, verification and Stage 2.2 completion review.                                                           |
 
 Start with the [AI integration roadmap](stage-2/stage-2-recommendations.md#ai-integration-roadmap). The [implemented Stage 2.1 contract](stage-2/stage-2-recommendations.md#using-the-implemented-contract-28) provides the fixed prompt, request preparation, response schema and worked example. [Four experiment profiles](stage-2/stage-2-recommendations.md#experiment-profiles-29) cover contrasting preferences and destinations; Stage 2.2 uses the standalone Gemini terminal runner.
 
