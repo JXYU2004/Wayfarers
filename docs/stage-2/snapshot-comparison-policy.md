@@ -8,6 +8,8 @@ Implemented scoring rules and calibration examples for Stage 2.5.1. See the [roa
 
 A qualifying historical result is context, not authorization to return it unchanged. Subsequent stages will reconstruct the selected `{ "categories": { ... } }` response in PostgreSQL and pass it alongside the complete current form and existing prompt. If no candidate qualifies, generation proceeds without historical context. Comparison and context-only retrieval do not update LRU access timestamps. This policy supersedes the earlier exact/approximate snapshot-reuse proposals for this path; duplicate requests and retrieval of an already-generated current result remain separate later-stage concerns.
 
+The planned [save/dashboard policy](stage-2-recommendations.md#agreed-save-and-dashboard-behavior-planned) requires a new generation for every saved change, including economic A → premium B → economic again producing C. Historical A may qualify as context for C but cannot fulfill that new request. Unchanged saves and retries follow the same saved-change request. Opening the dashboard displays the most recently created retained completed generation; that display rule is separate from this comparator's context ranking. These application behaviors are not implemented by Stage 2.5.1.
+
 #### Date measurements and hard eligibility boundaries
 
 Use UTC calendar-day arithmetic, inclusive start/end dates and fractional midpoints:

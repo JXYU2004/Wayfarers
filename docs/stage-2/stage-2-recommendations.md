@@ -61,6 +61,19 @@ These stages do not all need to run sequentially. Stage 2.3 can proceed alongsid
 
 The 2.4 storage and 2.5.1 comparator are available for backend integration. Frontend state/navigation work in 2.6.1 can be prepared alongside 2.5.3 once its input and response contracts are agreed. Automatic generation requests must remain disabled until 2.5.3 is complete. Each substep below states its detailed dependencies and completion criteria.
 
+### Agreed save and dashboard behavior (planned)
+
+These rules describe the Stage 2.5.2–2.6 flow to build; they are not connected to the current sample dashboard.
+
+- Opening or refreshing the dashboard displays the authenticated owner's most recently created retained completed generation. Select by `created_at` descending, with a deterministic UUID tie-breaker. `last_accessed_at` controls LRU retention only; viewing an older set does not make it the newest created set. Read the chosen set through the access-touching owner load operation.
+- Saving identical normalized profile answers does not create a new generation request. If those saved answers are already resolved, retrieve the existing completed result without another Gemini call or reservation. If their generation is pending or failed, keep the unresolved state and follow or retry that same saved-change request.
+- Every successful save that changes normalized profile answers relative to the immediately preceding saved answers creates a new generation request, even if the answers equal an older historical configuration. Compare the complete profile, including budget, exclusions and companions; changes to save timestamps alone do not count. Unsaved edits do not create requests.
+- Economic budget → save Set A; premium budget → save Set B; economic budget again → generate Set C. Set A must not fulfill the third request merely because its input values match. An unchanged save after C completes retrieves C. New calls remain subject to quota and failure handling.
+- A changed-profile request runs the existing snapshot comparator to select at most one retained historical set as prompt context. For an economic-to-premium change with otherwise identical snapshot values, the previous economic set can qualify; the new prompt includes the complete premium profile and that selected context. The comparator's ranking and tie-break rules still decide which historical set is selected.
+- The dirty flag records whether the current saved-change request has a completed result. Displaying the newest older generation while a changed request is pending or has failed does not clear dirty. Return display identity separately from current request status so the dashboard can show existing recommendations and explain that updated recommendations are still pending or unavailable.
+
+Request identity must distinguish separate saved changes, including A → B → A, while grouping retries, unchanged saves and simultaneous callers for the same change. A fingerprint of profile values alone cannot do both. The server-recognized revision/request association is still to be designed in 2.5.2/2.5.3; the browser dirty flag is a hint, not its authority.
+
 ## Stage 2.1: Define the AI contract
 
 **Dependencies:** None.
@@ -217,7 +230,7 @@ The agreed comparison snapshot contains:
 | Trip start and end dates | Stage 2.5.1 uses inclusive UTC duration and midpoint proximity, with hard eligibility limits and a date component contributing 40% of the raw score. |
 | Eight interest scores    | Stage 2.5.1 rejects any per-interest difference above 5; equally weighted score similarity contributes 60% of the raw score. |
 
-This comparison snapshot is different from the full 24-field `TravelProfile` currently supplied to Gemini. Stage 2.5.1 uses it only to select historical context, including when the compared values match perfectly. It cannot establish that a completed result answers the same full request. Identity and prompt/schema compatibility for direct retrieval and duplicate-work protection remain Stage 2.5.2/2.5.3 design work. The complete current profile must still be sent to Gemini.
+This comparison snapshot is different from the full 24-field `TravelProfile` currently supplied to Gemini. Stage 2.5.1 uses it only to select historical context, including when the compared values match perfectly. A new saved change always needs a new generation request, including a return to historical input values. Identity and prompt/schema compatibility for retrieval and duplicate-work protection remain Stage 2.5.2/2.5.3 design work; identity must distinguish saved changes rather than globally cache by profile values. The complete current profile must still be sent to Gemini.
 
 **Implemented storage contract:** Snapshot version 1 stores catalogue-country destinations, departure/return dates and all eight interest scores as columns, with the trip name alongside them. The [acceptance audit](../database/recommendation-storage.md#final-stage-24-acceptance-audit) records verification of stable global UUIDs, immutable provenance, owner isolation and the four Stage 2.2 output fixtures. The [implemented comparison policy](snapshot-comparison-policy.md) defines context selection over that snapshot; the complete Gemini request is unchanged.
 
@@ -245,7 +258,7 @@ Retain at most **three completed recommendation sets per Auth user**. This is a 
 
 **Dependencies:** Stages 2.2 and 2.4, plus the quota table from [issue #36](https://github.com/JXYU2004/Wayfarers/issues/36). Issue #36 remains limited to table setup. Complete all three parts below before Stage 2.6 enables automatic requests. Stage 2.3's frontend changes are not required to test this backend.
 
-**Current status:** Stage 2.5.1 is implemented and tested offline. Stages 2.5.2 and 2.5.3 are planned; `src/app/api/trips/route.ts` remains the only application API route. No recommendation resolver, exact-request identity, generation lifecycle or runtime quota accounting is implemented.
+**Current status:** Stage 2.5.1 is implemented and tested offline. Stages 2.5.2 and 2.5.3 are planned; `src/app/api/trips/route.ts` remains the only application API route. No recommendation resolver, saved-change request identity, generation lifecycle or runtime quota accounting is implemented.
 
 Keep generation separate from `POST /api/trips`: an AI failure must not undo a successful profile save. Reuse the public travel-profile server interface instead of importing its private storage implementation.
 
@@ -263,26 +276,29 @@ This replaces the earlier separate date-overlap/preference-threshold proposal. I
 
 **Dependencies:** Stages 2.4.1, 2.4.2 and 2.5.1, plus the existing authenticated saved-profile retrieval interface. This part needs stored-result lookup, access tracking and comparison; live generation and token reservations are connected in Stage 2.5.3.
 
-**Status:** Planned. The context selector and database save/load primitives exist, but there is no authenticated recommendation resolution endpoint, full-request identity mapping or pending-work lookup. The outcome table below is a target contract, not an implemented response schema or a fixed choice of route/status names.
+**Status:** Planned. The context selector and database save/load primitives exist, but there is no authenticated recommendation resolution endpoint, saved-change request mapping or pending-work lookup. The outcome table below is a target contract, not an implemented response schema or a fixed choice of route/status names.
 
-Create the authenticated resolution path. Verify the user and retrieve their saved profile through the public travel-profile server interface. Inspect only that owner's retained snapshots and pass the saved answers directly to `selectRecommendationContext`; do not insert a preliminary recommendation row. Reconstruct a selected historical `{ categories: { ... } }` response in PostgreSQL for the future generation path, using a context-only read that does not touch recency.
+Create the authenticated resolution path. Verify the user and retrieve their saved profile through the public travel-profile server interface. For dashboard opening, select the owner's retained completed generation with the greatest `created_at` (deterministic UUID tie-breaker) and load it for display, regardless of which retained set was last accessed. Return no completed set explicitly when none exists; a saved profile without a result can proceed to initial generation. Resolve any current saved-change request separately: displaying an older completed set does not fulfill a pending changed-profile request.
 
-Separately define how to identify the same effective full request and associate it with completed or pending work. The limited comparison snapshot cannot supply that proof: budget, exclusions, companions and other Gemini inputs can change while the compared values stay identical. Agree normalization and prompt/response compatibility rules, the identity-to-result association, and the pending-work lookup contract before enabling direct reuse. These mechanisms do not exist in the current code or schema. Stage 2.5.3 will connect the lookup to atomic generation claims and reservations; a read-only lookup alone does not prevent concurrent duplicate calls.
+When generation is required, inspect only that owner's retained snapshots and pass the saved answers directly to `selectRecommendationContext`; do not insert a preliminary recommendation row. Reconstruct a selected historical `{ categories: { ... } }` response in PostgreSQL for the future generation path, using a context-only read that does not touch recency.
+
+Define an owner-scoped identity for each saved change and associate it with completed or pending work. Compare complete normalized answers with the immediately preceding saved answers so an unchanged save follows the existing request, while A → B → A creates a distinct third request. The limited snapshot misses changes such as budget; a full-profile fingerprint alone would incorrectly return Set A for the third request. Agree normalization, revision/request representation, prompt/response compatibility, the result association and pending-work lookup contract. These mechanisms do not exist in the current code or schema. Stage 2.5.3 will connect the lookup to atomic generation claims and reservations; a read-only lookup alone does not prevent concurrent duplicate calls.
 
 Distinguish these outcomes in the backend contract:
 
 | Outcome                                                          | Action                                                                        | New Gemini generation charge? |
 | ---------------------------------------------------------------- | ----------------------------------------------------------------------------- | ----------------------------- |
-| A retained result is independently verified for the same effective full request | Return the result and update its access timestamp. Snapshot similarity alone cannot authorize this. | No. |
-| Generation for the same effective request is already in progress | Return its identity/status so the caller can reuse or wait for the same work. | No additional reservation.    |
+| Dashboard opens and retained completed sets exist | Return the most recently created completed set for display and report current saved-change status separately. | No for display; an unresolved change may still need generation. |
+| The same saved-change request already has a retained completed result | Return that result and update its access timestamp. An older request with identical values cannot fulfill a new saved change. | No. |
+| Generation for the same saved-change request is already in progress | Return its identity/status so the caller can reuse or wait for the same work. | No additional reservation. |
 | The comparator selects historical context, including a perfect snapshot match | Pass the selected older snapshot/result to the generation path in 2.5.3. | Yes, if a new call is made. |
-| No usable result exists                                          | Use fresh generation in 2.5.3.                                                | Yes.                          |
+| The saved-change request needs generation and no historical context qualifies | Use fresh generation in 2.5.3. | Yes. |
 
 An exhausted allowance must not prevent reading an eligible saved result. Snapshot inspection and context-only reconstruction are not LRU touches; use `load_my_recommendation` only for a result being returned for display. Handle a record evicted between inspection and retrieval by resolving again rather than trusting a stale generation ID. Distinguish unauthenticated callers, verified users without a saved profile and temporary authentication/storage failures; an unavailable lookup must not be treated as a confirmed cache miss.
 
-Return enough information to associate the decision with the **current request's input identity** and the selected result/work identity. Keep a historical context ID distinct from a ready result ID: selecting context leaves the current request unresolved until a new result is generated. Do not rewrite a historical snapshot to represent the current input.
+Return enough information to associate the decision with the **current saved-change request identity** and the selected result/work identity. Keep the displayed newest generation, historical context ID and current request's completed result distinct: neither selecting context nor displaying an older result fulfills a new changed-profile request. Do not rewrite a historical snapshot to represent the current input.
 
-**Completion:** The endpoint distinguishes owner-scoped ready results, matching work, context-assisted generation and fresh generation without calling Gemini or reserving tokens. Tests cover cross-owner isolation, missing profiles versus failures, request changes outside the comparison snapshot, deterministic context selection, context reconstruction without access touches, display-only access touches and eviction between inspection and retrieval. Completed/pending lookup needs an explicit identity and lifecycle contract; fixtures can exercise it before 2.5.3 supplies live generation records, but snapshot similarity must never stand in for that contract. Keep the UI unchanged during this backend work.
+**Completion:** The endpoint distinguishes newest-completed display, completed/pending work for the same saved change, context-assisted generation and fresh generation without calling Gemini or reserving tokens. Tests cover cross-owner isolation, newest creation versus latest access, missing profiles versus failures, unchanged saves, A → B → A creating a new request, changes outside the comparison snapshot, deterministic context selection, context reconstruction without access touches, display-only access touches and eviction between inspection and retrieval. Completed/pending lookup needs an explicit saved-change identity and lifecycle contract; fixtures can exercise it before 2.5.3 supplies live generation records. Keep the UI unchanged during this backend work.
 
 ### 2.5.3: Generate, account for tokens and persist safely
 
@@ -292,10 +308,10 @@ Return enough information to associate the decision with the **current request's
 
 Complete the endpoint by connecting resolution to the reusable Gemini provider, Zod validation, Stage 2.4 storage/LRU operations and quota enforcement.
 
-1. Resolve existing results/work before considering a new reservation.
+1. Resolve completed/pending work for the same saved-change request before considering a new reservation. Matching historical profile values do not fulfill a distinct saved change; economic A → premium B → economic again must generate C.
 2. Build the complete request. For context-assisted generation, include the current requirements and only the useful older result/snapshot and changes. Older generated text is reference data; it must not override current requirements. Revalidate the new output normally.
 3. Establish a reliable full input-token budget, including system instructions, response-schema overhead and any previous-result context. Counting failure prevents generation. Context may increase input tokens; do not assume it saves tokens without measuring.
-4. In one database transaction, recheck for newly available eligible results and matching in-progress work, then claim a new generation and reserve its token budget only if still needed. Competing callers must reuse the winner's work, rather than create duplicate calls or reservations. Do not hold a database transaction open during Gemini calls.
+4. In one database transaction, recheck for a newly completed result or in-progress work for the same saved-change request, then claim a new generation and reserve its token budget only if still needed. Competing callers and retries for that change must reuse the winner's work. Separate saved changes must remain distinct even when their profile values match. Do not hold a database transaction open during Gemini calls.
 5. Call Gemini with `maxOutputTokens: 4096`. Validate and persist the completed result with its own current-input snapshot, then enforce the three-completed-set LRU cap through Stage 2.4's atomic save operation. A failed attempt must not evict a previous successful set.
 6. Await usage settlement, returning only unused reserved tokens. Account for known provider consumption even when validation or storage fails; evicting stored results never refunds that consumption.
 
@@ -307,7 +323,7 @@ Reservation and settlement must be atomic and idempotent, tied to the generation
 
 Return clear ready/reused, in-progress, missing-profile, allowance-exhausted and temporary-failure outcomes. Allowance errors include the next reset time. If quota storage is unavailable or a reservation cannot be committed, do not start generation. There is no separate manual generation button introduced by this stage; direct authenticated requests/integration tests can exercise it before 2.6.
 
-**Completion:** The backend returns saved results or safely generates, validates, saves and accounts for a new result. Keep verification focused on no-charge reuse, fresh/context-assisted reservation sizes, concurrent duplicate requests, failure settlement, period rollover and preservation of retained sets on failure.
+**Completion:** The backend returns saved results or safely generates, validates, saves and accounts for a new result. Keep verification focused on no-charge display/retrieval, A → B → A generating C with historical context when eligible, fresh/context-assisted reservation sizes, concurrent duplicates of the same saved change, failure settlement, period rollover and preservation of retained sets on failure.
 
 ## Stage 2.6: Connect the automatic experience
 
@@ -319,37 +335,39 @@ Return clear ready/reused, in-progress, missing-profile, allowance-exhausted and
 
 After Stage 1 saves successfully, navigate to the recommendations page and resolve recommendations behind the scenes. A separate **Discover Places** click is unnecessary. **Save & Discover Places** remains a suggested label, not an implemented requirement.
 
-Use a browser dirty flag to mean **the current saved input has not yet been resolved to suitable recommendations**, rather than an instruction to call Gemini unconditionally. Keep this state separate from existing unsaved-draft state.
+Use a browser dirty flag to mean **the current saved-change request has not completed**. Keep this state separate from existing unsaved-draft state. The server tracks the saved change so retries and duplicate callers follow the same work, while a later return to historical input values still generates a new set.
 
-- Set dirty after a successful save changes the normalized inputs relevant to the agreed reuse policy. An unsaved edit alone does not request generation, and an unchanged save does not automatically require a new call.
-- Store the owner identity, effective input fingerprint/revision and last resolved generation identity alongside the flag, or derive the flag from current versus acknowledged input identities. Do not assume the comparator snapshot contains all 24 profile fields.
-- Clear dirty only after the server resolves the **current** input to ready recommendations, whether generated or validly reused. A reused generation may have an older original snapshot; acknowledge the current input without rewriting that snapshot.
-- Failures, quota errors and in-progress responses do not mark the current input resolved. An older response must not clear a newer revision's dirty state.
+- Set dirty after a successful save changes the complete normalized profile answers relative to the immediately preceding saved answers. This includes budget changes and A → B → A. An unsaved edit alone does not request generation. An unchanged save preserves the current clean or unresolved state and follows the existing request; completed/pending work does not incur a duplicate call/reservation, while a failed attempt remains subject to the normal retry and quota rules.
+- Store the verified owner, saved-change request/revision identity, normalized saved-answer baseline and resolved generation identity alongside the flag, or derive dirty from current versus completed request identities. A value fingerprint can help detect an unchanged save but cannot identify a change across A → B → A by itself. Ignore save timestamps when comparing answers.
+- Clear dirty only after the server returns a completed result for the **current saved-change request**. Repeated delivery of that same completed result is allowed. Displaying the newest generation from an older request or finding matching historical input values must not clear dirty. Never rewrite historical snapshots.
+- Failures, quota errors and in-progress responses do not mark the current request resolved. An unchanged save after a failed attempt remains unresolved and follows the retry path for that request. An older response must not clear a newer revision's dirty state.
 - Scope local-storage records to the verified Auth owner. Identity changes must not carry another user's state into the current session.
 
-**Completion:** Successful saves lead into recommendation resolution with the correct owner/input state. Unchanged saves and unsaved drafts do not force new generations, and only a response for the current input can clear dirty state.
+**Completion:** Successful changed saves lead into a new recommendation request, including a return to historical input values. Unchanged saves and unsaved drafts do not force new generations, and only a completed response for the current saved-change request can clear dirty state.
 
 ### 2.6.2: Connect resolution, loading and display
 
 **Dependencies:** Stages 2.6.1 and 2.5.3. The complete protected endpoint, including duplicate-generation handling and token enforcement, must be available before the page automatically requests generation.
 
-On opening, ask the backend to resolve suitable saved results or request generation when needed. A dirty flag may help schedule/refetch this work, but the backend makes the final reuse/generation decision. The page should show that the profile was saved and recommendations are loading.
+On opening or refresh, display the owner's most recently created retained completed generation, ordered by `created_at` descending with a deterministic UUID tie-breaker. An older set's recent access does not move it ahead of a newer created set. Loading the chosen set updates its access timestamp. A clean visit with an existing set does not start a new generation.
+
+Resolve the current saved-change request separately. If it is unresolved, retain the newest completed set as the existing display while following pending work or requesting generation for that change. Explain that the displayed set precedes the current change; it must not clear dirty or replace the new generation requirement. If no completed set exists, show loading for initial generation when a saved profile is available. A dirty flag may help schedule/refetch this work, but the backend verifies the request and result state.
 
 Handle ready/reused results, in-progress work, missing profiles, exhausted allowance and failures explicitly. Follow the same in-progress generation instead of creating another. Show the next reset time when allowance is insufficient, while keeping accessible saved results readable. Preserve the saved profile on failure and offer a retry through the same protected endpoint.
 
 Display actual results across the eight categories, including personalised reasons. Map the validated response into the existing dashboard contract and replace the sample-collection notice. Fetching saved results updates access order through Stage 2.4's load operation. The three-set backend retention policy does not by itself require a new history-browser UI.
 
-**Completion:** The save-to-recommendations journey handles loading, reuse, new generation, success and retry. Viewing a saved set updates LRU order without consuming another generation allowance.
+**Completion:** Opening shows the newest created completed set; the save-to-recommendations journey handles unchanged saves, changed saves, pending work, new generation, success and retry. Older displayed recommendations never fulfill a new saved-change request. Viewing a saved set updates LRU order without consuming another generation allowance.
 
 ### 2.6.3: Refresh, multiple tabs and eviction recovery
 
 **Dependencies:** Stages 2.6.1 and 2.6.2, together with the Stage 2.4.2 access/eviction behavior. Exercise the integrated endpoint and browser state so cross-tab updates, late responses and evicted results can be recovered safely.
 
-Treat local storage as a browser optimization. A clean flag cannot prove a result still exists: another device/request may have changed the saved profile or evicted the referenced set. On refresh/return, verify the saved input and result with the backend; reuse valid retained results instead of blindly generating again.
+Treat local storage as a browser optimization. A clean flag cannot prove a result still exists: another device/request may have changed the saved profile or evicted the referenced set. On refresh/return, load the owner's newest created retained completed set and verify the current saved-change status with the backend. Do not blindly generate again or treat matching historical values as completion of a new change. Displaying an older set does not resolve an outstanding change.
 
-Handle unavailable/cleared local storage by falling back to authenticated server resolution. Coordinate other-tab updates with storage events or equivalent state synchronization; update the initiating tab's state directly as well. Tie every response to its owner and input identity, so late requests, newer saves and account changes cannot overwrite current results or clear the wrong dirty flag. A stale/evicted generation reference should cause resolution of the current input, subject to normal backend reuse and quota rules.
+Handle unavailable/cleared local storage by falling back to authenticated server resolution, including server-recognized saved-change identity; losing local state does not itself create a new saved change. Coordinate other-tab updates with storage events or equivalent state synchronization; update the initiating tab's state directly as well. Tie every response to its owner and saved-change identity, so late requests, newer saves and account changes cannot overwrite current results or clear the wrong dirty flag. A stale/evicted reference triggers owner-scoped re-resolution; returning a displayable older set must preserve any outstanding changed-profile request and normal quota checks.
 
-**Completion:** Refreshes and return visits reuse valid server results, eviction and missing local state recover predictably, and stale responses cannot overwrite a newer profile's recommendations. Keep browser checks focused on unchanged refresh, changed saved input, quota/failure retry, cross-tab/late-response behavior and evicted-result recovery.
+**Completion:** Refreshes and return visits display the newest created completed set, eviction and missing local state recover predictably, and stale responses cannot fulfill a newer saved change. Keep browser checks focused on newest creation versus latest access, unchanged saves/refreshes, A → B → A generating C, older display while dirty, quota/failure retry, cross-tab/late-response behavior and evicted-result recovery.
 
 Before release, verify the combined journey with contrasting profiles, owner isolation, comparison boundaries, reuse versus context-assisted generation, LRU eviction and token accounting, then deploy and verify on Vercel.
 

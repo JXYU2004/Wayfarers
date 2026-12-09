@@ -83,6 +83,16 @@ The application must use this RPC when displaying a chosen result. Plain table
 SELECTs remain owner-scoped and do not touch recency, so candidate inspection and
 context-only reads do not count as views. This policy does not implement fuzzy reuse.
 
+The planned dashboard selects the owner's most recently created retained completed
+generation by `created_at` descending, with a deterministic UUID tie-breaker, and
+then uses the load RPC for display. This differs from LRU's access ordering:
+viewing an older set changes recency but not which set was created newest. The
+latest-set application lookup is not yet implemented. Each saved profile change
+will require a new generation, including a return to historical input values;
+old rows remain eligible as context and cannot fulfill that new request merely
+because their snapshot or full input values match. Completed/pending association
+for a particular saved change remains Stage 2.5.2/2.5.3 work.
+
 Save and load operations require the default READ COMMITTED isolation level and
 reject other isolation levels. This prevents a pre-lock transaction snapshot from
 missing a competitor's committed results during eviction. Use these operations
@@ -161,7 +171,7 @@ snapshot (catalogue countries, both trip dates and eight interest scores). The
 trip name is preserved alongside it. Stage 2.5.1's separate comparator implements
 the agreed context-selection formulas over this snapshot. Even a perfect match
 only selects historical context; it does not prove that the full request is the
-same. Full-request identity, pending-work tracking and endpoint integration remain
+same. Saved-change request identity, pending-work tracking and endpoint integration remain
 Stage 2.5.2/2.5.3 work. The full 24-field Gemini input remains unchanged.
 
 | Requirement | Implementation and verification |

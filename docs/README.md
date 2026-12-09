@@ -31,6 +31,8 @@ The [complete profile request example](stage-1/personalisation-example.json) acc
 
 Start with the [AI integration roadmap](stage-2/stage-2-recommendations.md#ai-integration-roadmap). The [implemented Stage 2.1 contract](stage-2/stage-2-recommendations.md#using-the-implemented-contract-28) provides the fixed prompt, request preparation, response schema and worked example. [Four experiment profiles](stage-2/stage-2-recommendations.md#experiment-profiles-29) cover contrasting preferences and destinations; Stage 2.2's standalone integration and evaluation are complete. Stage 2.5.1 selects historical context offline; there is no application recommendation endpoint yet.
 
+The [planned save/dashboard rules](stage-2/stage-2-recommendations.md#agreed-save-and-dashboard-behavior-planned) distinguish newest-created completed display, unchanged-save retrieval and a new generation for every saved change, including returning to a historical configuration. Snapshot comparison selects historical prompt context for that new generation.
+
 ## Database
 
 Read these guides in order when following the Form persistence implementation.
