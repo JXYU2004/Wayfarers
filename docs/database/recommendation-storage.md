@@ -2,14 +2,16 @@
 
 Stage 2.4's schema is implemented in
 [`20261209010000_recommendation_storage.sql`](../../supabase/migrations/20261209010000_recommendation_storage.sql).
-It adds two tables without changing Stage 1, the quota table or application flows.
+The initial migration adds two tables. The follow-up
+[`20261210000000_trip_name_uniqueness.sql`](../../supabase/migrations/20261210000000_trip_name_uniqueness.sql)
+adds per-owner name uniqueness, Form name resolution and component mutators.
 It follows the country catalogue/trip-name migration and quota migration.
 
 ## Recommendation
 
 `public.recommendation` uses the generated UUID `id` as its sole primary key,
 enforcing generation identity across all owners. `user_id` references `auth.users.id`
-and has a separate index for owner lookups and LRU eviction. The key/index definitions are:
+and uses the unique `(user_id, trip_name)` index for owner lookups and LRU eviction. The key/index definitions are:
 
 ```sql
 id uuid primary key default gen_random_uuid(),
@@ -17,7 +19,8 @@ user_id uuid not null references auth.users(id) on delete cascade
 ```
 
 ```sql
-create index recommendation_user_idx on public.recommendation(user_id);
+alter table public.recommendation
+  add constraint recommendation_user_trip_name_unique unique (user_id, trip_name);
 ```
 
 IDs are never recycled as numbered slots. Only completed recommendation payloads belong here; pending generation and
@@ -41,11 +44,14 @@ country sets and similarity thresholds belongs to Stage 2.5.
 These fields are a limited snapshot for similarity comparisons, not a complete
 AI request or an exact cache key. Other Stage 1 preferences can change while these
 values stay the same. Snapshot values must be copied at generation time, never
-synchronized from the current Form. Duplicate inputs and trip names are allowed
-within the three-set retention limit. `snapshot_version = 1` identifies this exact
+synchronized from the current Form. Duplicate inputs are allowed within the three-set retention limit, but trip names
+must be unique per owner. Form saves and name edits choose the first available
+name against all retained recommendations, using ` (2)`, ` (3)`, etc. This does
+not reserve names for pending generation. `snapshot_version = 1` identifies this exact
 country/date/eight-score snapshot definition; unsupported versions are rejected.
-An UPDATE trigger preserves the identity, creation time, snapshot and generated
-content, allowing only the access timestamp to change.
+The UPDATE trigger preserves identity, creation time and snapshot version.
+Explicit component mutators can edit snapshot fields and generated content;
+only loading a chosen result updates its access timestamp.
 
 ## Three-set LRU retention
 
@@ -123,7 +129,7 @@ No third counter table or per-user database sequence is introduced. A recommenda
 is identified by its globally unique UUID, while owner-facing operations still
 filter by both `user_id` and `id` to enforce ownership. Global identity does not
 grant access to another owner's data. The primary-key index supports ID lookups;
-`recommendation_user_idx` supports owner lookups independently of identity.
+The unique `(user_id, trip_name)` index supports owner lookups independently of identity.
 Saved places have their primary-key index and the `(user_id, country)` index.
 There is no separate country-only index, so foreign-key checks on catalogue changes
 may scan saved places.
@@ -158,22 +164,45 @@ trip name is preserved alongside it. Similarity formulas, additional preference
 fields and omitted-input reuse policy are Stage 2.5 decisions, not implicitly
 implemented by storage. The full 24-field Gemini input remains unchanged.
 
-| Requirement | Implementation and verification |
-| --- | --- |
-| Stable generation identity and Auth ownership | Global UUID primary key, Auth FK, owner RLS and protected save/load functions; cross-owner ID/access tests. |
-| Immutable snapshot, output and creation time | Version 1 snapshot columns plus UPDATE guard; field mutation and Form replacement tests. |
-| Output matches the Stage 2.1/2.2 shape | Eight category arrays and strict place validation; all four saved optimisation experiment outputs round-trip through the trusted writer. |
-| Country/date/preferences snapshot compatibility | Catalogue membership, distinct destinations, valid dates/eight scores and explicit version 1; malformed/version tests. |
-| Owner-scoped save and retrieval | Service-only save takes the server-verified owner; authenticated load derives `auth.uid()`; grants and owner/other-owner tests. |
-| Database creation/access time and selective touching | Insert trigger sets both and ignores supplied timestamps; chosen load touches only access; inspection and context-only reads are unchanged. |
-| Three completed sets with deterministic LRU | Owner lock, atomic insertion/eviction, access/creation/UUID ordering; fourth-set and timestamp tie tests. |
-| Failed work preserves previous results | Invalid/pending-shaped payload rejection before eviction and transaction rollback tests. |
-| Concurrency cannot bypass retention or recency | Separate PostgreSQL connections cover load/save, save/save, different owners and a rolling-back competing writer; unsupported isolation levels are rejected. |
-| Bookmarks and accounting survive eviction | Embedded category/place JSON disappears with its result row; independent bookmark copies remain. There is no quota/lifecycle cascade or refund operation; preservation tests cover those boundaries. |
-| Owner-scoped bookmark save, list and deletion | Authenticated save/delete RPCs derive ownership from `auth.uid()`; SELECT RLS lists owned copies. Tests cover malformed JSON, invalid country/owner FKs, other-owner deletion, repeated deletion and source eviction. |
+| Requirement                                          | Implementation and verification                                                                                                                                                                                       |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Stable generation identity and Auth ownership        | Global UUID primary key, Auth FK, owner RLS and protected save/load functions; cross-owner ID/access tests.                                                                                                           |
+| Immutable snapshot, output and creation time         | Version 1 snapshot columns plus UPDATE guard; field mutation and Form replacement tests.                                                                                                                              |
+| Output matches the Stage 2.1/2.2 shape               | Eight category arrays and strict place validation; all four saved optimisation experiment outputs round-trip through the trusted writer.                                                                              |
+| Country/date/preferences snapshot compatibility      | Catalogue membership, distinct destinations, valid dates/eight scores and explicit version 1; malformed/version tests.                                                                                                |
+| Owner-scoped save and retrieval                      | Service-only save takes the server-verified owner; authenticated load derives `auth.uid()`; grants and owner/other-owner tests.                                                                                       |
+| Database creation/access time and selective touching | Insert trigger sets both and ignores supplied timestamps; chosen load touches only access; inspection and context-only reads are unchanged.                                                                           |
+| Three completed sets with deterministic LRU          | Owner lock, atomic insertion/eviction, access/creation/UUID ordering; fourth-set and timestamp tie tests.                                                                                                             |
+| Failed work preserves previous results               | Invalid/pending-shaped payload rejection before eviction and transaction rollback tests.                                                                                                                              |
+| Concurrency cannot bypass retention or recency       | Separate PostgreSQL connections cover load/save, save/save, different owners and a rolling-back competing writer; unsupported isolation levels are rejected.                                                          |
+| Bookmarks and accounting survive eviction            | Embedded category/place JSON disappears with its result row; independent bookmark copies remain. There is no quota/lifecycle cascade or refund operation; preservation tests cover those boundaries.                  |
+| Owner-scoped bookmark save, list and deletion        | Authenticated save/delete RPCs derive ownership from `auth.uid()`; SELECT RLS lists owned copies. Tests cover malformed JSON, invalid country/owner FKs, other-owner deletion, repeated deletion and source eviction. |
 
 Completion here means implemented and tested storage operations, not deployed
 tables or a connected application flow. No model call is needed for these tests.
+
+## Component updates
+
+The follow-up migration adds authenticated-owner RPCs for future UI features:
+
+- `update_recommendation_component(p_id uuid, p_component text, p_value jsonb)`
+- `update_saved_place_component(p_id uuid, p_component text, p_value jsonb)`
+
+Use SQL column names as components. Recommendations support `trip_name`, both
+dates, `destinations`, all eight `*_score` columns and all eight category JSON
+arrays. Saved places support `country` and the whole `place` object. Each call
+replaces one column, validates its value and returns the updated row as JSON.
+Private component-value helpers follow the Form mutator pattern. Name edits use
+`available_trip_name`, excluding the recommendation being renamed.
+
+IDs and ownership cannot be edited. Recommendation creation/access timestamps
+and snapshot version are not exposed by the mutator. Edits leave LRU recency and
+the current Form unchanged. Missing or foreign-owned rows raise `P0002`;
+unauthenticated calls are denied. Direct table writes remain revoked.
+
+`tests/database/trip-name-uniqueness.test.mjs` tests the follow-up migration,
+including every mutable column, validation failures, ownership and unchanged
+metadata; the original storage tests continue to cover the initial migration.
 
 ## Verification
 

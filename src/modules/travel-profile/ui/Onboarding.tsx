@@ -80,6 +80,7 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
   const [submitError, setSubmitError] = useState("");
   const [sessionLost, setSessionLost] = useState(false);
   const [saved, setSaved] = useState<SavedProfile | null>(null);
+  const [saveNotice, setSaveNotice] = useState<SavedProfile | null>(null);
   const [dirty, setDirty] = useState(false);
   const [draftStatus, setDraftStatus] = useState("Preparing your draft…");
   const [storageAvailable, setStorageAvailable] = useState(true);
@@ -268,6 +269,12 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
   }, [recovery]);
 
   useEffect(() => {
+    if (!saveNotice) return;
+    const timer = window.setTimeout(() => setSaveNotice(null), 5_000);
+    return () => window.clearTimeout(timer);
+  }, [saveNotice]);
+
+  useEffect(() => {
     if (!survey.ready || !dirty || recovery) return;
     const draft = prepareDraft(drafts.current, survey.profile, survey.step, survey.furthestStep);
     drafts.current.active = draft;
@@ -434,6 +441,7 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
         setStorageAvailable(false);
       }
       setSaved(confirmed);
+      setSaveNotice(confirmed);
       setSessionLost(false);
       setLoadError("");
       if (context.active?.revision === submitted.revision) {
@@ -496,6 +504,23 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
 
   return (
     <div className="site-shell">
+      <div role="status" aria-live="polite">
+        {saveNotice && (
+          <div className="trip-save-notice" key={saveNotice.updatedAt}>
+            <Icon name="check" size={20} />
+            <p>
+              Your trip has been saved as <em>{saveNotice.answers.tripName}</em>.
+            </p>
+            <button
+              type="button"
+              aria-label="Dismiss saved trip notification"
+              onClick={() => setSaveNotice(null)}
+            >
+              <Icon name="x" size={18} />
+            </button>
+          </div>
+        )}
+      </div>
       <div className="scenic-background" aria-hidden="true" />
       <a className="skip-link" href="#journey-start">
         Skip to your travel profile
