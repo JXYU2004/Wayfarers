@@ -437,6 +437,33 @@ test("throttled save retains drafts across refresh, then retries with duplicate 
   await expect(page.locator("#startingLocation")).toHaveValue("");
 });
 
+for (const dismissal of ["automatic", "manual"] as const) {
+  test(`saved trip notification uses the confirmed name and supports ${dismissal} dismissal`, async ({
+    page,
+  }) => {
+    const answers = { ...validProfile(), tripName: "Spring holiday (2)" };
+    await page.addInitScript(
+      ({ prefix, draft }) => localStorage.setItem(prefix + draft.revision, JSON.stringify(draft)),
+      { prefix: DRAFT_PREFIX, draft: unfinishedDraft() },
+    );
+    await page.route("**/api/trips", (route) =>
+      route.fulfill({
+        json: { profile: confirmedProfile(answers) },
+      }),
+    );
+    await page.goto("/");
+    await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
+    const notice = page.getByRole("status").filter({ hasText: "Your trip has been saved as" });
+    await expect(notice).toHaveText("Your trip has been saved as Spring holiday (2).");
+    await expect(notice.locator("em")).toHaveText(answers.tripName);
+    expect(await storedDrafts(page)).toEqual([]);
+    await noOverflow(page);
+    const close = page.getByRole("button", { name: "Dismiss saved trip notification" });
+    if (dismissal === "manual") await close.click();
+    await expect(close).toBeHidden({ timeout: 7_000 });
+  });
+}
+
 test("responsive layouts, keyboard controls and explanatory dialog", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop", "Widths are covered once across projects.");
   await start(page);
