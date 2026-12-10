@@ -163,43 +163,36 @@ test("trip naming after the additive migration", async (t) => {
   });
 
   await scenario(
-    "each supported recommendation column updates independently without touching LRU metadata",
+    "recommendation snapshot and result columns reject component updates",
     async () => {
-      let current = await recommendation(db, "Japan holiday");
-      const changes = {
-        trip_name: "Updated holiday",
-        departure_date: "2027-04-04",
-        return_date: "2027-04-12",
-        destinations: ["France"],
-        ...Object.fromEntries(
-          [
-            "nature",
-            "adventure",
-            "culture",
-            "food",
-            "shopping",
-            "photography",
-            "relaxation",
-            "hidden_gems",
-          ].map((key) => [`${key}_score`, 3]),
-        ),
-        ...Object.fromEntries(Object.keys(output.categories).map((key) => [key, []])),
-      };
+      const current = await recommendation(db, "Japan holiday");
       await db.exec("set local role authenticated");
-      for (const [column, value] of Object.entries(changes)) {
-        const updated = await mutate("recommendation", current.id, column, value);
-        assert.deepEqual(updated, { ...current, [column]: value });
-        current = updated;
+      for (const column of Object.keys(current).filter((key) => key !== "trip_name")) {
+        await rejected(
+          () => mutate("recommendation", current.id, column, current[column]),
+          "22023",
+        );
       }
-      const place = output.categories.culture_and_heritage[0];
-      const updated = await mutate("recommendation", current.id, "culture_and_heritage", [place]);
-      assert.deepEqual(updated, { ...current, culture_and_heritage: [place] });
-      const stored = (
-        await db.query("select to_jsonb(r) as result from public.recommendation r where id=$1", [
-          current.id,
-        ])
-      ).rows[0].result;
-      assert.deepEqual(stored, updated);
+    },
+  );
+
+  await scenario(
+    "the trigger protects historical content even from privileged updates",
+    async () => {
+      const current = await recommendation(db, "Japan holiday");
+      await rejected(
+        () =>
+          db.query("update public.recommendation set nature_score = 0 where id=$1", [current.id]),
+        "22023",
+      );
+      await rejected(
+        () =>
+          db.query(
+            "update public.recommendation set culture_and_heritage = '[]'::jsonb where id=$1",
+            [current.id],
+          ),
+        "22023",
+      );
     },
   );
 
@@ -253,11 +246,11 @@ test("trip naming after the additive migration", async (t) => {
         await rejected(() => mutate("recommendation", current.id, column, value), "22023");
       await rejected(
         () => mutate("recommendation", current.id, "destinations", ["Invented"]),
-        "23503",
+        "22023",
       );
       await rejected(
         () => mutate("recommendation", current.id, "return_date", "2027-01-01"),
-        "23514",
+        "22023",
       );
       const stored = (
         await db.query("select to_jsonb(r) as result from public.recommendation r where id=$1", [
