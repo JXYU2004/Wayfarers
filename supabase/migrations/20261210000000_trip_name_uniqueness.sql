@@ -270,41 +270,11 @@ $$;
 create function wayfarers_private.recommendation_component_value(p_component text, p_value jsonb)
 returns jsonb
 language plpgsql security invoker set search_path = pg_catalog, pg_temp as $$
-declare
-  interest_key text;
-  place jsonb;
 begin
-  if p_component in ('trip_name', 'departure_date', 'return_date', 'destinations') then
-    perform wayfarers_private.form_component_value(
-      case p_component when 'trip_name' then 'tripName' when 'departure_date' then 'departureDate'
-        when 'return_date' then 'returnDate' else 'destinations' end, p_value);
-    if p_component = 'destinations' and exists (
-      select 1 from jsonb_array_elements_text(p_value) d(country)
-      where not exists (select 1 from public.country c where c.country = d.country)
-    ) then
-      raise exception using errcode = '23503', message = 'Snapshot destinations must use catalogue countries';
-    end if;
-  elsif p_component = any(array[
-    'nature_score','adventure_score','culture_score','food_score','shopping_score',
-    'photography_score','relaxation_score','hidden_gems_score'
-  ]) then
-    interest_key := case p_component when 'hidden_gems_score' then 'hiddenGems'
-      else replace(p_component, '_score', '') end;
-    return to_jsonb(wayfarers_private.form_component_value('interests.' || interest_key, p_value)::int);
-  elsif p_component = any(array[
-    'nature_and_scenery','food_and_drinks','culture_and_heritage','attractions_and_sightseeing',
-    'adventure_and_activities','shopping_and_entertainment','relaxation_and_leisure',
-    'hidden_gems_and_local_experiences'
-  ]) then
-    if jsonb_typeof(p_value) is distinct from 'array' then
-      raise exception using errcode = '22023', message = 'Recommendation categories must be arrays';
-    end if;
-    for place in select value from jsonb_array_elements(p_value) loop
-      perform wayfarers_private.validate_recommendation_place(place);
-    end loop;
-  else
+  if p_component is distinct from 'trip_name' then
     raise exception using errcode = '22023', message = 'Unsupported recommendation component';
   end if;
+  perform wayfarers_private.form_component_value('tripName', p_value);
   return p_value;
 end;
 $$;
@@ -327,14 +297,14 @@ begin
 end;
 $$;
 
--- Content edits are now supported; identity and creation metadata remain protected.
+-- Only the display name and managed access time may change; historical content stays immutable.
 create or replace function wayfarers_private.preserve_recommendation_snapshot()
 returns trigger
 language plpgsql security invoker set search_path = pg_catalog, pg_temp as $$
 begin
-  if row(new.id, new.user_id, new.created_at, new.snapshot_version) is distinct from
-     row(old.id, old.user_id, old.created_at, old.snapshot_version) then
-    raise exception using errcode = '22023', message = 'Recommendation identity and creation metadata are immutable';
+  if (to_jsonb(new) - array['trip_name', 'last_accessed_at']) is distinct from
+     (to_jsonb(old) - array['trip_name', 'last_accessed_at']) then
+    raise exception using errcode = '22023', message = 'Recommendation snapshots and generated content are immutable';
   end if;
   return new;
 end;

@@ -49,9 +49,9 @@ must be unique per owner. Form saves and name edits choose the first available
 name against all retained recommendations, using ` (2)`, ` (3)`, etc. This does
 not reserve names for pending generation. `snapshot_version = 1` identifies this exact
 country/date/eight-score snapshot definition; unsupported versions are rejected.
-The UPDATE trigger preserves identity, creation time and snapshot version.
-Explicit component mutators can edit snapshot fields and generated content;
-only loading a chosen result updates its access timestamp.
+The UPDATE trigger preserves identity, creation time, snapshot version, comparison
+inputs and generated content. Only the display name and managed access timestamp
+may change; only loading a chosen result updates its access timestamp.
 
 ## Three-set LRU retention
 
@@ -188,9 +188,9 @@ The follow-up migration adds authenticated-owner RPCs for future UI features:
 - `update_recommendation_component(p_id uuid, p_component text, p_value jsonb)`
 - `update_saved_place_component(p_id uuid, p_component text, p_value jsonb)`
 
-Use SQL column names as components. Recommendations support `trip_name`, both
-dates, `destinations`, all eight `*_score` columns and all eight category JSON
-arrays. Saved places support `country` and the whole `place` object. Each call
+Use SQL column names as components. Recommendations support only `trip_name`;
+comparison snapshots and category JSON remain immutable. Saved places support
+`country` and the whole `place` object. Each call
 replaces one column, validates its value and returns the updated row as JSON.
 Private component-value helpers follow the Form mutator pattern. Name edits use
 `available_trip_name`, excluding the recommendation being renamed.
