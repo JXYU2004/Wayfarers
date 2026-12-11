@@ -27,13 +27,13 @@ All 40 recommendations remain Japan examples regardless of the user's actual des
 
 ## Future backend connection
 
-`src/app/recommendations/page.tsx` passes `mockRecommendations` into `RecommendationExperience`. Stage 2.4's storage, Stage 2.5.1's context selector and Stage 2.5.2's newest-result/current-request APIs are implemented, but they are not connected to this page. Remaining work covers historical-context handoff, protected generation and the automatic save-to-recommendations journey. Keep model calls separate from the presentation components.
+`src/app/recommendations/page.tsx` passes `mockRecommendations` into `RecommendationExperience`. Stage 2.4's storage, Stage 2.5.1's context selector and Stage 2.5.2's newest-result/current-request APIs are implemented, but they are not connected to this page. Remaining work covers protected generation and the automatic save-to-recommendations journey. Keep model calls separate from the presentation components.
 
 The public frontend contracts live in `src/types/recommendations.ts`. Keep the eight category IDs and existing cards stable when mapping future generated results into `PlaceRecommendation[]`. Replace the sample notice when real results are available. Issue #36 adds only the quota table; enforcement and application integration belong to the later stages below.
 
 ## AI integration roadmap
 
-Planning began on 6 December 2026. Stages 2.1–2.3 are implemented: the AI contract and four experiment profiles, the standalone Gemini provider/terminal runner and saved-profile dashboard preferences. See the [runner guide](gemini-runner.md), [original live evaluation](gemini-evaluation.md) and [optimisation evaluation](gemini-optimisation-evaluation.md) for the completed experiment and its quality limitations. Stage 2.4's storage/LRU operations and Stage 2.5.1's [context comparison](snapshot-comparison-policy.md) are also implemented. Stage 2.5.2 supplies newest-completed reads (#44) and saved-change/work resolution (#45); historical-context handoff (#46) remains unfinished. Issue #36 supplies only the quota schema. Generation/token enforcement (2.5.3) and the automatic experience (2.6) remain planned. Repository completion does not establish that migrations have been applied to an existing database.
+Planning began on 6 December 2026. Stages 2.1–2.3 are implemented: the AI contract and four experiment profiles, the standalone Gemini provider/terminal runner and saved-profile dashboard preferences. See the [runner guide](gemini-runner.md), [original live evaluation](gemini-evaluation.md) and [optimisation evaluation](gemini-optimisation-evaluation.md) for the completed experiment and its quality limitations. Stage 2.4's storage/LRU operations and Stage 2.5.1's [context comparison](snapshot-comparison-policy.md) are also implemented. Stage 2.5.2 supplies newest-completed reads (#44), saved-change/work resolution (#45) and server-only historical-context preparation and handoff (#46). Issue #36 supplies only the quota schema. Generation/token enforcement (2.5.3) and the automatic experience (2.6) remain planned. Repository completion does not establish that migrations have been applied to an existing database.
 
 Stage 2 gives travellers personalised **recommendation inspiration**: places to consider and reasons they might enjoy them. It does not yet create a scheduled itinerary, routes or bookings. Suggestions should still refer to real places within the requested destinations; the experiment must evaluate accuracy as well as presentation.
 
@@ -248,7 +248,7 @@ The agreed two-table scope also includes owner-scoped bookmark storage: `save_my
 
 **Dependencies:** Stage 2.4.1 generation records, owner-scoped load/save operations and completed-generation state. LRU can be implemented and tested with stored fixtures; it does not require the Stage 2.5 endpoint or live Gemini calls.
 
-The [database implementation](../database/recommendation-storage.md) uses stable recommendation UUIDs, a separate owner index, versioned immutable snapshots, owner-serialized eviction and an access-touching owner load. Its trusted-only writer atomically saves completed content with LRU eviction. Stage 2.4 retains the recommendation/bookmark table pair; #45 separately adds request lifecycle metadata. Bookmarks remain independent of eviction. Stage 2.5.2 now wraps newest-result reads and current-request resolution. Historical-context handoff remains #46 work; generation admission and quota handling remain Stage 2.5.3 work. The original storage migration was edited in place; read/request changes use forward migrations. These implementation statements do not establish deployment to an existing database.
+The [database implementation](../database/recommendation-storage.md) uses stable recommendation UUIDs, a separate owner index, versioned immutable snapshots, owner-serialized eviction and an access-touching owner load. Its trusted-only writer atomically saves completed content with LRU eviction. Stage 2.4 retains the recommendation/bookmark table pair; #45 separately adds request lifecycle metadata. Bookmarks remain independent of eviction. Stage 2.5.2 now wraps newest-result reads, current-request resolution and historical-context preparation. Generation admission and quota handling remain Stage 2.5.3 work. The original storage migration was edited in place; read/request changes use forward migrations. These implementation statements do not establish deployment to an existing database.
 
 Retain at most **three completed recommendation sets per Auth user**. This is a storage-retention rule, not a limit of three Gemini calls. In-progress work and the accounting needed to settle it must not be evicted as completed recommendation sets.
 
@@ -264,7 +264,7 @@ Retain at most **three completed recommendation sets per Auth user**. This is a 
 
 **Dependencies:** Stages 2.2 and 2.4, plus the quota table from [issue #36](https://github.com/JXYU2004/Wayfarers/issues/36). Issue #36 remains limited to table setup. Complete all three parts below before Stage 2.6 enables automatic requests. Stage 2.3's frontend changes are not required to test this backend.
 
-**Current status:** Stage 2.5.1 is implemented and tested offline. Stage 2.5.2 implements newest-completed reads (#44), saved-change tracking and current-request resolution (#45). Historical-context handoff (#46), admitted generation and runtime quota accounting remain unimplemented. The dashboard still uses sample places.
+**Current status:** Stage 2.5.1 is implemented and tested offline. Stage 2.5.2 implements newest-completed reads (#44), saved-change tracking and current-request resolution (#45), and historical-context preparation and handoff (#46). Admitted generation and runtime quota accounting remain unimplemented. The dashboard still uses sample places.
 
 Keep generation separate from `POST /api/trips`: an AI failure must not undo a successful profile save. Reuse the public travel-profile server interface instead of importing its private storage implementation.
 
@@ -276,13 +276,13 @@ The [comparison policy](snapshot-comparison-policy.md) is the reference for form
 
 This replaces the earlier separate date-overlap/preference-threshold proposal. It selects context for a new call, even for a perfect snapshot match. It does not authorize unchanged historical-result reuse, fingerprint a full request or identify in-progress work. Trip name, starred-interest order and profile fields outside the snapshot do not affect the score. Historical snapshots stay immutable and context selection does not touch LRU recency.
 
-**Verification:** `npm test -- tests/unit/recommendation-comparison.test.ts` covers 79 cases: calibration examples, hard limits, score boundaries, country-set ordering, invalid/unsupported snapshots, UTC dates, deterministic selection and unchanged inputs. The function is not yet wired into application requests.
+**Verification:** `npm test -- tests/unit/recommendation-comparison.test.ts` covers 79 cases: calibration examples, hard limits, score boundaries, country-set ordering, invalid/unsupported snapshots, UTC dates, deterministic selection and unchanged inputs. The comparator is now called by #46’s server-only context loader; connecting preparation to live generation remains Stage 2.5.3 work.
 
 ### 2.5.2: Resolve existing results and work for the authenticated owner
 
 **Dependencies:** Stages 2.4.1, 2.4.2 and 2.5.1, plus the existing authenticated saved-profile retrieval interface. This part needs stored-result lookup, access tracking and comparison; live generation and token reservations are connected in Stage 2.5.3.
 
-**Status:** Partially implemented. #44 supplies newest-completed metadata/content reads; see the [read contract](../database/recommendation-storage.md#newest-completed-read-api-stage-252-44). #45 adds the Form request pointer, atomic full/selective-save tracking and `POST /api/recommendations/resolve` with missing-profile, generation-required, in-progress and ready outcomes; see the [request contract](recommendation-requests.md). Historical-context selection/reconstruction for generation (#46) remains planned. Live pending/completed work will be recorded by Stage 2.5.3; #45 verifies those states with fixtures.
+**Status:** Backend implementation complete. #44 supplies newest-completed metadata/content reads; see the [read contract](../database/recommendation-storage.md#newest-completed-read-api-stage-252-44). #45 adds the Form request pointer, atomic full/selective-save tracking and `POST /api/recommendations/resolve` with missing-profile, generation-required, in-progress and ready outcomes; see the [request contract](recommendation-requests.md). #46 adds request-checked Form retrieval, historical-context selection/reconstruction, a validated server-only handoff and a final request freshness check. Live pending/completed work will be recorded by Stage 2.5.3; #45 verifies those states with fixtures.
 
 Create the authenticated resolution path. Verify the user and retrieve their saved profile through the public travel-profile server interface. For dashboard opening, select the owner's retained completed generation with the greatest `created_at` (deterministic UUID tie-breaker) and load it for display, regardless of which retained set was last accessed. Return no completed set explicitly when none exists; a saved profile without a result can proceed to initial generation. Resolve any current saved-change request separately: displaying an older completed set does not fulfill a pending changed-profile request.
 
@@ -319,7 +319,7 @@ Return enough information to associate the decision with the **current saved-cha
 
 The same backend lookup must let Stage 2.6 distinguish returning owners with completed recommendations from verified owners without them. Local dirty-state management, default-entry routing and unchanged-save navigation are Stage 2.6 work; this step supplies their authenticated data and result resolution.
 
-#### Planned #46 preparation and handoff contract
+#### #46 preparation and handoff contract
 
 #46 reuses #44's newest-result display lookup and #45's current-request resolution. Only a current generation-required request needs historical context preparation; ready, in-progress, missing-profile and failure outcomes continue through their existing paths. Keep the current browser-facing `POST /api/recommendations/resolve` response schemas unchanged. The complete current survey and historical prompt material stay in a separate server-only preparation result for Stage 2.5.3.
 
@@ -340,6 +340,12 @@ This object is assembled in memory from existing data. It is not another databas
 Obtain or verify the authoritative Form JSON and request pointer as a matched pair, using short owner-serialized reads or an explicit request-ID recheck. If another save changes the pointer while profile/context preparation is in progress, discard the stale preparation and re-resolve, or return an explicit retryable failure. Never label a newer profile with an older request ID or relabel old context selection for a new request without recomputing. Cover this save-during-preparation case in tests. Stage 2.5.3 must independently recheck the current request and generation versions again when atomically admitting work, because a save can also occur after preparation returns. No transaction stays open across application preparation or Gemini calls.
 
 Context inspection/reconstruction does not touch LRU recency. If selection is evicted before its payload can be fetched, re-resolve available candidates and allow null context when none qualifies; a database failure remains a failure. Verify the internal contract and existing HTTP outcomes separately so full profile/context data cannot leak into the browser contract by accident.
+
+**Implementation:** `prepareHistoricalContext()` coordinates current-request resolution, request-checked Form loading, historical-context selection/retrieval and final freshness verification. `loadHistoricalContext()` compares the owner’s 0–3 retained snapshots and retrieves the selected response through `read_my_recommendation_context`. Eviction triggers reselection, with at most three attempts. The final handoff is validated through `preparedRecommendationSchema`.
+
+**Retry outcomes:** `request-changed` discards preparation when the current saved-change request changes; `context-changed` reports repeated eviction during context retrieval. These outcomes stop preparation. Caller handling remains to be connected in Stage 2.5.3.
+
+**Verification:** Unit tests cover selection, handoff validation, existing HTTP outcomes, eviction and simulated saves during preparation. Database tests verify ownership, Form-loader behaviour, unchanged LRU timestamps and exact reconstruction of all four evaluated sample responses. Existing #44/#45 PostgreSQL concurrency tests pass; concurrent PostgreSQL integration of the complete #46 preparation flow has not been tested.
 
 ### 2.5.3: Generate, account for tokens and persist safely
 

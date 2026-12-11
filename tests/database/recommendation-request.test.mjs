@@ -10,6 +10,7 @@ const additions = await Promise.all(
     "20261209010000_recommendation_storage.sql",
     "20261209020000_recommendation_reads.sql",
     "20261209030000_recommendation_requests.sql",
+    "20261211000000_form_preparation_loader.sql",
   ].map((name) => readFile(new URL(`../../supabase/migrations/${name}`, import.meta.url), "utf8")),
 );
 const output = JSON.parse(
@@ -24,7 +25,9 @@ const workB = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2";
 async function database(t, tracking = true) {
   const db = new PGlite();
   t.after(() => db.close());
-  await db.exec(bootstrap + [...migrations, ...additions.slice(0, tracking ? 4 : 3)].join("\n"));
+  await db.exec(
+    bootstrap + [...migrations, ...(tracking ? additions : additions.slice(0, 3))].join("\n"),
+  );
   return db;
 }
 async function role(db, name = "authenticated", userId = owner) {
@@ -62,17 +65,188 @@ async function record(db, requestId, status, workId, resultId = null) {
     )
   ).rows[0];
 }
-async function result(db, userId = owner) {
+async function result(db, userId = owner, response = output) {
   await role(db, "service_role");
   const { tripName, departureDate, returnDate, destinations, interests } = questionnaire();
   return (
     await db.query("select public.save_recommendation($1, $2::jsonb, $3::jsonb) as result", [
       userId,
       JSON.stringify({ tripName, departureDate, returnDate, destinations, interests }),
-      JSON.stringify(output),
+      JSON.stringify(response),
     ])
   ).rows[0].result;
 }
+
+test("context RPC round-trips all four sample JSON responses without changing stored rows or LRU", async (t) => {
+  const db = await database(t);
+  let firstId;
+  for (const name of ["baseline", "japan-adventure", "kyoto-relaxed", "singapore"]) {
+    const response = JSON.parse(
+      await readFile(
+        new URL(`../../docs/stage-2/results/2026-12-07-optimised/${name}.json`, import.meta.url),
+        "utf8",
+      ),
+    );
+    const saved = await result(db, owner, response);
+    firstId ??= saved.id;
+    await role(db);
+    const before = (
+      await db.query("select to_jsonb(r) as row from public.recommendation r order by id")
+    ).rows;
+    const loaded = (
+      await db.query("select public.read_my_recommendation_context($1) as result", [saved.id])
+    ).rows[0].result;
+    assert.equal(loaded.ownerId, owner);
+    assert.equal(loaded.context.generationId, saved.id);
+    assert.deepEqual(
+      loaded.context.response,
+      response,
+      `${name}: reconstructed JSON must equal inserted JSON`,
+    );
+    const answers = questionnaire();
+    assert.deepEqual(loaded.context.snapshot, {
+      snapshot_version: 1,
+      destinations: answers.destinations,
+      departure_date: answers.departureDate,
+      return_date: answers.returnDate,
+      ...Object.fromEntries(
+        Object.entries(answers.interests).map(([key, value]) => [
+          key === "hiddenGems" ? "hidden_gems_score" : `${key}_score`,
+          value,
+        ]),
+      ),
+    });
+    assert.deepEqual(
+      (await db.query("select to_jsonb(r) as row from public.recommendation r order by id")).rows,
+      before,
+    );
+  }
+  // Four insertions evict the first set; context reads must not keep it alive.
+  assert.equal(
+    (await db.query("select public.read_my_recommendation_context($1) as result", [firstId]))
+      .rows[0].result,
+    null,
+  );
+  assert.equal(
+    (await db.query("select count(*) from public.recommendation_request")).rows[0].count,
+    0,
+  );
+});
+
+test("context reads enforce owner isolation and authenticated-only execution", async (t) => {
+  const db = await database(t);
+  const saved = await result(db);
+  await role(db, "authenticated", stranger);
+  assert.equal(
+    (await db.query("select public.read_my_recommendation_context($1) as result", [saved.id]))
+      .rows[0].result,
+    null,
+  );
+  assert.equal((await db.query("select id from public.recommendation")).rows.length, 0);
+  await role(db, "authenticated", "");
+  await assert.rejects(db.query("select public.read_my_recommendation_context($1)", [saved.id]), {
+    code: "42501",
+  });
+  for (const name of ["anon", "service_role"]) {
+    await role(db, name);
+    await assert.rejects(db.query("select public.read_my_recommendation_context($1)", [saved.id]), {
+      code: "42501",
+    });
+  }
+});
+
+test("Form loaders preserve the response, saved answers and request while recording activity", async (t) => {
+  const db = await database(t);
+  const saved = await save(db);
+  const id = await pointer(db);
+  const expected = {
+    user_id: owner,
+    json: saved.json,
+    created_at: saved.created_at,
+    updated_at: saved.updated_at,
+  };
+  for (const [sql, params] of [
+    ["select public.load_my_form() as profile", []],
+    ["select public.load_my_form_for_preparation($1) as profile", [id]],
+  ]) {
+    await db.exec("reset role; update public.form set last_active_at = now() - interval '1 day'");
+    await role(db);
+    const loaded = (await db.query(sql, params)).rows[0].profile;
+    assert.deepEqual(
+      {
+        ...loaded,
+        created_at: new Date(loaded.created_at),
+        updated_at: new Date(loaded.updated_at),
+      },
+      expected,
+    );
+    assert.equal(await pointer(db), id);
+    assert.equal(
+      (
+        await db.query(
+          "select last_active_at > now() - interval '1 minute' as active from public.form",
+        )
+      ).rows[0].active,
+      true,
+    );
+  }
+});
+
+test("preparation rejects a changed request and requires a non-null expected ID", async (t) => {
+  const db = await database(t);
+  await save(db);
+  const original = (await resolve(db)).requestId;
+  await save(db, questionnaire({ budget: "premium" }));
+  const current = await pointer(db);
+  const before = (await db.query("select to_jsonb(f) as row from public.form f")).rows;
+  await assert.rejects(db.query("select public.load_my_form_for_preparation($1)", [original]), {
+    code: "40001",
+  });
+  // A failed check rolls back the helper's activity update too.
+  assert.deepEqual((await db.query("select to_jsonb(f) as row from public.form f")).rows, before);
+  await assert.rejects(db.query("select public.load_my_form_for_preparation(null)"), {
+    code: "22023",
+  });
+  const loaded = (
+    await db.query("select public.load_my_form_for_preparation($1) as profile", [current])
+  ).rows[0].profile;
+  assert.equal(loaded.json.budget, "premium");
+});
+
+test("Form preparation remains owner-scoped and its shared helper is private", async (t) => {
+  const db = await database(t);
+  await save(db);
+  const id = await pointer(db);
+  await role(db, "authenticated", stranger);
+  assert.equal((await db.query("select public.load_my_form() as profile")).rows[0].profile, null);
+  assert.equal(
+    (await db.query("select public.load_my_form_for_preparation($1) as profile", [id])).rows[0]
+      .profile,
+    null,
+  );
+  await save(db, questionnaire({ tripName: "Other trip" }), stranger);
+  await assert.rejects(db.query("select public.load_my_form_for_preparation($1)", [id]), {
+    code: "40001",
+  });
+  for (const name of ["anon", "authenticated", "service_role"]) {
+    await role(db, name);
+    await assert.rejects(db.query("select wayfarers_private.load_form_helper()"), {
+      code: "42501",
+    });
+    if (name !== "authenticated") {
+      await assert.rejects(db.query("select public.load_my_form_for_preparation($1)", [id]), {
+        code: "42501",
+      });
+    }
+  }
+  for (const userId of ["", "33333333-3333-4333-8333-333333333333"]) {
+    await role(db, "authenticated", userId);
+    await assert.rejects(db.query("select public.load_my_form()"), { code: "42501" });
+    await assert.rejects(db.query("select public.load_my_form_for_preparation($1)", [id]), {
+      code: "42501",
+    });
+  }
+});
 
 test("full and selective saves track actual normalized changes and roll back failed saves", async (t) => {
   const db = await database(t);
