@@ -74,9 +74,9 @@ recommendation snapshots.
 does not complete the current request. Browser navigation and dirty flags remain
 Stage 2.6 work; only the current request's completion may clear its dirty flag.
 
-## Planned #46 generation preparation
+## Legacy #46 generation preparation
 
-#46 will add a separate server-only handoff for generation-required work while
+#46 implemented a separate server-only handoff for generation-required work while
 preserving the existing HTTP response schemas above. It carries `kind`, the current
 `requestId`, its complete validated `profile`, and required `context`: null or an
 object with `generationId`, the immutable versioned `snapshot`, and the validated
@@ -84,13 +84,19 @@ historical `response`. This is an in-memory preparation object, not another
 persisted survey copy or a browser payload. Ready/in-progress paths keep their
 existing behavior and do not need context selection.
 
+This historical handoff is retained as legacy code under the
+[fresh-generation decision](fresh-generation-decision.md). The fresh coordinator
+will skip `prepareHistoricalContext()` and `loadHistoricalContext()`, but reuse
+`loadTravelProfileForPreparation(requestId)` independently to load the matching
+current Form. #44/#45 reads and resolution remain active building blocks.
+
 The profile and request ID must be obtained or verified together. A save during
 preparation requires re-resolution or an explicit retryable failure; it must not
 mix a newer profile with an older request ID. Stage 2.5.3 rechecks the current
 pointer and generation versions at atomic admission, even after a valid handoff.
-See the [full handoff contract](stage-2-recommendations.md#planned-46-preparation-and-handoff-contract)
-for fields, owner/eviction behavior and tests. This preparation is not implemented
-by #45.
+See the [legacy handoff contract](stage-2-recommendations.md#46-preparation-and-handoff-contract)
+for fields, owner/eviction behavior and tests. This preparation was implemented
+separately from #45; the consistency checks still apply to fresh generation.
 
 ## Trusted lifecycle interface
 
@@ -116,8 +122,8 @@ tokens. Stage 2.5.3 must recheck/claim work and reserve tokens atomically, using
 Form-owner then recommendation-owner lock order before persistence/settlement.
 The request's current work pointer is not a token ledger; accounting/attempt
 history and interrupted-work recovery remain Stage 2.5.3 responsibilities. This
-issue makes no Gemini calls and performs no quota mutations. #46 still supplies
-historical prompt-context selection/handoff.
+issue makes no Gemini calls and performs no quota mutations. #46's historical
+prompt-context selection/handoff remains implemented as legacy code.
 
 ## Verification
 

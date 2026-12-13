@@ -156,8 +156,11 @@ execute permission on the owner-scoped bookmark save/delete functions.
 This migration does not add application API endpoints,
 similarity scoring, selection persistence, token enforcement or UI controls.
 Stage 2.5.1 now supplies a separate offline context selector, and Stage 2.5.2 supplies
-authenticated newest-result reads. Historical candidate retrieval and selected-context
-response reconstruction/handoff remain separate Stage 2.5.2 work.
+authenticated newest-result reads and current-request resolution. Historical candidate
+retrieval and selected-context reconstruction/handoff are implemented as #46 and
+retained as legacy code. The [fresh-generation path](../stage-2/fresh-generation-decision.md)
+will skip historical context while continuing to populate all existing snapshot fields
+through the unchanged `save_recommendation()` operation.
 
 Deleting an Auth user cascades to both tables. The Auth foreign keys match Form's
 `ON DELETE CASCADE` with default `ON UPDATE NO ACTION`: updates to profile answers
@@ -178,8 +181,9 @@ trip name is preserved alongside it. Stage 2.5.1's separate comparator implement
 the agreed context-selection formulas over this snapshot. Even a perfect match
 only selects historical context; it does not prove that the full request is the
 same. #45 implements saved-change identity and pending/completed lookup separately
-from payload storage; context handoff and admitted generation remain #46/Stage 2.5.3
-work. The full 24-field Gemini input remains unchanged.
+from payload storage. The comparator and implemented #46 context handoff remain
+legacy code; admitted generation remains Stage 2.5.3 work. The full 24-field Gemini
+input and database snapshot insertion remain unchanged.
 
 | Requirement | Implementation and verification |
 | --- | --- |
@@ -227,7 +231,8 @@ token accounting. #45 defines the guarded, service-only work/result association
 interface and verifies it with fixtures; browser callers cannot claim completion
 or attach arbitrary results. See the [request guide](../stage-2/recommendation-requests.md)
 for the migration, full API/version/lifecycle contract and focused checks. #46's
-historical context selection/handoff remains unimplemented.
+historical context selection/handoff is implemented and retained as legacy code;
+its request-checked Form loader remains reusable for fresh generation.
 
 ## Newest-completed read API (Stage 2.5.2, #44)
 
