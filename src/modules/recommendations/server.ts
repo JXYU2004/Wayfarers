@@ -8,7 +8,9 @@ import type { RecommendationResponse } from "./contract";
 import { prepareRecommendationRequest } from "./request";
 
 const TIMEOUT_MS = 60_000;
-const MAX_OUTPUT_TOKENS = 8_192;
+export const MAX_OUTPUT_TOKENS = 4_096;
+// Convert once so token counting can reuse the same schema as generation.
+const responseJsonSchema = z.toJSONSchema(recommendationResponseSchema);
 const usageFields = [
   "promptTokenCount",
   "candidatesTokenCount",
@@ -27,6 +29,7 @@ export type RecommendationErrorCode =
   | "network"
   | "provider"
   | "timeout"
+  | "invalid-token-count"
   | "empty-response"
   | "blocked-response"
   | "truncated-response"
@@ -133,6 +136,53 @@ function safeError(error: unknown): RecommendationGenerationError {
   );
 }
 
+/** Count a prepared request before admission; no generation or quota mutation. */
+export async function countRecommendationInputTokens(
+  request: ReturnType<typeof prepareRecommendationRequest>,
+): Promise<number> {
+  const { apiKey, model } = configuration();
+  try {
+    // Google's countTokens is free and does not generate output or spend the user's allowance.
+    // REST accepts the full request; the installed Developer API SDK counter rejects
+    // system instructions and generation config. Include the same schema as generation.
+    const response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:countTokens`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+        cache: "no-store",
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+        body: JSON.stringify({
+          generateContentRequest: {
+            model: `models/${model}`,
+            contents: [{ role: "user", parts: [{ text: request.input }] }],
+            systemInstruction: { parts: [{ text: request.instructions }] },
+            generationConfig: {
+              responseMimeType: "application/json",
+              responseJsonSchema,
+              candidateCount: 1,
+              maxOutputTokens: MAX_OUTPUT_TOKENS,
+            },
+          },
+        }),
+      },
+    );
+    if (!response.ok)
+      throw new ApiError({ status: response.status, message: "Token counting failed" });
+    const count = z
+      .object({ totalTokens: z.number().int().positive() })
+      .safeParse(await response.json());
+    if (!count.success)
+      throw new RecommendationGenerationError(
+        "invalid-token-count",
+        "Gemini did not return a valid input-token count. Generation cannot proceed.",
+      );
+    return count.data.totalTokens;
+  } catch (error) {
+    throw safeError(error);
+  }
+}
+
 const blockedReasons = new Set([
   FinishReason.SAFETY,
   FinishReason.RECITATION,
@@ -179,7 +229,7 @@ export async function generateRecommendations(
         config: {
           systemInstruction: instructions,
           responseMimeType: "application/json",
-          responseJsonSchema: z.toJSONSchema(recommendationResponseSchema),
+          responseJsonSchema,
           candidateCount: 1,
           maxOutputTokens: MAX_OUTPUT_TOKENS,
           automaticContinuation: false,

@@ -22,7 +22,7 @@ The [complete profile request example](stage-1/personalisation-example.json) acc
 
 | Guide                                                                      | Covers                                                                                                                                        |
 | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| [Place discovery and AI plan](stage-2/stage-2-recommendations.md)          | Current dashboard and Stage 2.1–2.6 roadmap; storage, reads, resolution and preparation are implemented; historical context is legacy, while fresh generation/token enforcement and automatic browser flow remain planned. |
+| [Place discovery and AI plan](stage-2/stage-2-recommendations.md)          | Current dashboard and Stage 2.1–2.6 roadmap; storage, reads, resolution and preparation are implemented; historical context is legacy; backend generation/token enforcement is implemented, while automatic browser flow remains planned. |
 | [Fresh-generation decision](stage-2/fresh-generation-decision.md) | Current-form-only generation direction; retained legacy comparator, historical preparation and unchanged database snapshot insertion. |
 | [Recommendation requests](stage-2/recommendation-requests.md) | Implemented #45 Form request pointer, atomic change tracking, current-request API, version compatibility and trusted lifecycle contract. |
 | [Snapshot comparison policy](stage-2/snapshot-comparison-policy.md)      | Legacy Stage 2.5.1 context selector, scoring formulas, calibration cases and offline tests; retained unchanged for future improvements. |

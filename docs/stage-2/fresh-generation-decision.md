@@ -35,12 +35,3 @@ for the resolved request; its consistency check does not depend on historical
 context. The historical coordinator, context loader, comparator and context-only
 reconstruction RPC will not be called by the fresh generation path. Existing
 legacy tests remain; only tests created for the rolled-back experiments were removed.
-
-## Remaining Stage 2.5.3 work
-
-Saved-change resolution, profile/request consistency checks, full input-token
-budgeting, atomic admission and reservations, the 4,096-token output ceiling,
-result persistence/LRU and usage settlement remain required. An unchanged save
-or duplicate caller may reuse work for the same saved-change identity; a similar
-historical profile does not fulfill a new saved change. Existing recommendation
-storage, ownership and retention behaviour remain in place.
