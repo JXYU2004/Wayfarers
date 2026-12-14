@@ -19,10 +19,12 @@ export function RecommendationDashboard({
   recommendations,
   preferences,
   profileNotice,
+  requestNotice,
 }: {
   recommendations: PlaceRecommendation[];
   preferences: RecommendationPreferences;
   profileNotice?: { message: string; onRetry?: () => void };
+  requestNotice?: { message: string; onRetry?: () => void };
 }) {
   const categories = useMemo(
     () => orderCategories(preferences.favourites, preferences.scores),
@@ -217,6 +219,27 @@ export function RecommendationDashboard({
                 {profileNotice.onRetry && (
                   <button type="button" onClick={profileNotice.onRetry}>
                     Retry loading profile
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {requestNotice && (
+          <div
+            role="region"
+            aria-label="Saved recommendation status"
+            className={`${styles.previewNote} ${styles.profileNotice}`}
+          >
+            <Icon name="info" size={17} />
+            <div>
+              <p role="status">{requestNotice.message}</p>
+              <div className={styles.noticeActions}>
+                <Link href={tripPreferencesHref}>Trip preferences</Link>
+                {requestNotice.onRetry && (
+                  <button type="button" onClick={requestNotice.onRetry}>
+                    Retry checking recommendations
                   </button>
                 )}
               </div>

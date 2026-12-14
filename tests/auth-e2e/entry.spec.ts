@@ -79,8 +79,13 @@ function draftFor(profile: SavedProfile, tripName = profile.answers.tripName) {
 }
 async function inspectionOnly(page: Page) {
   const before = await state(page);
-  const requests: string[] = [];
-  page.on("request", (request) => requests.push(new URL(request.url()).pathname));
+  const requests: { path: string; page: string }[] = [];
+  page.on("request", (request) =>
+    requests.push({
+      path: new URL(request.url()).pathname,
+      page: new URL(request.frame().url()).pathname,
+    }),
+  );
   return async () => {
     const after = await state(page);
     expect(after.attempts).toBe(before.attempts);
@@ -89,13 +94,19 @@ async function inspectionOnly(page: Page) {
     expect(after.recommendations).toEqual(before.recommendations);
     const calls = after.rpcCalls.slice(before.rpcCalls.length);
     expect(
-      calls.every(({ name }) => ["read_my_latest_recommendation", "load_my_form"].includes(name)),
+      calls.every(({ name }) =>
+        ["read_my_latest_recommendation", "load_my_form", "resolve_my_recommendation"].includes(
+          name,
+        ),
+      ),
     ).toBe(true);
     for (const call of calls.filter(({ name }) => name === "read_my_latest_recommendation"))
       expect(call.params).toEqual({ p_load_content: false });
     expect(
-      requests.filter((path) =>
-        /\/api\/recommendations\/(?:generate|resolve|latest\/content)/.test(path),
+      requests.filter(
+        ({ path, page }) =>
+          /\/api\/recommendations\/(?:generate|latest\/content)/.test(path) ||
+          (path === "/api/recommendations/resolve" && page !== "/recommendations"),
       ),
     ).toEqual([]);
   };

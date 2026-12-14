@@ -23,6 +23,8 @@ import {
 import { BrowserSessionLostError } from "@/lib/supabase/errors";
 import { tripPreferencesHref } from "@/lib/navigation";
 import { recommendationSummarySchema } from "@/modules/recommendations/read-contract";
+import { markRecommendationRequestForResolution } from "@/lib/recommendations/request-state";
+import { useTripSaveNotice } from "@/components/TripSaveNotice";
 
 import {
   baselineChanged,
@@ -93,6 +95,7 @@ export function Onboarding({
   explicitEdit: boolean;
 }) {
   const router = useRouter();
+  const notifySavedTrip = useTripSaveNotice();
   const [survey, setSurvey] = useState<SurveyState>({
     profile: defaultProfile,
     step: 0,
@@ -105,7 +108,6 @@ export function Onboarding({
   const [submitError, setSubmitError] = useState("");
   const [sessionLost, setSessionLost] = useState(false);
   const [saved, setSaved] = useState<SavedProfile | null>(null);
-  const [saveNotice, setSaveNotice] = useState<SavedProfile | null>(null);
   const [dirty, setDirty] = useState(false);
   const [draftStatus, setDraftStatus] = useState("Preparing your draft…");
   const [storageAvailable, setStorageAvailable] = useState(true);
@@ -316,12 +318,6 @@ export function Onboarding({
   }, [recovery]);
 
   useEffect(() => {
-    if (!saveNotice) return;
-    const timer = window.setTimeout(() => setSaveNotice(null), 5_000);
-    return () => window.clearTimeout(timer);
-  }, [saveNotice]);
-
-  useEffect(() => {
     if (!survey.ready || !dirty || recovery) return;
     const draft = prepareDraft(drafts.current, survey.profile, survey.step, survey.furthestStep);
     drafts.current.active = draft;
@@ -488,7 +484,7 @@ export function Onboarding({
         setStorageAvailable(false);
       }
       setSaved(confirmed);
-      setSaveNotice(confirmed);
+      notifySavedTrip(confirmed.answers.tripName);
       setSessionLost(false);
       setLoadError("");
       if (context.active?.revision === submitted.revision) {
@@ -499,7 +495,8 @@ export function Onboarding({
         setDirty(false);
         setDraftStatus("Saved to your profile");
       }
-      requestAnimationFrame(() => headingRef.current?.focus());
+      markRecommendationRequestForResolution(confirmed.id);
+      router.push("/recommendations");
     } catch (error) {
       const lost = error instanceof BrowserSessionLostError;
       if (lost) initialIdentity.current = "lost";
@@ -551,23 +548,6 @@ export function Onboarding({
 
   return (
     <div className="site-shell">
-      <div role="status" aria-live="polite">
-        {saveNotice && (
-          <div className="trip-save-notice" key={saveNotice.updatedAt}>
-            <Icon name="check" size={20} />
-            <p>
-              Your trip has been saved as <em>{saveNotice.answers.tripName}</em>.
-            </p>
-            <button
-              type="button"
-              aria-label="Dismiss saved trip notification"
-              onClick={() => setSaveNotice(null)}
-            >
-              <Icon name="x" size={18} />
-            </button>
-          </div>
-        )}
-      </div>
       <div className="scenic-background" aria-hidden="true" />
       <a className="skip-link" href="#journey-start">
         Skip to your travel profile

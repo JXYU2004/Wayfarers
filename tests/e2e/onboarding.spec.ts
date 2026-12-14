@@ -401,6 +401,8 @@ test("throttled save retains drafts across refresh, then retries with duplicate 
   await page.unroute("**/api/trips");
   let requests = 0;
   await page.route("**/api/trips", async (route) => {
+    if (route.request().method() === "GET")
+      return route.fulfill({ json: { profile: confirmedProfile() } });
     requests++;
     expect(route.request().postDataJSON()).toEqual({
       profile: validProfile(),
@@ -416,25 +418,18 @@ test("throttled save retains drafts across refresh, then retries with duplicate 
   });
   await page.getByRole("button", { name: "Save travel profile", exact: true }).dblclick();
   await expect(page.getByRole("button", { name: "Saving profile…", exact: true })).toBeDisabled();
-  await expect(page.getByRole("heading", { name: "Your travel profile is ready." })).toBeVisible();
+  await expect(page).toHaveURL(/\/recommendations$/);
   expect(requests).toBe(1);
-  await expect(
-    page
-      .getByText(
-        "Your profile is saved in this browser. Clearing site data may delete your saved profile.",
-        { exact: true },
-      )
-      .first(),
-  ).toBeVisible();
+  await expect(page.getByText("Your trip has been saved as Spring holiday.")).toBeVisible();
   expect(await storedDrafts(page)).toEqual([]);
   await noOverflow(page);
   await page.screenshot({
     path: `test-results/${testInfo.project.name}-success.png`,
     fullPage: true,
   });
-  await page.getByRole("button", { name: "Reset answers", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Trip details" })).toBeVisible();
-  await expect(page.locator("#startingLocation")).toHaveValue("");
+  await expect(
+    page.getByRole("link", { name: "Wayfarers trip preferences", exact: true }),
+  ).toHaveAttribute("href", "/?edit=preferences");
 });
 
 for (const dismissal of ["automatic", "manual"] as const) {

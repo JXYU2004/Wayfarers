@@ -3,6 +3,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { createServerClient } from "@supabase/ssr";
 import { validProfile } from "../fixtures";
 import { latestDraft } from "../support/drafts";
+import { expectSaved } from "../support/saving";
 import { localTestDatabase, withLocalTestData } from "./support/test-data";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
@@ -69,9 +70,7 @@ test("real survey -> Next.js -> Supabase Auth -> factory -> PostgreSQL", async (
     const saved = (await response.json()).profile;
     expect(Object.keys(saved).sort()).toEqual(["answers", "createdAt", "id", "updatedAt"]);
     expect(saved.answers).toEqual(answers);
-    await expect(
-      page.getByRole("heading", { name: "Your travel profile is ready." }),
-    ).toBeVisible();
+    await expectSaved(page);
 
     const db = await browserClient(page);
     const claims = await db.auth.getClaims();

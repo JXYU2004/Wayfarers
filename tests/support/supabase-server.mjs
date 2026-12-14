@@ -19,6 +19,7 @@ let userUnavailable = false;
 let recommendationFailure = false;
 let recommendations = [];
 let rpcCalls = [];
+const resolutions = new Map();
 
 function session(user, lifetime = 3600) {
   const now = Math.floor(Date.now() / 1000);
@@ -110,12 +111,18 @@ const server = http.createServer(async (request, response) => {
     recommendationFailure = false;
     recommendations = [];
     rpcCalls = [];
+    resolutions.clear();
     return send(200, {});
   }
   if (url.pathname === "/__test/state")
     return send(200, { forms, users, attempts, refreshes, recommendations, rpcCalls });
   if (url.pathname === "/__test/recommendations") {
     recommendations = body.recommendations;
+    return send(200, {});
+  }
+  if (url.pathname === "/__test/resolution") {
+    // Explicit server classifications for handoff tests; no browser JSON comparison.
+    resolutions.set(body.ownerId, body.resolution);
     return send(200, {});
   }
   if (url.pathname === "/__test/expired-session") {
@@ -171,6 +178,15 @@ const server = http.createServer(async (request, response) => {
   }
   if (url.pathname.startsWith("/rest/v1/rpc/"))
     rpcCalls.push({ name: url.pathname.split("/").at(-1), params: body });
+  if (url.pathname === "/rest/v1/rpc/resolve_my_recommendation") {
+    const userId = identity(request);
+    if (!userId) return send(401, { code: "42501" });
+    if (!forms.some((form) => form.user_id === userId))
+      return send(200, { ownerId: userId, resolution: { kind: "missing-profile" } });
+    if (!resolutions.has(userId))
+      resolutions.set(userId, { kind: "generation-required", requestId: randomUUID() });
+    return send(200, { ownerId: userId, resolution: resolutions.get(userId) });
+  }
   if (url.pathname === "/rest/v1/rpc/read_my_latest_recommendation") {
     const userId = identity(request);
     if (!userId) return send(401, { code: "42501" });

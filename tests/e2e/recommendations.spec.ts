@@ -155,9 +155,8 @@ test("successful Stage 1 save clears its draft and supplies dashboard preference
   });
   await page.goto("/");
   await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Your travel profile is ready." })).toBeVisible();
+  await expect(page).toHaveURL(/\/recommendations$/);
   expect(await storedDrafts(page)).toEqual([]);
-  await page.goto("/recommendations");
   await expect(page.getByText("Your trip: Italy")).toBeVisible();
   await expect(page.getByText(/Your saved starred interests set the order/)).toBeVisible();
   expect(await storedDrafts(page)).toEqual([]);
