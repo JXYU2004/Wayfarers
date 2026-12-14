@@ -30,6 +30,11 @@ export const recommendationResolutionSchema = z.discriminatedUnion("kind", [
 ]);
 
 export type RecommendationStatus = z.infer<typeof recommendationStatusSchema>;
+export const ownedRecommendationStatusSchema = z.strictObject({
+  ownerId: z.uuid(),
+  resolution: recommendationStatusSchema,
+});
+export type OwnedRecommendationStatus = z.infer<typeof ownedRecommendationStatusSchema>;
 export type RecommendationResolution = z.infer<typeof recommendationResolutionSchema>;
 export type RecommendationResolutionResult<T> =
   | { kind: "resolved"; resolution: T }

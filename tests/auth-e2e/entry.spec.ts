@@ -1,7 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { SavedProfile } from "../../src/modules/travel-profile/contract";
-import { unfinishedDraft, validProfile } from "../fixtures";
+import { unfinishedDraft } from "../fixtures";
 import { DRAFT_PREFIX, storedDrafts } from "../support/drafts";
+import { createSavedOwner as owner } from "../support/owners";
 
 const SERVICE = "http://127.0.0.1:54329";
 const EDITOR = "/?edit=preferences";
@@ -23,22 +24,6 @@ type FixtureState = {
 };
 async function state(page: Page): Promise<FixtureState> {
   return (await page.request.get(`${SERVICE}/__test/state`)).json();
-}
-async function owner(page: Page): Promise<SavedProfile> {
-  // Arrange an existing owner using only the local protocol fixture's signed JWT.
-  const session = await (await page.request.post(`${SERVICE}/auth/v1/signup`, { data: {} })).json();
-  await page.context().addCookies([
-    {
-      name: "sb-127-auth-token",
-      value: "base64-" + Buffer.from(JSON.stringify(session)).toString("base64url"),
-      domain: "127.0.0.1",
-      path: "/",
-      sameSite: "Lax",
-    },
-  ]);
-  const saved = await page.request.post("/api/trips", { data: { profile: validProfile() } });
-  expect(saved.status()).toBe(200);
-  return (await saved.json()).profile;
 }
 async function completed(page: Page, userId: string) {
   await page.request.post(`${SERVICE}/__test/recommendations`, {

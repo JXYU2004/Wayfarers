@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { TripSaveNoticeProvider } from "@/components/TripSaveNotice";
+import { RecommendationRequestProvider } from "@/components/recommendations/RecommendationRequestProvider";
 import "@fontsource/dm-sans/latin-400.css";
 import "@fontsource/dm-sans/latin-500.css";
 import "@fontsource/dm-sans/latin-600.css";
@@ -16,7 +17,9 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="en">
       <body>
-        <TripSaveNoticeProvider>{children}</TripSaveNoticeProvider>
+        <RecommendationRequestProvider>
+          <TripSaveNoticeProvider>{children}</TripSaveNoticeProvider>
+        </RecommendationRequestProvider>
       </body>
     </html>
   );

@@ -185,7 +185,15 @@ const server = http.createServer(async (request, response) => {
       return send(200, { ownerId: userId, resolution: { kind: "missing-profile" } });
     if (!resolutions.has(userId))
       resolutions.set(userId, { kind: "generation-required", requestId: randomUUID() });
-    return send(200, { ownerId: userId, resolution: resolutions.get(userId) });
+    const resolution = resolutions.get(userId);
+    if (resolution.kind === "ready" && !body.p_load_content) {
+      const { id, createdAt, tripName } = resolution.recommendation;
+      return send(200, {
+        ownerId: userId,
+        resolution: { ...resolution, recommendation: { id, createdAt, tripName } },
+      });
+    }
+    return send(200, { ownerId: userId, resolution });
   }
   if (url.pathname === "/rest/v1/rpc/read_my_latest_recommendation") {
     const userId = identity(request);

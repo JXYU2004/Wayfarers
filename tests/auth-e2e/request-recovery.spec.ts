@@ -1,0 +1,285 @@
+import { expect, test, type Page } from "@playwright/test";
+import response from "../../docs/stage-2/recommendation-example.json" with { type: "json" };
+import type { RecommendationResolution } from "../../src/modules/recommendations/resolution-contract";
+import { createSavedOwner } from "../support/owners";
+import { validProfile } from "../fixtures";
+
+const SERVICE = "http://127.0.0.1:54329";
+const prefix = "wayfarers:recommendation-request:v1:";
+const a = "11111111-1111-4111-8111-111111111111";
+const b = "22222222-2222-4222-8222-222222222222";
+const generation = "33333333-3333-4333-8333-333333333333";
+const ready: RecommendationResolution = {
+  kind: "ready",
+  requestId: a,
+  recommendation: {
+    id: generation,
+    createdAt: "2026-12-13T12:00:00Z",
+    tripName: "Earlier saved trip",
+    response,
+  },
+};
+const status = (page: Page) =>
+  page.getByRole("region", { name: "Saved recommendation status", exact: true });
+async function fixture(page: Page) {
+  return (await page.request.get(`${SERVICE}/__test/state`)).json();
+}
+async function resolution(page: Page, ownerId: string, value: RecommendationResolution) {
+  await page.request.post(`${SERVICE}/__test/resolution`, { data: { ownerId, resolution: value } });
+}
+async function stored(page: Page, ownerId: string) {
+  return page.evaluate((key) => JSON.parse(localStorage.getItem(key)!), prefix + ownerId);
+}
+async function delayedCompletion(page: Page) {
+  let release!: () => void;
+  let arrived!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const captured = new Promise<void>((resolve) => {
+    arrived = resolve;
+  });
+  let held = false;
+  await page.route("**/api/recommendations/resolve", async (route) => {
+    if (route.request().method() !== "POST" || held) return route.continue();
+    held = true;
+    const old = await route.fetch();
+    arrived();
+    await gate;
+    await route.fulfill({ response: old });
+  });
+  return { captured, release };
+}
+let forbidden: string[] = [];
+test.beforeEach(async ({ page }) => {
+  await page.request.post(`${SERVICE}/__test/reset`);
+  forbidden = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (/\/api\/recommendations\/(?:generate|latest\/content)/.test(path)) forbidden.push(path);
+  });
+});
+test.afterEach(async ({ page }) => {
+  expect(forbidden).toEqual([]);
+  expect(
+    (await fixture(page)).rpcCalls.every(({ name }: { name: string }) =>
+      [
+        "insert_or_update_form",
+        "load_my_form",
+        "read_my_latest_recommendation",
+        "resolve_my_recommendation",
+      ].includes(name),
+    ),
+  ).toBe(true);
+});
+
+test("a delayed old completion cannot fulfill a newer save confirmed on the server", async ({
+  page,
+}) => {
+  const owner = await createSavedOwner(page);
+  await resolution(page, owner.id, ready);
+  await page.goto("/recommendations");
+  await expect(status(page)).toContainText("Completed recommendations were found");
+  const old = await delayedCompletion(page);
+  try {
+    await page.reload();
+    await old.captured;
+    const saved = await page.request.post("/api/trips", {
+      data: { profile: { ...owner.answers, budget: "premium" } },
+    });
+    expect(saved.status()).toBe(200);
+    await resolution(page, owner.id, { kind: "generation-required", requestId: b });
+    old.release();
+    await expect(status(page)).toContainText("Recommendations are not ready yet");
+    expect(await stored(page, owner.id)).toMatchObject({
+      kind: "generation-required",
+      currentRequestId: b,
+      completedRequestId: a,
+      resolvedGenerationId: generation,
+    });
+    await expect(status(page)).not.toContainText("Completed recommendations were found");
+  } finally {
+    old.release();
+  }
+});
+
+test("retained older results and a cached clean record do not satisfy the current saved change", async ({
+  page,
+}) => {
+  const owner = await createSavedOwner(page);
+  await resolution(page, owner.id, { kind: "generation-required", requestId: b });
+  await page.request.post(`${SERVICE}/__test/recommendations`, {
+    data: {
+      recommendations: [
+        {
+          id: generation,
+          user_id: owner.id,
+          trip_name: "Earlier saved trip",
+          created_at: "2026-12-13T12:00:00Z",
+          last_accessed_at: "2026-12-13T12:00:00Z",
+        },
+      ],
+    },
+  });
+  await page.addInitScript(
+    ({ key, ownerId, a, generation }) =>
+      localStorage.setItem(
+        key,
+        JSON.stringify({
+          version: 1,
+          ownerId,
+          kind: "ready",
+          currentRequestId: a,
+          completedRequestId: a,
+          resolvedGenerationId: generation,
+        }),
+      ),
+    { key: prefix + owner.id, ownerId: owner.id, a, generation },
+  );
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/recommendations$/);
+  await expect(status(page)).toContainText("Recommendations are not ready yet");
+  expect(await stored(page, owner.id)).toMatchObject({
+    currentRequestId: b,
+    completedRequestId: a,
+    kind: "generation-required",
+  });
+  await expect(page.getByText(/Japan sample collection/)).toBeVisible();
+  expect((await fixture(page)).attempts).toBe(1);
+});
+
+test("an owner change during a lookup rejects the old response and clears the old profile view", async ({
+  page,
+}) => {
+  const first = await createSavedOwner(page);
+  await resolution(page, first.id, ready);
+  const old = await delayedCompletion(page);
+  try {
+    await page.goto("/recommendations");
+    await old.captured;
+    const second = await createSavedOwner(page, { ...validProfile(), destinations: ["France"] });
+    await resolution(page, second.id, { kind: "generation-required", requestId: b });
+    old.release();
+    await expect(page.getByRole("status")).toContainText("identity changed");
+    await expect(page.getByText("Your trip: Japan · Italy", { exact: true })).toHaveCount(0);
+    await expect(
+      page.getByText("Completed recommendations were found for your saved trip preferences."),
+    ).toHaveCount(0);
+    await page.getByRole("button", { name: "Retry loading profile", exact: true }).click();
+    await expect(page.getByText("Your trip: France", { exact: true })).toBeVisible();
+    await expect(status(page)).toContainText("Recommendations are not ready yet");
+    expect(await stored(page, second.id)).toMatchObject({
+      ownerId: second.id,
+      currentRequestId: b,
+      completedRequestId: null,
+      resolvedGenerationId: null,
+    });
+    expect((await fixture(page)).attempts).toBe(2);
+  } finally {
+    old.release();
+  }
+});
+
+test("losing the session rejects the outstanding completion and preserves explicit recovery", async ({
+  page,
+}) => {
+  const owner = await createSavedOwner(page);
+  await resolution(page, owner.id, ready);
+  const old = await delayedCompletion(page);
+  try {
+    await page.goto("/recommendations");
+    await old.captured;
+    await page.context().clearCookies();
+    old.release();
+    await expect(page.getByRole("status")).toContainText("browser session could not be verified");
+    await expect(
+      page.getByText("Completed recommendations were found for your saved trip preferences."),
+    ).toHaveCount(0);
+    await page
+      .getByRole("main")
+      .getByRole("link", { name: "Trip preferences", exact: true })
+      .click();
+    await expect(
+      page.getByRole("status").filter({ hasText: "previous browser session" }),
+    ).toBeVisible();
+    expect((await fixture(page)).attempts).toBe(1);
+  } finally {
+    old.release();
+  }
+});
+
+for (const mode of ["write", "read and write"] as const) {
+  test(`${mode} storage failure preserves the successful save, memory state and resolution retry`, async ({
+    page,
+  }) => {
+    const owner = await createSavedOwner(page);
+    await resolution(page, owner.id, ready);
+    await page.addInitScript(
+      ({ prefix, mode }) => {
+        const get = Storage.prototype.getItem;
+        const set = Storage.prototype.setItem;
+        Storage.prototype.getItem = function (key) {
+          if (mode === "read and write" && key.startsWith(prefix))
+            throw new Error("blocked recommendation storage");
+          return get.call(this, key);
+        };
+        Storage.prototype.setItem = function (key, value) {
+          if (key.startsWith(prefix)) throw new Error("blocked recommendation storage");
+          return set.call(this, key, value);
+        };
+      },
+      { prefix, mode },
+    );
+    await page.goto("/recommendations");
+    await expect(status(page)).toContainText("Completed recommendations were found");
+    await page.getByRole("link", { name: "Wayfarers trip preferences", exact: true }).click();
+    await page.getByRole("button", { name: "Edit Practical preferences", exact: true }).click();
+    await page.getByText("Premium", { exact: true }).click();
+    await page.getByRole("button", { name: "Save & return to review", exact: true }).click();
+    await resolution(page, owner.id, { kind: "generation-required", requestId: b });
+    let fail = true;
+    await page.route("**/api/recommendations/resolve", (route) =>
+      fail && route.request().method() === "POST"
+        ? route.fulfill({ status: 502, json: { code: "RECOMMENDATIONS_UNAVAILABLE" } })
+        : route.continue(),
+    );
+    await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
+    await expect(page).toHaveURL(/\/recommendations$/);
+    await expect(status(page)).toContainText("couldn’t check your saved recommendations");
+    await expect(page.getByText("Your trip has been saved as Spring holiday.")).toBeVisible();
+    const afterSave = await fixture(page);
+    expect(afterSave.forms[0].json.budget).toBe("premium");
+    const saves = afterSave.rpcCalls.filter(
+      ({ name }: { name: string }) => name === "insert_or_update_form",
+    ).length;
+    fail = false;
+    await status(page)
+      .getByRole("button", { name: "Retry checking recommendations", exact: true })
+      .click();
+    await expect(status(page)).toContainText("Recommendations are not ready yet");
+    const afterRetry = await fixture(page);
+    expect(
+      afterRetry.rpcCalls.filter(({ name }: { name: string }) => name === "insert_or_update_form"),
+    ).toHaveLength(saves);
+    expect(afterRetry.attempts).toBe(1);
+  });
+}
+
+for (const raw of ["malformed", "missing"] as const) {
+  test(`${raw} browser state falls back to server resolution without inventing work or completion`, async ({
+    page,
+  }) => {
+    const owner = await createSavedOwner(page);
+    await resolution(page, owner.id, { kind: "in-progress", requestId: b, workId: a });
+    if (raw === "malformed")
+      await page.addInitScript((key) => localStorage.setItem(key, "broken"), prefix + owner.id);
+    await page.goto("/recommendations");
+    await expect(status(page)).toContainText("are in progress");
+    expect(await stored(page, owner.id)).toMatchObject({
+      kind: "in-progress",
+      currentRequestId: b,
+      completedRequestId: null,
+    });
+    expect((await fixture(page)).attempts).toBe(1);
+  });
+}

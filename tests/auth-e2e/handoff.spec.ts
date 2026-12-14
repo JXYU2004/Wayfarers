@@ -35,7 +35,23 @@ async function control(page: Page, initial: RecommendationResolution) {
   let body: unknown = initial;
   let status = 200;
   let count = 0;
-  await page.route("**/api/recommendations/resolve", (route) => {
+  let current = initial;
+  await page.route("**/api/recommendations/resolve", async (route) => {
+    if (route.request().method() === "GET") {
+      const ownerId = (await fixture(page)).users[0].id;
+      const resolution =
+        current.kind === "ready"
+          ? {
+              ...current,
+              recommendation: {
+                id: current.recommendation.id,
+                createdAt: current.recommendation.createdAt,
+                tripName: current.recommendation.tripName,
+              },
+            }
+          : current;
+      return route.fulfill({ json: { ownerId, resolution } });
+    }
     expect(route.request().method()).toBe("POST");
     expect(route.request().postData()).toBeNull();
     count++;
@@ -46,6 +62,8 @@ async function control(page: Page, initial: RecommendationResolution) {
     reply(value: unknown, code = 200) {
       body = value;
       status = code;
+      if (code === 200 && value && typeof value === "object" && "kind" in value)
+        current = value as RecommendationResolution;
     },
   };
 }
@@ -235,7 +253,7 @@ for (const failure of ["storage failure", "invalid response"] as const) {
       failure === "storage failure" ? "couldn’t check" : "couldn’t confirm",
     );
     expect(checking).toMatchObject({
-      kind: "checking",
+      kind: "lookup-failed",
       currentRequestId: null,
       completedRequestId: a,
     });

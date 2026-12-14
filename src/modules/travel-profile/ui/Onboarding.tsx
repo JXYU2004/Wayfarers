@@ -23,7 +23,7 @@ import {
 import { BrowserSessionLostError } from "@/lib/supabase/errors";
 import { tripPreferencesHref } from "@/lib/navigation";
 import { recommendationSummarySchema } from "@/modules/recommendations/read-contract";
-import { markRecommendationRequestForResolution } from "@/lib/recommendations/request-state";
+import { useRecommendationSession } from "@/components/recommendations/RecommendationRequestProvider";
 import { useTripSaveNotice } from "@/components/TripSaveNotice";
 
 import {
@@ -96,6 +96,7 @@ export function Onboarding({
 }) {
   const router = useRouter();
   const notifySavedTrip = useTripSaveNotice();
+  const recommendationSession = useRecommendationSession();
   const [survey, setSurvey] = useState<SurveyState>({
     profile: defaultProfile,
     step: 0,
@@ -201,6 +202,8 @@ export function Onboarding({
         if (controller.signal.aborted) return;
         entryDecisionResolved = true;
         initialIdentity.current = identity;
+        if (databaseConfigured && identity !== "available")
+          recommendationSession.verifyIdentity(null);
         setSessionLost(identity === "lost");
         const context = drafts.current;
         if (context.active?.ownerId && ownerId && context.active.ownerId !== ownerId) {
@@ -311,7 +314,15 @@ export function Onboarding({
     }
     void openProfile();
     return () => controller.abort();
-  }, [databaseConfigured, explicitEdit, loadAttempt, applySaved, persist, router]);
+  }, [
+    databaseConfigured,
+    explicitEdit,
+    loadAttempt,
+    applySaved,
+    persist,
+    router,
+    recommendationSession,
+  ]);
 
   useEffect(() => {
     if (recovery) choiceHeadingRef.current?.focus();
@@ -424,6 +435,7 @@ export function Onboarding({
     const context = drafts.current;
     context.active = prepareDraft(context, profile, step, furthestStep);
     persist(context.active);
+    let savedIdentity: ReturnType<typeof recommendationSession.captureIdentity> = null;
     try {
       if (databaseConfigured) {
         const establishing = startFresh || initialIdentity.current === "absent";
@@ -433,7 +445,9 @@ export function Onboarding({
           throw new Error(
             "Please retry opening your profile before saving. Your draft is still here.",
           );
+        const identityVersion = recommendationSession.identityVersion();
         const ownerId = await getVerifiedOwnerId();
+        savedIdentity = recommendationSession.captureIdentity(ownerId, identityVersion);
         if (context.ownerId && context.ownerId !== ownerId && !startFresh)
           throw new Error(
             "Your browser identity changed. Retry opening your profile; your previous edits are kept on this device.",
@@ -495,7 +509,9 @@ export function Onboarding({
         setDirty(false);
         setDraftStatus("Saved to your profile");
       }
-      markRecommendationRequestForResolution(confirmed.id);
+      // A successful save remains successful even if identity changed or storage failed.
+      if (!databaseConfigured) savedIdentity = recommendationSession.captureIdentity(confirmed.id);
+      recommendationSession.saved(confirmed.id, savedIdentity);
       router.push("/recommendations");
     } catch (error) {
       const lost = error instanceof BrowserSessionLostError;

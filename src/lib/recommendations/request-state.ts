@@ -1,12 +1,21 @@
 import { z } from "zod";
-import type { RecommendationResolution } from "@/modules/recommendations/resolution-contract";
+import type { RecommendationStatus } from "@/modules/recommendations/resolution-contract";
 
 const nullableId = z.uuid().nullable();
 export const recommendationRequestStateSchema = z
   .strictObject({
     version: z.literal(1),
     ownerId: z.uuid(),
-    kind: z.enum(["checking", "missing-profile", "generation-required", "in-progress", "ready"]),
+    kind: z.enum([
+      "checking",
+      "missing-profile",
+      "generation-required",
+      "in-progress",
+      "ready",
+      "lookup-failed",
+      "generation-failed",
+      "allowance-exhausted",
+    ]),
     currentRequestId: nullableId,
     completedRequestId: nullableId,
     resolvedGenerationId: nullableId,
@@ -16,7 +25,7 @@ export const recommendationRequestStateSchema = z
       (state.completedRequestId === null) === (state.resolvedGenerationId === null) &&
       (["checking", "missing-profile"].includes(state.kind)
         ? state.currentRequestId === null
-        : state.currentRequestId !== null) &&
+        : state.kind === "lookup-failed" || state.currentRequestId !== null) &&
       (state.kind !== "ready" ||
         (state.currentRequestId === state.completedRequestId &&
           state.resolvedGenerationId !== null)),
@@ -67,16 +76,9 @@ export function checkingRecommendationRequest(
   });
 }
 
-/** A confirmed save needs server classification; it does not prove answers changed. */
-export function markRecommendationRequestForResolution(ownerId: string) {
-  storeRecommendationRequest(
-    checkingRecommendationRequest(ownerId, readRecommendationRequest(ownerId)),
-  );
-}
-
 export function applyRecommendationResolution(
   ownerId: string,
-  resolution: RecommendationResolution,
+  resolution: RecommendationStatus,
   previous: RecommendationRequestState | null,
 ): RecommendationRequestState {
   const state = checkingRecommendationRequest(ownerId, previous);

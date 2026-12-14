@@ -73,8 +73,41 @@ existing work. Compatibility changes do not rewrite request IDs or completed
 recommendation snapshots.
 
 #44 remains the independent newest-created display lookup. Showing an older set
-does not complete the current request. Browser navigation and dirty flags remain
-Stage 2.6 work; only the current request's completion may clear its dirty flag.
+does not complete the current request. Stage 2.6.1 adds browser navigation and
+dirty flags; only the current request's completion may clear its dirty flag.
+
+## Browser owner/request verification (Issue #52)
+
+`GET /api/recommendations/resolve` returns `{ ownerId, resolution }`, using the
+same status variants as POST but omitting `recommendation.response` for ready
+results. It reuses `findCurrentRecommendationState()` and the existing resolver
+RPC with `p_load_content: false`. It verifies session claims, rejects foreign-owner
+RPC envelopes, applies the same origin/error rules, and returns `Cache-Control:
+no-store`. It accepts no owner/request overrides. Like the existing status helper,
+it may assign an initial request pointer, but does not touch LRU, reserve tokens,
+create an Auth identity or start generation. POST's response contract is unchanged.
+
+The browser validates a POST result, then obtains this fresh owner/current-request
+proof before committing recommendation state. A newer current request keeps its
+own server classification; an older completed POST result cannot clear it. Owner
+changes or lost sessions invalidate outstanding observations and remove the previous
+owner's active state. Auth SDK events are invalidation hints, never proof of ownership.
+
+`RecommendationRequestSession` owns the active state in memory across route changes.
+Local storage retains the existing six status/identity fields as a best-effort cache;
+cached completion is never accepted without server verification. Memory is updated
+before persistence, so blocked writes cannot turn a confirmed profile save into a
+save failure or lose the current visit's state. Malformed/missing records cause server
+resolution, not generation. Lookup failures remain unresolved and expose retry.
+Internal observation/save epochs discard stale responses; they are not server request
+IDs and do not compare or duplicate survey JSON.
+
+The future generation integration can capture a current request scope and apply
+in-progress, generation-failed or allowance-exhausted outcomes without clearing dirty
+state. Completion additionally requires matching current owner/request/result proof.
+This state contract has unit coverage; no generation HTTP adapter or detailed quota
+UI is exposed here. Full storage-event synchronisation and eviction recovery remain
+Stage 2.6.3.
 
 ## Legacy #46 generation preparation
 
@@ -131,6 +164,8 @@ prompt-context selection/handoff remains implemented as legacy code.
 
 ```sh
 npm test -- tests/unit/recommendation-resolution.test.ts tests/unit/recommendation-read.test.ts
+npm test -- tests/unit/recommendation-request-state.test.ts tests/unit/recommendation-request-session.test.ts
+npm run test:auth -- tests/auth-e2e/handoff.spec.ts tests/auth-e2e/request-recovery.spec.ts
 node --test --experimental-test-isolation=none tests/database/recommendation-request.test.mjs
 node --test tests/database/recommendation-request-concurrency.test.mjs
 ```

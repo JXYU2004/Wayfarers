@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import responseExample from "../../docs/stage-2/recommendation-example.json";
-import { POST } from "@/app/api/recommendations/resolve/route";
+import { GET, POST } from "@/app/api/recommendations/resolve/route";
 import { findCurrentRecommendationRequest } from "@/modules/recommendations/resolve";
 
 const mocks = vi.hoisted(() => ({
@@ -32,6 +32,38 @@ const request = (headers = {}) =>
       requestId: workId,
     }),
   });
+
+it("returns verified owner/current-request metadata for post-response checks without loading content", async () => {
+  const resolution = {
+    kind: "ready",
+    requestId,
+    recommendation: {
+      id: recommendation.id,
+      createdAt: recommendation.createdAt,
+      tripName: recommendation.tripName,
+    },
+  };
+  mocks.rpc.mockResolvedValue({ data: { ownerId, resolution }, error: null });
+  const response = await GET(request());
+  expect(await response.json()).toEqual({ ownerId, resolution });
+  expect(response.headers.get("cache-control")).toBe("no-store");
+  expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("resolve_my_recommendation", {
+    p_prompt_version: 1,
+    p_response_version: 1,
+    p_load_content: false,
+  });
+});
+
+it("rejects a foreign-owner metadata proof and cross-origin verification", async () => {
+  mocks.rpc.mockResolvedValue({
+    data: { ownerId: workId, resolution: { kind: "generation-required", requestId } },
+    error: null,
+  });
+  expect((await GET(request())).status).toBe(502);
+  mocks.rpc.mockClear();
+  expect((await GET(request({ origin: "https://untrusted.invalid" }))).status).toBe(403);
+  expect(mocks.rpc).not.toHaveBeenCalled();
+});
 
 beforeEach(() => {
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");
