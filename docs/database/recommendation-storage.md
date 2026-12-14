@@ -311,6 +311,13 @@ adds service-only admission, finalization, explicit token refund and interrupted
 cleanup. `prepareRecommendationGeneration()` counts the full current request,
 reserves input tokens plus 4,096, generates a fresh response, saves/links it and
 refunds known unused tokens separately. Unknown consumption keeps the reservation.
+The accepted refund tradeoff relies on only the winning finalization issuing a
+refund and on disabled automatic refund retries. The refund RPC has no durable
+record of processed refunds and can credit a directly repeated call again.
+Finalization and refund are separate transactions; an uncommitted refund can leave
+unused tokens charged, and a lost response must not be replayed. Database-enforced
+idempotency through persisted refund state is a possible future improvement, not
+a current Stage 2.5 requirement. See the [quota tradeoff](../stage-2/token-allowance.md#accepted-refund-tradeoff-and-possible-improvement).
 Historical context is retained as legacy infrastructure and is not sent to Gemini.
 The coordinator is server code; this branch does not expose a generation HTTP route
 or wire generation into the sample dashboard. The resolve route only resolves state.

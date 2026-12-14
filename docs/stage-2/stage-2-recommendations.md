@@ -350,7 +350,7 @@ Context inspection/reconstruction does not touch LRU recency. If selection is ev
 
 ### 2.5.3: Generate, account for tokens and persist safely
 
-**Dependencies:** The reusable Gemini provider from Stage 2.2, storage/LRU operations from Stage 2.4.2, current-request identity/lifecycle lookup from #45, request-checked Form loading added in #46 and the quota table from issue #36. Historical-context preparation is not a dependency. Complete atomic admission, quota-claim and settlement contracts before connecting concurrent live generation.
+**Dependencies:** The reusable Gemini provider from Stage 2.2, storage/LRU operations from Stage 2.4.2, current-request identity/lifecycle lookup from #45, request-checked Form loading added in #46 and the quota table from issue #36. Historical-context preparation is not a dependency. Complete atomic admission and quota claims, together with the settlement safeguards below, before connecting concurrent live generation.
 
 **Status:** Backend implemented. `prepareRecommendationGeneration()` first returns any completed result or in-progress work for the current saved change. Otherwise, it loads the matching Form, counts input tokens, and deducts input + 4,096 tokens before calling Gemini. Validated results are saved with their input snapshot and the three-set LRU limit. The request is marked completed or failed; TypeScript then calculates unused tokens and calls the separate refund function. Unknown usage keeps the full reservation charged.
 
@@ -371,7 +371,13 @@ Use **30,000 total tokens per user per seven-day period**. Start the first perio
 
 Reserve **the reliable full input-token budget plus 4,096 generated tokens** for each new call. Larger current inputs require larger reservations. Users must afford the full reservation. Do not automatically reduce the generation ceiling to fit a smaller balance. Verify that the selected model's ceiling covers thinking tokens where applicable.
 
-Reservation and settlement must be atomic and idempotent, tied to the generation and original quota period. Duplicate completions or late responses cannot create refunds in another period. Missing usage metadata and interrupted requests must not automatically receive a refund; handle uncertain consumption conservatively while ensuring abandoned work cannot permanently block the user. LRU cleanup must not remove state still needed to settle active work. Only trusted server code may change balances or report usage.
+Admission must atomically claim work and reserve tokens for the generation. Finalization checks the matching in-progress work ID; repeated finalization returns `already-finalized`, so only the winning finalization proceeds to a separate refund attempt. Refunds apply only to the original quota period while it remains active.
+
+**Accepted settlement tradeoff:** Stage 2.5 uses the simpler application safeguards above and disables automatic refund retries. Reservation details stay in backend memory, with no durable refund record. The refund RPC itself is not idempotent: directly repeating it can credit tokens again while the balance remains within the weekly limit. Finalization and refund are separate transactions. A refund that does not commit can leave unused tokens charged; a lost response leaves its outcome uncertain and must not be replayed. This tradeoff is sufficient for the current stage; database-enforced refund idempotency is not a Stage 2.5 completion requirement. See the [quota tradeoff and possible improvement](token-allowance.md#accepted-refund-tradeoff-and-possible-improvement).
+
+**Possible future improvement:** Persist refund state for each generation attempt and atomically record that state with the balance credit. Checking the work ID and original quota period would let duplicate refund calls return without another credit and allow safe retries after a lost response. This improvement is not implemented.
+
+Missing usage metadata and interrupted requests must not automatically receive a refund; handle uncertain consumption conservatively while ensuring abandoned work cannot permanently block the user. LRU cleanup must not remove state still needed to settle active work. Only trusted server code may change balances or report usage.
 
 Return clear ready/reused, in-progress, missing-profile, allowance-exhausted and temporary-failure outcomes. Allowance errors include the next reset time. If quota storage is unavailable or a reservation cannot be committed, do not start generation. There is no separate manual generation button introduced by this stage; direct authenticated requests/integration tests can exercise it before 2.6.
 

@@ -30,11 +30,21 @@ Stage 2.4's limit of three completed recommendation sets per user is a separate 
 The Stage 2.5 requirements above are now implemented in the server-only generation coordinator. Apply [`20261213000000_recommendation_generation.sql`](../../supabase/migrations/20261213000000_recommendation_generation.sql) and configure the existing private `SUPABASE_SECRET_KEY` (or legacy `SUPABASE_SERVICE_ROLE_KEY`). The migration adds functions only, with no new tables or columns:
 
 - `admit_recommendation_generation`: atomically recheck the current request/version, reuse existing work or deduct input tokens + 4,096 and mark in-progress. Start/reset the anchored 168-hour allowance here; insufficient allowance creates no claim.
-- `finalize_recommendation_generation`: atomically save through existing storage/LRU, link the result and update status. Refunds are handled separately by `refund_recommendation_tokens`. The matching in-progress work ID prevents repeated refunds. Unknown usage receives no refund.
-- `refund_recommendation_tokens`: adds the refund calculated in TypeScript to the original quota period, only while that period is active. If the full refund would exceed the weekly limit, the balance stays unchanged.
+- `finalize_recommendation_generation`: atomically save through existing storage/LRU, link the result and update status. The matching in-progress work ID permits only the winning finalization to proceed to a separate refund attempt; repeats return `already-finalized`. Unknown usage receives no refund.
+- `refund_recommendation_tokens`: adds the refund calculated in TypeScript to the original quota period, only while that period is active. If the full refund would exceed the weekly limit, the balance stays unchanged. The RPC does not identify the generation attempt or record whether its refund was processed, so it is not independently idempotent.
 - `clear_interrupted_recommendation_work`: the existing startup hook marks unfinished work failed/retryable without refunds, before accepting traffic. This requires a single backend instance with the previous instance stopped.
 
 Reservation amount and period remain in backend memory. The existing 60-second provider timeout follows normal failure finalization. No worker, new expiry mechanism or periodic job is added. Frontend wiring belongs to Stage 2.6. `resetAt` is null only when no period has started and the requested reservation exceeds a full allowance.
+
+## Accepted refund tradeoff and possible improvement
+
+The current stage accepts application safeguards instead of durable refund tracking. Only the winning finalization attempts a refund, and the backend explicitly disables automatic retries for that refund RPC. No refund ledger or processed-refund marker is stored. These safeguards prevent duplicate finalizations from issuing another refund through the coordinator; they do not make a directly repeated refund RPC safe.
+
+For example, after reserving 5,000 tokens from a 30,000-token allowance, refunding 2,000 unused tokens raises the balance from 25,000 to 27,000. Repeating that same RPC can raise it to 29,000. Both credits fit within the weekly limit, so the balance cap does not detect the duplicate. Only trusted server code can call the RPC.
+
+Finalization and refund are separate transactions. If the refund does not commit, unused tokens can remain charged. If its response is lost, the backend cannot determine whether it committed and must not replay it. Missing usage metadata and interrupted work also keep the full reservation charged. This simpler, conservative approach is sufficient for Stage 2.5; durable refund idempotency remains a possible future improvement.
+
+A future implementation could store a processed-refund marker tied to the generation's work ID and original quota period, potentially on an existing lifecycle record rather than in a separate transaction ledger. Checking and recording that marker in the same transaction as the balance credit would make repeated calls harmless and allow safe retries after ambiguous responses. The design must distinguish successive work IDs when a request is retried. No such tracking is currently implemented.
 
 ## Focused verification
 
