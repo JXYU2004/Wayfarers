@@ -23,8 +23,9 @@ alter table public.recommendation
   add constraint recommendation_user_trip_name_unique unique (user_id, trip_name);
 ```
 
-IDs are never recycled as numbered slots. Only completed recommendation payloads belong here; pending generation and
-token-accounting state remain separate Stage 2.5 work.
+IDs are never recycled as numbered slots. Only completed recommendation payloads belong here;
+#45's separate request table tracks pending/completed work associations. Stage
+2.5.3 adds service-only generation admission, finalization and token refunds.
 It has database-generated `created_at` and `last_accessed_at`, a required nonblank
 `trip_name`, and eight `jsonb` category arrays using the AI contract's existing keys.
 Category arrays can be empty and retain place order. There is no separate full
@@ -38,8 +39,10 @@ identity even though the corresponding output category is sightseeing. Return
 must follow departure. Destinations contain 1–10 non-null, nonempty values.
 The completed-result trigger checks destinations against the existing country
 catalogue and rejects duplicates, even for administrator inserts. Array members
-have no individual foreign key. Their stored order is preserved; comparison of
-country sets and similarity thresholds belongs to Stage 2.5.
+have no individual foreign key. Their stored order is preserved; the implemented
+[Stage 2.5.1 comparator](../stage-2/snapshot-comparison-policy.md) compares country
+sets and scores date/interest similarity outside the database. It is not yet
+connected to an application endpoint.
 
 These fields are a limited snapshot for similarity comparisons, not a complete
 AI request or an exact cache key. Other Stage 1 preferences can change while these
@@ -59,8 +62,9 @@ Trusted servers call `public.save_recommendation(p_user_id uuid, p_snapshot json
 p_response jsonb)`, granted only to `service_role`. Browser roles cannot execute it,
 and direct table writes remain revoked. The server must first verify the requesting
 user and supply that identity as `p_user_id`; the Auth foreign key checks that the
-owner exists, and the function never trusts an owner embedded in input JSON. It does not implement or
-bypass the future endpoint's responsibility to reserve/settle tokens.
+owner exists, and the function never trusts an owner embedded in input JSON. The
+fresh-generation coordinator calls it through the finalization RPC, after
+admission reserves tokens. The writer itself does not adjust token balances.
 
 The snapshot argument contains exactly `tripName`, `departureDate`, `returnDate`,
 `destinations`, and `interests`, using Stage 1's original field names. Interests
@@ -87,11 +91,25 @@ The application must use this RPC when displaying a chosen result. Plain table
 SELECTs remain owner-scoped and do not touch recency, so candidate inspection and
 context-only reads do not count as views. This policy does not implement fuzzy reuse.
 
+The newest-result read API selects the owner's most recently created retained completed
+generation by `created_at` descending, with ascending UUID as the tie-breaker, and
+uses the load RPC for display. This differs from LRU's access ordering:
+viewing an older set changes recency but not which set was created newest. The
+sample dashboard does not call this API yet. Each saved profile change
+will require a new generation, including a return to historical input values;
+old rows remain eligible as context and cannot fulfill that new request merely
+because their snapshot or full input values match. #45 implements the request
+association and completed/pending lookup for a particular saved change. Stage
+2.5.3 implements fresh generation admission and token accounting separately.
+
 Save and load operations require the default READ COMMITTED isolation level and
 reject other isolation levels. This prevents a pre-lock transaction snapshot from
 missing a competitor's committed results during eviction. Use these operations
-in short transactions, outside model calls. No quota or lifecycle table is touched:
-evicting a payload never refunds tokens or removes state needed for settlement.
+in short transactions, outside model calls. Eviction clears the deleted payload's
+`recommendation_request.result_id` through `ON DELETE SET NULL`, preserving the
+request record, status and work identity. It never refunds tokens, mutates quota
+or removes lifecycle/accounting state still needed for settlement. A completed
+request whose payload was evicted resolves as generation-required.
 
 ## Saved places
 
@@ -144,6 +162,12 @@ call the private validation/trigger functions. The authenticated role also has
 execute permission on the owner-scoped bookmark save/delete functions.
 This migration does not add application API endpoints,
 similarity scoring, selection persistence, token enforcement or UI controls.
+Stage 2.5.1 now supplies a separate offline context selector, and Stage 2.5.2 supplies
+authenticated newest-result reads and current-request resolution. Historical candidate
+retrieval and selected-context reconstruction/handoff are implemented as #46 and
+retained as legacy code. The [fresh-generation path](../stage-2/fresh-generation-decision.md)
+will skip historical context while continuing to populate all existing snapshot fields
+through the unchanged `save_recommendation()` operation.
 
 Deleting an Auth user cascades to both tables. The Auth foreign keys match Form's
 `ON DELETE CASCADE` with default `ON UPDATE NO ACTION`: updates to profile answers
@@ -160,9 +184,13 @@ Neither validator verifies that a place is real or that a reason is factually co
 
 The repository implementation satisfies 2.4.1 and 2.4.2 for the agreed limited
 snapshot (catalogue countries, both trip dates and eight interest scores). The
-trip name is preserved alongside it. Similarity formulas, additional preference
-fields and omitted-input reuse policy are Stage 2.5 decisions, not implicitly
-implemented by storage. The full 24-field Gemini input remains unchanged.
+trip name is preserved alongside it. Stage 2.5.1's separate comparator implements
+the agreed context-selection formulas over this snapshot. Even a perfect match
+only selects historical context; it does not prove that the full request is the
+same. #45 implements saved-change identity and pending/completed lookup separately
+from payload storage. The comparator and implemented #46 context handoff remain
+legacy code; Stage 2.5.3 generates from the complete current Form. The full 24-field Gemini
+input and database snapshot insertion remain unchanged.
 
 | Requirement                                          | Implementation and verification                                                                                                                                                                                       |
 | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -204,6 +232,109 @@ unauthenticated calls are denied. Direct table writes remain revoked.
 including every mutable column, validation failures, ownership and unchanged
 metadata; the original storage tests continue to cover the initial migration.
 
+## Saved-change tracking (Stage 2.5.2, #45)
+
+The implemented tracking uses the already stored `Form.json` as the comparison source.
+During a full save, compare the normalized, actually saved answers (including any
+resolved trip-name suffix) with the previous Form under the owner lock. Selective JSON updates
+must use the same change rules. Keep a current request ID as Form metadata and
+preserve it across unchanged replacements. Changed answers create a new request,
+including economic A → premium B → economic again requesting C. Save failure
+rolls back both Form and request changes.
+
+The new `recommendation_request` table contains request ID, owner, status,
+optional work/result IDs and lifecycle/compatibility metadata. No additional
+complete survey JSON is stored merely for comparison, and no separate
+`recommendation_profile_state`/JSON-baseline table is added. Same-owner
+associations are enforced; request records survive Form replacement and payload eviction,
+while Auth deletion removes them. An evicted result cannot be returned as ready.
+
+Production is still at Stage 1, so legacy recommendation backfill/association
+reconstruction is outside scope. An existing Stage 1 Form without a request ID
+receives one once, atomically, when initial recommendation resolution needs it.
+Repeated requests reuse it. This setup does not call Gemini or reserve tokens.
+
+`POST /api/recommendations/resolve` returns the current request's missing-profile,
+generation-required, in-progress or ready disposition. Stage 2.6 keeps the browser
+dirty flag and follows server request identity; Stage 2.5.3 admits work and performs
+token accounting. #45 defines the guarded, service-only work/result association
+interface and verifies it with fixtures; browser callers cannot claim completion
+or attach arbitrary results. See the [request guide](../stage-2/recommendation-requests.md)
+for the migration, full API/version/lifecycle contract and focused checks. #46's
+historical context selection/handoff is implemented and retained as legacy code;
+its request-checked Form loader remains reusable for fresh generation.
+
+## Newest-completed read API (Stage 2.5.2, #44)
+
+Apply the forward migration [`20261209020000_recommendation_reads.sql`](../../supabase/migrations/20261209020000_recommendation_reads.sql)
+after recommendation storage. It adds `read_my_latest_recommendation(p_load_content boolean default false)`,
+executable only by `authenticated`, including anonymous Supabase Auth owners.
+The function derives `auth.uid()` and accepts no owner or generation ID.
+
+| Endpoint                                  | Behavior                                                                                                                                     |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/recommendations/latest`         | Returns the owner's newest completed set's metadata without touching LRU recency.                                                            |
+| `GET /api/recommendations/latest/content` | Selects the owner's newest completed set, touches it through `load_my_recommendation` and returns its reconstructed eight-category response. |
+
+Both return HTTP 200 with `{ recommendation: null }` for a verified owner without
+retained results. Metadata is `{ id, createdAt, tripName }`; content adds
+`response: { categories: { ... } }`, checked with the existing Zod response schema.
+The RPC also returns the owner internally for a server-side ownership check;
+the HTTP response omits that envelope.
+
+The content operation requires READ COMMITTED isolation and takes the existing
+owner recommendation lock before selecting by `(created_at DESC, id ASC)`.
+It reselects when called, rather than trusting an earlier entry-probe ID, so
+eviction or a new save between the probe and display is handled safely. SQL
+reconstructs the categories without rewriting snapshots. The metadata probe
+does not acquire that write lock or mark a result as viewed.
+
+The server verifies existing session claims without creating an identity and uses
+only the authenticated publishable-key client. Both endpoints reject mismatched
+origins and return `Cache-Control: no-store`. Missing sessions return 401
+`AUTH_REQUIRED`; missing configuration or temporary Auth failure returns 503
+`DATABASE_NOT_CONFIGURED` or `AUTH_UNAVAILABLE`; failed/invalid storage reads
+return 502 `RECOMMENDATIONS_UNAVAILABLE`. Failures are never empty-history results.
+
+No Form or quota row is required or queried. Saved-profile availability remains
+separate through `GET /api/trips`, where a verified missing Form is `profile: null`;
+recommendations can remain readable when that Form is absent. This read path
+does not call Gemini, reserve tokens, record saved changes, choose historical
+context or implement navigation/dirty bits. Automatic entry and actual dashboard
+integration remain Stage 2.6 work. The migration is not applied to hosted databases
+by running the app or tests.
+
+## Generation and merged migration chain
+
+[`20261213000000_recommendation_generation.sql`](../../supabase/migrations/20261213000000_recommendation_generation.sql)
+adds service-only admission, finalization, explicit token refund and interrupted-work
+cleanup. `prepareRecommendationGeneration()` counts the full current request,
+reserves input tokens plus 4,096, generates a fresh response, saves/links it and
+refunds known unused tokens separately. Unknown consumption keeps the reservation.
+Historical context is retained as legacy infrastructure and is not sent to Gemini.
+The coordinator is server code; this branch does not expose a generation HTTP route
+or wire generation into the sample dashboard. The resolve route only resolves state.
+
+The additive integration fix
+[`20261214000000_saved_form_request_identity.sql`](../../supabase/migrations/20261214000000_saved_form_request_identity.sql)
+compares the previous Form with the factory's canonical saved JSON. This preserves
+unchanged request IDs and creates a new ID when name collision handling changes
+the saved answers. Existing migrations are preserved byte-for-byte by this merge.
+
+Apply the entire migration chain in timestamp order. A database already ahead of
+missing older migrations needs its migration history reviewed before applying them;
+starting the app does not apply schema migrations. The name-uniqueness migration
+can reject existing duplicate owner/name pairs rather than silently rewriting data.
+Names are still not reserved for pending work. Two pending snapshots with the same
+name, a rename during generation, or regeneration after a version change can collide
+at finalization. The insert then rolls back atomically; the coordinator marks failure
+and refunds only known unused tokens. No completed payload is overwritten or evicted
+by that failed save. This merge keeps that existing naming policy.
+
+Startup cleanup assumes a single backend instance, with the previous process stopped
+before a new one accepts traffic. Do not use overlapping instances with this cleanup.
+It marks unfinished work failed and keeps charges; it is not a durable job queue.
+
 ## Verification
 
 `npm run test:db` includes `tests/database/recommendation-storage.test.mjs` using
@@ -213,6 +344,25 @@ country references, Form and recommendation replacement, bookmark independence,
 owner isolation, denied writes, snapshot immutability, LRU access/eviction,
 failed-save rollback and account-deletion cascades. Separate connections in
 `npm run test:db:concurrency` verify load/save and save/save serialization.
-No hosted migration is applied by these tests. The existing migration was edited
-in place: databases that already applied an earlier version are unchanged by rerunning normal
-migrations. This edit does not reset or alter an existing local database.
+No hosted migration is applied by these tests. Earlier branches edited the original
+storage migration in place; databases that applied an older version still need their
+schema/history audited. This merge leaves historical migrations unchanged and adds
+one forward fix. It does not reset or alter an existing local or hosted database.
+
+`tests/database/recommendation-integration.test.mjs` loads every migration in timestamp
+order and exercises trip naming, canonical request identity, generation settlement,
+newest-result reads, immutable snapshots, LRU eviction and independent bookmarks together.
+
+Focused newest-result checks:
+
+```sh
+npm test -- tests/unit/recommendation-read.test.ts
+node --test --experimental-test-isolation=none tests/database/recommendation-read.test.mjs
+node --test tests/database/recommendation-read-concurrency.test.mjs
+```
+
+The database read tests are included in `npm run test:db`; the disposable native
+PostgreSQL concurrency check is included in `npm run test:db:concurrency` (set
+`PG_BIN` when PostgreSQL executables are not on PATH). It verifies that a display
+read waits for a competing owner save and then selects its newly committed result,
+while an entry probe remains nonblocking and does not touch access order.

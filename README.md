@@ -1,6 +1,6 @@
 # WAYFARERS
 
-A calm, minimal travel personalisation interface. **Stage 1** provides a four-step survey, editable review and anonymous travel-profile storage. **Stage 2** provides a place-discovery dashboard using static sample recommendations. There are no AI integrations, live recommendation searches, itinerary generation, maps, authentication or booking services.
+A calm, minimal travel personalisation interface. **Stage 1** provides a four-step survey, editable review and travel-profile storage owned by anonymous Supabase Auth sessions. **Stage 2** provides a place-discovery dashboard using static sample recommendations. A standalone Gemini runner and recommendation database operations are implemented; historical-context selection/preparation is retained as legacy code. AI generation is not connected to the application. Itinerary generation, maps, account sign-in screens and booking services remain outside the current experience.
 
 ## Run locally
 
@@ -15,7 +15,11 @@ Open [http://localhost:3000](http://localhost:3000). Fonts are served locally; t
 
 Open [the Stage 2 dashboard](http://localhost:3000/recommendations) to explore eight categories of sample Japan places. The dashboard loads your saved destinations and three starred interests through `GET /api/trips`, including after Stage 1 clears its submitted draft. Missing profiles and retrieval/session failures are explained explicitly; clearly labelled sample preferences remain available, with retry for failures. Unfinished browser drafts do not control this page. Stage 1's routes and save behaviour are unchanged. See [the Stage 2 integration guide](docs/stage-2/stage-2-recommendations.md) for the data source, category mapping, fallback behaviour and future backend integration point.
 
-The [Stage 2.1–2.6 AI integration roadmap](docs/stage-2/stage-2-recommendations.md#ai-integration-roadmap) covers the AI contract, standalone experiment with a terminal runner, saved-profile handoff, recommendation storage, generation endpoint and automatic user experience, with dependencies for each stage. Stage 2.1 is implemented: one fixed prompt, all 24 Stage 1 input fields, an eight-category Zod response schema, a hand-authored example with personalised reasons and [four experiment profiles](docs/stage-2/stage-2-recommendations.md#experiment-profiles-29). Stage 2.2 will test live responses. Input optimisation and place favourites remain future considerations. AI generation and the automatic post-save recommendations flow are planned, not implemented.
+The [Stage 2.1–2.6 AI integration roadmap](docs/stage-2/stage-2-recommendations.md#ai-integration-roadmap) separates implemented foundations from the remaining application flow. Stages 2.1–2.3 supply the fixed prompt/full 24-field input, response schema, [four experiment profiles](docs/stage-2/stage-2-recommendations.md#experiment-profiles-29), completed standalone Gemini experiment and saved-profile dashboard preferences. Stage 2.4 supplies owner-scoped recommendation storage, three-set LRU retention and bookmark database operations; completion does not establish deployment to an existing database. Stage 2.5.1's [context selector](docs/stage-2/snapshot-comparison-policy.md) and Stage 2.5.2's historical-context handoff (#46) are implemented and retained as legacy code. Stage 2.5.2 also supplies the active [newest-completed read APIs](docs/database/recommendation-storage.md#newest-completed-read-api-stage-252-44), [saved-change request resolution](docs/stage-2/recommendation-requests.md) and request-checked Form loading. Backend generation and token accounting (2.5.3) are implemented; automatic post-save flow (2.6) and bookmark UI remain planned. The [fresh-generation decision](docs/stage-2/fresh-generation-decision.md) uses only the complete current form for new AI calls and preserves database snapshot insertion.
+
+The [planned save/dashboard behavior](docs/stage-2/stage-2-recommendations.md#agreed-save-and-dashboard-behavior-planned) automatically takes returning owners with retained completed recommendations to `/recommendations` on app entry, displaying their most recently created completed set. Explicit **Trip preferences** navigation still opens the editable form. An unchanged profile save retrieves the existing result or follows its pending request: Stage 2.6 owns the browser dirty flag, while Stage 2.5.2 verifies and returns the result. Every changed-profile save requests a new set from the complete current form, including economic Set A → premium Set B → economic again generating Set C. New calls remain subject to token allowance; this flow is not implemented yet.
+
+The implemented #45 tracking compares saved changes against existing `Form.json` within the save transaction, carries the current request ID as Form metadata and adds one small request/status table. It requires no duplicate complete-JSON baseline table or legacy Stage 2 recommendation backfill. Existing Stage 1 profiles receive an initial request ID once when recommendation resolution needs it. `POST /api/recommendations/resolve` returns missing-profile, generation-required, in-progress or ready, without calling Gemini; the browser dirty flag remains Stage 2.6 work. See [saved-change tracking](docs/database/recommendation-storage.md#saved-change-tracking-stage-252-45).
 
 ## Scenic interface
 
@@ -49,8 +53,9 @@ incompatible with the cutover. Existing deployments need a coordinated write-mai
 window, a backup and a successful dry run before applying these changes.
 
 1. Create a Supabase project and enable **Anonymous Sign-Ins** in Authentication settings.
-2. Apply unapplied migrations in filename order through `20261209000000_ai_token_quota.sql`.
+2. Apply unapplied migrations in filename order through `20261209030000_recommendation_requests.sql`.
    For an existing deployment, follow the [cutover instructions](docs/database/form-schema.md#verification-and-rollout).
+   The [recommendation storage guide](docs/database/recommendation-storage.md#verification) also records an in-place migration edit: normal migration reruns do not update a database that applied an earlier version of that file.
 3. Copy `.env.example` to `.env.local` and set `NEXT_PUBLIC_SUPABASE_URL` and
    `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` using the project's publishable key
    (`sb_publishable_…`). Set them before building and in the running environment.
@@ -67,8 +72,9 @@ Migrations and hosted settings are not applied automatically.
 
 The [AI quota table](docs/stage-2/token-allowance.md) prepares a 30,000-token default
 allowance per Auth identity. This migration adds only the schema and access permissions;
-initialization and enforcement are planned for Stage 2.5. No additional secrets are
-required for table setup.
+Stage 2.5.3's server coordinator adds initialization and enforcement. Table setup
+requires no additional secrets; generation operations require a private Supabase
+key and Gemini configuration. The dashboard is not connected to generation yet.
 
 ## Experience
 

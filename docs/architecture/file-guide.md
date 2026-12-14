@@ -66,6 +66,35 @@ The draft schema permits incomplete answers so work can be restored. The step an
 
 The step components receive `profile`, `update` and `errors` through `StepProps`. They report answer changes to `Onboarding`, which owns the full survey state.
 
+## Recommendation foundations
+
+The dashboard still displays static sample places and loads only saved preferences through `GET /api/trips`. Newest-completed recommendation read endpoints are available separately; the dashboard does not call them yet.
+
+| File | Purpose |
+| --- | --- |
+| [comparison.ts](../../src/modules/recommendations/comparison.ts) | Legacy `selectRecommendationContext(form, candidates, minimumSimilarity = 0.5)`. Selects one historical context ID or null without fetching data, checking ownership, touching LRU recency or calling Gemini; unchanged for future improvements. |
+| [prepare.ts](../../src/modules/recommendations/prepare.ts) | Legacy #46 coordinator `prepareHistoricalContext()`: resolves the request, loads the matching Form, selects/retrieves context and rechecks freshness. The fresh coordinator will not call it. |
+| [context.ts](../../src/modules/recommendations/context.ts) | Legacy historical snapshot retrieval, comparison and context-only reconstruction through RPC, without touching LRU recency. |
+| [preparation-contract.ts](../../src/modules/recommendations/preparation-contract.ts) | Validated server-only legacy historical-context handoff; not the browser resolution contract or the fresh generation input. |
+| [request.ts](../../src/modules/recommendations/request.ts) | Serializes the complete validated `TravelProfile` and returns the fixed instructions. New generation will use this current-form-only request. |
+| [server.ts](../../src/modules/recommendations/server.ts) | Reusable server-only Gemini provider for the standalone runner. Validates output and reports safe usage diagnostics; currently uses a 4,096-token output ceiling. Does not resolve saved results, enforce token allowance or persist recommendations. |
+| [prepareRecommendationGeneration.ts](../../src/modules/recommendations/prepareRecommendationGeneration.ts) | Coordinates request checks, Form loading, token counting/deduction, Gemini generation, saving and refunds. |
+| [generation-storage.ts](../../src/modules/recommendations/generation-storage.ts) | Calls SQL functions for token deductions/refunds, saving results, updating request status and startup cleanup. |
+| [generation-contract.ts](../../src/modules/recommendations/generation-contract.ts) | Defines the schemas and types used to validate generation SQL responses. |
+| [contract.ts](../../src/modules/recommendations/contract.ts) | Eight-category Zod response schema and inferred response type. |
+| [read.ts](../../src/modules/recommendations/read.ts) | Public server-only `findLatestRecommendation()` and `loadLatestRecommendation()` operations for Route Handlers; verifies the existing cookie session, calls the owner-scoped read RPC and validates returned ownership/content. Does not query quota or require a Form. |
+| [read-contract.ts](../../src/modules/recommendations/read-contract.ts) | Browser-safe summary/content schemas and read result types. Metadata contains ID, creation time and trip name; display content also includes the validated eight-category response. |
+| [resolve.ts](../../src/modules/recommendations/resolve.ts) | Public server-only current-request status/display resolution. Verifies session ownership, uses fixed server generation versions and validates the request disposition. |
+| [resolution-contract.ts](../../src/modules/recommendations/resolution-contract.ts) | Browser-safe missing-profile, generation-required, in-progress and ready schemas, plus prompt/response compatibility versions. |
+| [prompt.ts](../../src/modules/recommendations/prompt.ts) | Fixed generation instructions shared by the runner's requests. |
+| [recommendation-comparison.test.ts](../../tests/unit/recommendation-comparison.test.ts) | Offline calibration, boundary, invalid-input, tie-breaking and immutability checks for context selection. |
+
+`GET /api/recommendations/latest` probes metadata without touching access time. `GET /api/recommendations/latest/content` selects and loads the newest completed set for display, touching only that set. Their Route Handlers share origin checking and response handling in `src/app/api/recommendations/read-response.ts`. Both use the authenticated public server interface and return uncached responses.
+
+`POST /api/recommendations/resolve` separately resolves the current saved change; it takes no submitted identity/lifecycle fields and does not call Gemini. Its Route Handler shares the read endpoints' origin checks and safe error responses.
+
+The [implemented #45 tracking](../stage-2/recommendation-requests.md) compares incoming normalized answers against existing `Form.json` under the owner lock before full replacement, and covers selective updates. A Form metadata pointer carries the current request ID across unchanged replacements; one small request table holds owner/status/work/result metadata without duplicating full survey JSON. Existing Stage 1 profiles get their initial request ID once when resolution needs it. The [Stage 2.5 backend](../stage-2/stage-2-recommendations.md#stage-25-build-the-generation-endpoint) now implements fresh generation, atomic admission and token accounting. Reuse the public `loadTravelProfileForPreparation(requestId)` from `travel-profile/server.ts` for request-checked current Form loading. Historical preparation/comparison remains legacy code; the fresh path will not call it, but will still populate database snapshot fields. Stage 2.6 owns automatic navigation and local dirty state. See the [fresh-generation decision](../stage-2/fresh-generation-decision.md).
+
 ## Reusable controls
 
 These files live in `src/components/ui/` and provide controls used by the travel-profile screens.

@@ -1,7 +1,13 @@
 import "server-only";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { submissionSchema, validationErrors } from "./contract";
 import type { FieldErrors, SavedProfile } from "./contract";
-import { isDatabaseConfigured, readTripProfile, saveTripProfile } from "./storage";
+import {
+  isDatabaseConfigured,
+  readTripProfile,
+  readTripProfileForPreparation,
+  saveTripProfile,
+} from "./storage";
 import { createRequestClient } from "@/lib/supabase/server";
 import { isLostSessionError } from "@/lib/supabase/errors";
 import { consumeSaveAttempt } from "@/lib/request-limit";
@@ -15,7 +21,10 @@ export type RetrievalResult =
   | { kind: "auth-unavailable" }
   | { kind: "storage-failed" };
 
-export async function loadTravelProfile(): Promise<RetrievalResult> {
+// Both loading paths use the same verified-owner authentication and error handling.
+async function load_form_helper<T>(
+  read: (client: SupabaseClient, userId: string) => Promise<T>,
+): Promise<T | Exclude<RetrievalResult, { kind: "loaded" }>> {
   if (!isDatabaseConfigured()) return { kind: "unavailable" };
   let client;
   let userId;
@@ -29,10 +38,24 @@ export async function loadTravelProfile(): Promise<RetrievalResult> {
     return { kind: "auth-unavailable" };
   }
   try {
-    return { kind: "loaded", profile: await readTripProfile(client, userId) };
+    return await read(client, userId);
   } catch {
     return { kind: "storage-failed" };
   }
+}
+
+export function loadTravelProfile(): Promise<RetrievalResult> {
+  return load_form_helper(async (client, userId) => ({
+    kind: "loaded" as const,
+    profile: await readTripProfile(client, userId),
+  }));
+}
+
+/** Load answers only if they still belong to the resolved saved-change request. */
+export function loadTravelProfileForPreparation(expectedRequestId: string) {
+  return load_form_helper((client, userId) =>
+    readTripProfileForPreparation(client, userId, expectedRequestId),
+  );
 }
 
 export type SubmissionResult =

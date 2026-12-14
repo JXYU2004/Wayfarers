@@ -65,7 +65,7 @@ describe("Gemini recommendation provider", () => {
         responseMimeType: "application/json",
         responseJsonSchema: z.toJSONSchema(recommendationResponseSchema),
         candidateCount: 1,
-        maxOutputTokens: 8192,
+        maxOutputTokens: 4096,
         automaticContinuation: false,
         abortSignal: expect.any(AbortSignal),
         httpOptions: { timeout: 60_000, retryOptions: { attempts: 1 } },
