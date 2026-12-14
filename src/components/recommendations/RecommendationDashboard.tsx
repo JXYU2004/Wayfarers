@@ -2,6 +2,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BrandMark, Icon } from "@/components/ui/Icon";
 import { orderCategories } from "@/lib/recommendations/categories";
+import { tripPreferencesHref } from "@/lib/navigation";
 import type {
   PlaceRecommendation,
   RecommendationCategory,
@@ -119,7 +120,11 @@ export function RecommendationDashboard({
         Skip to recommendations
       </a>
       <aside className={styles.sidebar} ref={sidebarRef} aria-label="Explore places">
-        <Link href="/" className={`brand ${styles.brand}`} aria-label="Wayfarers trip preferences">
+        <Link
+          href={tripPreferencesHref}
+          className={`brand ${styles.brand}`}
+          aria-label="Wayfarers trip preferences"
+        >
           <BrandMark />
           <span>WAYFARERS</span>
         </Link>
@@ -160,7 +165,7 @@ export function RecommendationDashboard({
               <br />A world of possibilities.
             </p>
           </div>
-          <Link href="/" className={styles.preferencesLink}>
+          <Link href={tripPreferencesHref} className={styles.preferencesLink}>
             <Icon name="arrowLeft" size={16} />
             Trip preferences
           </Link>
@@ -208,7 +213,7 @@ export function RecommendationDashboard({
             <div>
               <p role="status">{profileNotice.message}</p>
               <div className={styles.noticeActions}>
-                <Link href="/">Trip preferences</Link>
+                <Link href={tripPreferencesHref}>Trip preferences</Link>
                 {profileNotice.onRetry && (
                   <button type="button" onClick={profileNotice.onRetry}>
                     Retry loading profile

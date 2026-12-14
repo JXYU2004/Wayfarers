@@ -270,7 +270,7 @@ for (const failure of [
     await expect(page.locator("main section")).toHaveCount(8);
     await expect(
       page.locator("main").getByRole("link", { name: "Trip preferences", exact: true }),
-    ).toHaveAttribute("href", "/");
+    ).toHaveAttribute("href", "/?edit=preferences");
     if (failure.name === "unconfigured database") {
       await page.screenshot({
         path: `test-results/${testInfo.project.name}-profile-unavailable.png`,

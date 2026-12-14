@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { z } from "zod";
 import { defaultProfile, steps } from "../travel-options";
 import { profileSchema, savedProfileSchema, stepSchemas, validationErrors } from "../contract";
@@ -20,6 +21,8 @@ import {
   type BrowserIdentityState,
 } from "@/lib/supabase/client";
 import { BrowserSessionLostError } from "@/lib/supabase/errors";
+import { tripPreferencesHref } from "@/lib/navigation";
+import { recommendationSummarySchema } from "@/modules/recommendations/read-contract";
 
 import {
   baselineChanged,
@@ -67,7 +70,29 @@ async function fetchSavedProfile(
   return loaded;
 }
 
-export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean }) {
+async function hasCompletedRecommendations(signal: AbortSignal): Promise<boolean> {
+  const response = await fetch("/api/recommendations/latest", { cache: "no-store", signal });
+  const data: unknown = await response.json().catch(() => null);
+  const failure = z.object({ code: z.string() }).safeParse(data);
+  if (failure.success && failure.data.code === "AUTH_REQUIRED") throw new BrowserSessionLostError();
+  if (!response.ok)
+    throw new Error("We couldn’t check your saved recommendations. Please try again.");
+  const result = z
+    .object({ recommendation: recommendationSummarySchema.nullable() })
+    .safeParse(data);
+  if (!result.success)
+    throw new Error("We couldn’t confirm your saved recommendations. Please try again.");
+  return result.data.recommendation !== null;
+}
+
+export function Onboarding({
+  databaseConfigured,
+  explicitEdit,
+}: {
+  databaseConfigured: boolean;
+  explicitEdit: boolean;
+}) {
+  const router = useRouter();
   const [survey, setSurvey] = useState<SurveyState>({
     profile: defaultProfile,
     step: 0,
@@ -143,20 +168,38 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
       drafts.current.snapshotLoaded = false;
       setLoadError("");
       setLoadStatus("Opening your travel profile…");
+      setSessionLost(false);
       let awaitingChoice = false;
+      let entryDecisionResolved = explicitEdit || !databaseConfigured;
       try {
         let identity = databaseConfigured ? await inspectAnonymousSession() : "absent";
+        if (controller.signal.aborted) return;
         let ownerId: string | null = null;
         if (identity === "available") {
           try {
             ownerId = await getVerifiedOwnerId();
+            if (controller.signal.aborted) return;
+            if (!explicitEdit) {
+              const completed = await hasCompletedRecommendations(
+                AbortSignal.any([controller.signal, AbortSignal.timeout(20_000)]),
+              );
+              if (controller.signal.aborted) return;
+              if (completed) {
+                setLoadStatus("Opening your recommendations…");
+                router.replace("/recommendations");
+                return;
+              }
+            }
           } catch (error) {
-            if (error instanceof BrowserSessionLostError) identity = "lost";
-            else throw error;
+            if (!(error instanceof BrowserSessionLostError)) throw error;
+            identity = "lost";
+            ownerId = null;
           }
         }
         if (controller.signal.aborted) return;
+        entryDecisionResolved = true;
         initialIdentity.current = identity;
+        setSessionLost(identity === "lost");
         const context = drafts.current;
         if (context.active?.ownerId && ownerId && context.active.ownerId !== ownerId) {
           persist(context.active);
@@ -245,8 +288,10 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
       } catch (error) {
         if (controller.signal.aborted) return;
         setLoadStatus("");
-        if (error instanceof BrowserSessionLostError) initialIdentity.current = "lost";
-        else
+        if (error instanceof BrowserSessionLostError) {
+          initialIdentity.current = "lost";
+          setSessionLost(true);
+        } else
           setLoadError(
             error instanceof Error && error.name !== "TypeError" && error.name !== "TimeoutError"
               ? error.message
@@ -256,13 +301,15 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
         if (!controller.signal.aborted)
           setSurvey((current) => ({
             ...current,
-            ready: drafts.current.active?.origin !== "legacy" || awaitingChoice,
+            ready:
+              entryDecisionResolved &&
+              (drafts.current.active?.origin !== "legacy" || awaitingChoice),
           }));
       }
     }
     void openProfile();
     return () => controller.abort();
-  }, [databaseConfigured, loadAttempt, applySaved, persist]);
+  }, [databaseConfigured, explicitEdit, loadAttempt, applySaved, persist, router]);
 
   useEffect(() => {
     if (recovery) choiceHeadingRef.current?.focus();
@@ -527,7 +574,7 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
       </a>
       <div className="app-panel">
         <header className="site-header">
-          <Link href="/" className="brand" aria-label="Wayfarers home">
+          <Link href={tripPreferencesHref} className="brand" aria-label="Wayfarers home">
             <BrandMark />
             <span>WAYFARERS</span>
           </Link>
@@ -551,6 +598,21 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
           </div>
           {loadStatus && <p role="status">{loadStatus}</p>}
           {draftNotice && <p role="status">{draftNotice}</p>}
+          {sessionLost && !submitError && (
+            <div className="submission-error" role="status">
+              <p>
+                Your previous browser session is no longer available. Your draft is still here.
+                Retry opening your profile, or review your answers to choose session recovery.
+              </p>
+              <button
+                type="button"
+                className="button-back"
+                onClick={() => setLoadAttempt((attempt) => attempt + 1)}
+              >
+                Retry opening profile
+              </button>
+            </div>
+          )}
           {loadError && (
             <div className="submission-error" role="alert">
               <p>{loadError}</p>

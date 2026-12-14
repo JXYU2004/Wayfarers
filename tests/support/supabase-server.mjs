@@ -15,6 +15,10 @@ let refreshes = 0;
 let signupFailure = false;
 let readFailure = false;
 let userFailure = false;
+let userUnavailable = false;
+let recommendationFailure = false;
+let recommendations = [];
+let rpcCalls = [];
 
 function session(user, lifetime = 3600) {
   const now = Math.floor(Date.now() / 1000);
@@ -102,9 +106,18 @@ const server = http.createServer(async (request, response) => {
     signupFailure = false;
     readFailure = false;
     userFailure = false;
+    userUnavailable = false;
+    recommendationFailure = false;
+    recommendations = [];
+    rpcCalls = [];
     return send(200, {});
   }
-  if (url.pathname === "/__test/state") return send(200, { forms, users, attempts, refreshes });
+  if (url.pathname === "/__test/state")
+    return send(200, { forms, users, attempts, refreshes, recommendations, rpcCalls });
+  if (url.pathname === "/__test/recommendations") {
+    recommendations = body.recommendations;
+    return send(200, {});
+  }
   if (url.pathname === "/__test/expired-session") {
     const user = users.find((u) => u.id === identity(request));
     return user ? send(200, session(user, -3600)) : send(401, { code: "bad_jwt" });
@@ -113,6 +126,8 @@ const server = http.createServer(async (request, response) => {
     if (body.signup !== undefined) signupFailure = body.signup;
     if (body.read !== undefined) readFailure = body.read;
     if (body.user !== undefined) userFailure = body.user;
+    if (body.userUnavailable !== undefined) userUnavailable = body.userUnavailable;
+    if (body.recommendations !== undefined) recommendationFailure = body.recommendations;
     return send(200, {});
   }
   if (url.pathname.endsWith("/.well-known/jwks.json")) return send(200, { keys: [jwk] });
@@ -143,6 +158,8 @@ const server = http.createServer(async (request, response) => {
   }
   if (url.pathname === "/auth/v1/logout") return send(204, null);
   if (url.pathname === "/auth/v1/user") {
+    if (userUnavailable)
+      return send(503, { code: "unexpected_failure", msg: "Temporarily unavailable" });
     if (userFailure)
       return send(401, {
         code: "user_not_found",
@@ -151,6 +168,22 @@ const server = http.createServer(async (request, response) => {
       });
     const user = users.find((u) => u.id === identity(request));
     return user ? send(200, user) : send(401, { code: "bad_jwt", msg: "Invalid token" });
+  }
+  if (url.pathname.startsWith("/rest/v1/rpc/"))
+    rpcCalls.push({ name: url.pathname.split("/").at(-1), params: body });
+  if (url.pathname === "/rest/v1/rpc/read_my_latest_recommendation") {
+    const userId = identity(request);
+    if (!userId) return send(401, { code: "42501" });
+    if (recommendationFailure) return send(503, { message: "Simulated recommendation failure" });
+    const latest = recommendations
+      .filter((row) => row.user_id === userId)
+      .sort((a, b) => b.created_at.localeCompare(a.created_at) || a.id.localeCompare(b.id))[0];
+    if (!latest) return send(200, null);
+    if (body.p_load_content) latest.last_accessed_at = new Date().toISOString();
+    return send(200, {
+      ownerId: userId,
+      recommendation: { id: latest.id, createdAt: latest.created_at, tripName: latest.trip_name },
+    });
   }
   if (url.pathname === "/rest/v1/form" && request.method === "GET") {
     const userId = identity(request);
