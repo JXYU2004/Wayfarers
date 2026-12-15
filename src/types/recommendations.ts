@@ -21,6 +21,7 @@ export interface PlaceRecommendation {
   category: RecommendationCategory;
   tags: string[];
   description: string;
+  personalisedReason?: string;
   imageUrl?: string;
 }
 
@@ -28,5 +29,5 @@ export interface RecommendationPreferences {
   favourites: RecommendationCategory[];
   scores: Partial<Record<RecommendationCategory, number>>;
   destinations: string[];
-  source: "saved" | "sample";
+  source: "saved" | "unavailable";
 }

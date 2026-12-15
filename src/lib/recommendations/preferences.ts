@@ -2,12 +2,12 @@ import type { SavedProfile } from "@/modules/travel-profile/contract";
 import type { RecommendationPreferences } from "@/types/recommendations";
 import { stageOneCategoryMap } from "./categories";
 
-// Isolated fallback when no saved profile can be loaded.
-export const samplePreferences: RecommendationPreferences = {
-  favourites: ["food", "nature", "culture"],
+// Missing preferences do not imply sample destinations or starred interests.
+export const unavailablePreferences: RecommendationPreferences = {
+  favourites: [],
   scores: {},
   destinations: [],
-  source: "sample",
+  source: "unavailable",
 };
 
 export function preferencesFromSavedProfile(profile: SavedProfile): RecommendationPreferences {
@@ -18,7 +18,8 @@ export function preferencesFromSavedProfile(profile: SavedProfile): Recommendati
     favourites: topInterests.map((key) => stageOneCategoryMap[key]),
     scores: Object.fromEntries(
       Object.entries(interests).map(([key, score]) => [
-        stageOneCategoryMap[key as keyof typeof interests], score,
+        stageOneCategoryMap[key as keyof typeof interests],
+        score,
       ]),
     ),
     destinations,

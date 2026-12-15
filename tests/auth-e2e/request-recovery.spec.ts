@@ -26,6 +26,21 @@ async function fixture(page: Page) {
 }
 async function resolution(page: Page, ownerId: string, value: RecommendationResolution) {
   await page.request.post(`${SERVICE}/__test/resolution`, { data: { ownerId, resolution: value } });
+  if (value.kind === "ready")
+    await page.request.post(`${SERVICE}/__test/recommendations`, {
+      data: {
+        recommendations: [
+          {
+            id: value.recommendation.id,
+            user_id: ownerId,
+            trip_name: value.recommendation.tripName,
+            created_at: value.recommendation.createdAt,
+            last_accessed_at: value.recommendation.createdAt,
+            response: value.recommendation.response,
+          },
+        ],
+      },
+    });
 }
 async function stored(page: Page, ownerId: string) {
   return page.evaluate((key) => JSON.parse(localStorage.getItem(key)!), prefix + ownerId);
@@ -40,8 +55,8 @@ async function delayedCompletion(page: Page) {
     arrived = resolve;
   });
   let held = false;
-  await page.route("**/api/recommendations/resolve", async (route) => {
-    if (route.request().method() !== "POST" || held) return route.continue();
+  await page.route("**/api/recommendations/latest/content", async (route) => {
+    if (route.request().method() !== "GET" || held) return route.continue();
     held = true;
     const old = await route.fetch();
     arrived();
@@ -56,7 +71,7 @@ test.beforeEach(async ({ page }) => {
   forbidden = [];
   page.on("request", (request) => {
     const path = new URL(request.url()).pathname;
-    if (/\/api\/recommendations\/(?:generate|latest\/content)/.test(path)) forbidden.push(path);
+    if (path === "/api/recommendations/generate") forbidden.push(path);
   });
 });
 test.afterEach(async ({ page }) => {
@@ -144,7 +159,9 @@ test("retained older results and a cached clean record do not satisfy the curren
     completedRequestId: a,
     kind: "generation-required",
   });
-  await expect(page.getByText(/Japan sample collection/)).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Saved recommendation collection", exact: true }),
+  ).toContainText("Earlier saved trip");
   expect((await fixture(page)).attempts).toBe(1);
 });
 
@@ -239,7 +256,7 @@ for (const mode of ["write", "read and write"] as const) {
     await resolution(page, owner.id, { kind: "generation-required", requestId: b });
     let fail = true;
     await page.route("**/api/recommendations/resolve", (route) =>
-      fail && route.request().method() === "POST"
+      fail && route.request().method() === "GET"
         ? route.fulfill({ status: 502, json: { code: "RECOMMENDATIONS_UNAVAILABLE" } })
         : route.continue(),
     );

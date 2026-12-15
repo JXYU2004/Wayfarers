@@ -2,15 +2,15 @@
 
 Open `/recommendations` directly while running the app, or use **Explore places** in the survey navigation. Ordinary `/` entry now checks the existing verified identity and newest-completed metadata, redirecting owners with retained results to `/recommendations`. The survey's submission flow is unchanged. Dashboard branding, **Trip preferences** and recovery links open `/?edit=preferences`, bypassing the entry redirect. See [the Vercel readiness audit](../setup/vercel-deployment-readiness.md) for deployment status and release steps.
 
-Issue #50 implements this returning-user routing. Visitors with no session and verified owners without retained completed sets keep the survey. Failed identity/metadata checks offer retry rather than proving empty history; lost identities retain explicit recovery and their drafts. Inspection creates no Auth identity, loads no recommendation content, generates nothing and does not touch LRU or quota. The sample dashboard is unchanged; actual saved-result rendering remains Stage 2.6.2.
+Issue #50 implements this returning-user routing. Visitors with no session and verified owners without retained completed sets keep the survey. Failed identity/metadata checks offer retry rather than proving empty history; lost identities retain explicit recovery and their drafts. Entry inspection creates no Auth identity, loads no recommendation content, generates nothing and does not touch LRU or quota. After navigation, Issue #54 loads the newest saved collection for display through the existing access-touching content endpoint.
 
 ## Current behaviour
 
-- Eight categories, with five static Japan examples each. The [quota implementation](token-allowance.md) supports Stage 2.5.3's server coordinator; the dashboard does not invoke it yet.
+- Eight categories from the owner's newest-created retained completed collection, with descriptions, tags and personalised reasons. Empty categories are supported. The [quota implementation](token-allowance.md) supports Stage 2.5.3's server coordinator; the dashboard does not invoke it yet.
 - Three favourite categories appear first and open; remaining categories keep their default order and start closed. Each section can be toggled independently.
 - The sticky desktop sidebar becomes a horizontally scrollable category bar on tablet/mobile. Navigation opens the destination section before scrolling, focuses its toggle and highlights the active category. Document scrolling updates the highlight.
 - Each section has a separate single-row card rail with native touch/trackpad scrolling, keyboard Left/Right support, a thin scrollbar and Previous/Next controls that disable at the boundaries.
-- Place images use eight bundled, category-themed SVG illustrations. They are explicitly labelled illustrative previews, not photographs of the named places. Missing images fall back to a neutral illustrated panel. No remote images, data retrieval or image-generation service is used.
+- Place images use eight bundled, category-themed SVG illustrations. They are explicitly labelled illustrative previews, not photographs of the named places. Missing images fall back to a neutral illustrated panel. No remote image or image-generation service is used.
 - Styles reuse Stage 1's DM Sans, warm neutrals, sage accents, Lucide icons and branding. A CSS Module isolates new styles from the survey. Reduced-motion preferences are respected.
 
 ## Favourite categories and destination integration
@@ -19,17 +19,17 @@ After hydration, `RecommendationExperience` retrieves the verified owner's saved
 
 The adapter reads `profile.topInterests`, **not** numerical interest scores. Stage 1 appends stars to this array in selection order; it does not implement a separate ranking control. Stage 2 preserves that array order. `stageOneCategoryMap` in `categories.ts` explicitly translates Stage 1 identities to Stage 2 identities, including `photography` → `sightseeing`. No Stage 1 field, type, name or persisted value is changed.
 
-When no saved profile is available, `samplePreferences` supplies `food`, `nature`, `culture`. This configuration is isolated from both recommendation data and presentation. The UI explains when sample interests are used. Saved destinations appear in the trip summary.
+When no saved profile is available, `unavailablePreferences` supplies no starred interests or destinations, so categories use their default order and start closed. The UI explains missing profiles or read failures. Retained content remains readable independently of the current Form. Saved destinations appear in the trip summary when available.
 
 Stage 1 clears its submitted draft revision after a confirmed database save. The saved-profile endpoint is described in [the integration guide](../database/form-integration.md). The dashboard retrieves saved preferences but does not generate recommendations.
 
-All 40 recommendations remain Japan examples regardless of the user's actual destination. The visible sample-collection note identifies them.
+The collection notice shows the saved trip name and creation time. No static places replace missing or failed reads. See [saved-results UI](saved-results-ui.md) for the mapping and distinct empty/error states.
 
-## Future backend connection
+## Saved-content connection
 
-`src/app/recommendations/page.tsx` passes `mockRecommendations` into `RecommendationExperience`. Stage 2.4's storage, Stage 2.5.2's newest-result/current-request APIs and Stage 2.5.3's fresh-generation coordinator are implemented. Issue #53 exposes the coordinator through the protected generation HTTP API, but the page does not call it yet. The context selector remains legacy code. Remaining work includes real-result rendering and the automatic generation workflow after the existing save navigation. Keep model calls separate from the presentation components.
+`RecommendationExperience` validates `GET /api/recommendations/latest/content` and adapts its saved response into the dashboard. Current saved-change status comes separately from metadata-only `GET /api/recommendations/resolve`, preserving #52's owner/request safeguards without loading an unrelated result. Stage 2.4's storage, Stage 2.5.2's reads and Stage 2.5.3's coordinator remain unchanged. Issue #53 exposes generation through the protected HTTP API; Issue #55 owns its automatic browser workflow. The page makes no generation call. The context selector remains legacy code.
 
-The public frontend contracts live in `src/types/recommendations.ts`. Keep the eight category IDs and existing cards stable when mapping future generated results into `PlaceRecommendation[]`. Replace the sample notice when real results are available. Issue #36 adds only the quota table; enforcement and application integration belong to the later stages below.
+The public frontend contracts live in `src/types/recommendations.ts`. The pure `recommendationsFromResult` adapter maps all eight AI category IDs to existing frontend IDs and adds personalised reasons. Generated occurrence keys identify view items only. The AI schema and database identities are unchanged.
 
 ## AI integration roadmap
 
@@ -65,7 +65,7 @@ The 2.4 storage is available for backend integration; the 2.5.1 comparator is re
 
 ### Agreed save and dashboard behavior (planned)
 
-Issue #50 implements ordinary entry/edit navigation. Issue #51 adds confirmed-save navigation, server request resolution and separate owner-scoped recommendation state. Generated result rendering, polling and provider calls are not connected to the current sample dashboard.
+Issue #50 implements ordinary entry/edit navigation. Issue #51 adds confirmed-save navigation, server request resolution and separate owner-scoped recommendation state. Issue #54 renders saved results independently of current request metadata. Polling and provider calls remain planned in Issue #55.
 
 - Opening the app at its default entry automatically takes a verified owner with retained completed recommendations to `/recommendations`. They do not need to open the survey or click **Explore places** first. Stage 2.5.2 supplies the owner-scoped existence/latest-result lookup; Stage 2.6 uses it for navigation. Users without a verified completed result keep the existing survey entry, and opening must not create an anonymous identity. Authentication/storage failures retain explicit retry/recovery behavior rather than being treated as confirmed absence.
 - Explicit **Trip preferences** navigation opens `/?edit=preferences` for returning users. This edit intent bypasses the ordinary-entry redirect while retaining identity checks, saved-profile restoration, draft choices and session recovery. Dashboard branding and recovery links use the same URL.
@@ -264,7 +264,7 @@ Retain at most **three completed recommendation sets per Auth user**. This is a 
 
 **Dependencies:** Stages 2.2 and 2.4, plus the quota table from [issue #36](https://github.com/JXYU2004/Wayfarers/issues/36). Issue #36 remains limited to table setup. Complete all three parts below before Stage 2.6 enables automatic requests. Stage 2.3's frontend changes are not required to test this backend.
 
-**Current status:** Stage 2.5.1 is implemented and tested offline. Stage 2.5.2 implements newest-completed reads (#44), saved-change tracking and current-request resolution (#45), and historical-context preparation and handoff (#46). The comparator and historical preparation remain legacy code; fresh generation will reuse request-checked Form loading without historical context. Server-only generation and accounting are implemented; frontend integration belongs to Stage 2.6. The dashboard still uses sample places.
+**Current status:** Stage 2.5.1 is implemented and tested offline. Stage 2.5.2 implements newest-completed reads (#44), saved-change tracking and current-request resolution (#45), and historical-context preparation and handoff (#46). The comparator and historical preparation remain legacy code; fresh generation reuses request-checked Form loading without historical context. Server-only generation and accounting are implemented. Stage 2.6 now displays saved results; automatic generation remains Issue #55.
 
 Keep generation separate from `POST /api/trips`: an AI failure must not undo a successful profile save. Reuse the public travel-profile server interface instead of importing its private storage implementation.
 
@@ -395,7 +395,7 @@ Outstanding observations are scoped to the verified owner and an internal invali
 
 **Issue #51 implemented:** After response validation and owner verification, the save flow retains its submitted-revision cleanup, marks recommendation state as needing server classification and navigates to `/recommendations`. A shared UI-only notice preserves the confirmed trip name across that navigation. Failed or unconfirmed saves retain the form and recoverable draft.
 
-The destination first obtains the verified owner from `GET /api/trips`, then calls the existing `POST /api/recommendations/resolve` once. It accepts server-issued request/result IDs, never derives them from timestamps, Form IDs, draft revisions or profile comparisons, and exposes checking, ready, generation-required, in-progress, missing-profile and retry states. This existing resolver loads a ready response for display and can touch its LRU timestamp; #50's entry metadata probe remains non-touching. Generated cards remain sample data in #51.
+Issue #51 originally loaded the verified profile and called `POST /api/recommendations/resolve` to classify the current request. Issue #54 now reads current metadata with `GET /api/recommendations/resolve` and independently loads the newest saved content, avoiding an unrelated current result's LRU touch. It accepts server-issued request/result IDs, never derives them from timestamps, Form IDs, draft revisions or profile comparisons, and exposes checking, ready, generation-required, in-progress, missing-profile and retry states. #50's entry metadata probe remains non-touching.
 
 `wayfarers:recommendation-request:v1:<owner UUID>` stores only version, owner, classification, current request ID, last completed request ID and resolved generation ID. A confirmed save/lookup starts as `checking`, with unknown dirty state until the server classifies it. Ready means clean; generation-required and in-progress mean dirty, even if an earlier result or the same previously completed ID remains recorded. An unchanged save follows its existing classification; A → B → A follows the three server request IDs. Unsaved edits only affect the existing survey draft. No profile JSON baseline, schema change, generation endpoint, polling, provider call or cross-tab recovery is added. Local persistence is best effort; server resolution remains authoritative. Focused coverage lives in `tests/auth-e2e/handoff.spec.ts` and `tests/unit/recommendation-request-state.test.ts`. Issue #52 extends this baseline with the safeguards described above.
 
@@ -421,7 +421,9 @@ This stage owns local dirty state and navigation. Stage 2.5.2 determines actual 
 
 ### 2.6.2: Connect resolution, loading and display
 
-**Issue #53 implemented:** Input-free `POST /api/recommendations/generate` wraps the existing Stage 2.5.3 coordinator, with verified owner/current-request metadata before and after scoped work. Its validated browser contract covers ready/reused, in-progress, missing-profile, quota, generation/counting failure and request-changed outcomes, preserving existing Auth/origin/storage errors and no-store responses. Admission, provider execution, persistence and settlement remain in the existing backend. The Node.js route declares a 180-second duration and exports a separate 195-second future client budget through its browser contract. See the [generation HTTP API](generation-http-api.md) for exact statuses, nullable quota reset behavior, verification, deployment assumptions and single-instance/refund constraints. Issues #54 and #55 still own real-result rendering and automatic browser generation; no dashboard call is enabled by #53.
+**Issue #53 implemented:** Input-free `POST /api/recommendations/generate` wraps the existing Stage 2.5.3 coordinator, with verified owner/current-request metadata before and after scoped work. Its validated browser contract covers ready/reused, in-progress, missing-profile, quota, generation/counting failure and request-changed outcomes, preserving existing Auth/origin/storage errors and no-store responses. Admission, provider execution, persistence and settlement remain in the existing backend. The Node.js route declares a 180-second duration and exports a separate 195-second future client budget through its browser contract. See the [generation HTTP API](generation-http-api.md) for exact statuses, nullable quota reset behavior, verification, deployment assumptions and single-instance/refund constraints. No dashboard generation call is enabled.
+
+**Issue #54 implemented:** Opening/refresh loads the newest-created retained collection with deterministic UUID ties through the existing owner-scoped content read. All eight categories, place order, repeated names, tags and personalised reasons are preserved. Missing/empty collections and failed reads are distinct. Current-request metadata remains separate, and retained content remains available without a Form or usable generation allowance. Profile/status-only retries do not reload content. See [saved-results UI](saved-results-ui.md) for implementation and tests. Automatic generation, following pending work, quota/reset UI and generation retries below remain Issue #55; Stage 2.6.3 recovery is separate.
 
 **Dependencies:** Stages 2.6.1 and 2.5.3. The complete protected endpoint, including duplicate-generation handling and token enforcement, must be available before the page automatically requests generation.
 
@@ -460,9 +462,10 @@ New files:
 - `src/app/recommendations/page.tsx` — route and page metadata; recommendation data boundary.
 - `src/types/recommendations.ts` — frontend data contracts.
 - `src/lib/recommendations/categories.ts` — eight categories, Stage 1 mapping and pure ordering function.
-- `src/lib/recommendations/preferences.ts` — read-only draft adapter and isolated sample preferences.
-- `src/lib/recommendations/mock-places.ts` — all 40 sample places.
-- `src/components/recommendations/RecommendationExperience.tsx` — hydration and preferences boundary.
+- `src/lib/recommendations/preferences.ts` — saved-profile adapter and neutral unavailable preferences.
+- `src/lib/recommendations/results.ts` — validated saved-response adapter and stable occurrence keys.
+- `src/lib/recommendations/mock-places.ts` — legacy sample data, unused by the production dashboard.
+- `src/components/recommendations/RecommendationExperience.tsx` — independent content/profile/request reads and existing session guards.
 - `src/components/recommendations/RecommendationDashboard.tsx` — layout, navigation, scroll tracking and expansion state.
 - `src/components/recommendations/RecommendationSection.tsx` — section toggle and independent card rail controls.
 - `src/components/recommendations/PlaceCard.tsx` — place content and image fallback.

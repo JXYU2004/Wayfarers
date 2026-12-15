@@ -35,10 +35,12 @@ async function control(page: Page, initial: RecommendationResolution) {
   let body: unknown = initial;
   let status = 200;
   let count = 0;
-  let current = initial;
   await page.route("**/api/recommendations/resolve", async (route) => {
-    if (route.request().method() === "GET") {
+    expect(route.request().method()).toBe("GET");
+    count++;
+    if (status === 200) {
       const ownerId = (await fixture(page)).users[0].id;
+      const current = body as RecommendationResolution;
       const resolution =
         current.kind === "ready"
           ? {
@@ -52,9 +54,6 @@ async function control(page: Page, initial: RecommendationResolution) {
           : current;
       return route.fulfill({ json: { ownerId, resolution } });
     }
-    expect(route.request().method()).toBe("POST");
-    expect(route.request().postData()).toBeNull();
-    count++;
     return route.fulfill({ status, json: body });
   });
   return {
@@ -62,8 +61,6 @@ async function control(page: Page, initial: RecommendationResolution) {
     reply(value: unknown, code = 200) {
       body = value;
       status = code;
-      if (code === 200 && value && typeof value === "object" && "kind" in value)
-        current = value as RecommendationResolution;
     },
   };
 }
@@ -88,7 +85,7 @@ test.beforeEach(async ({ page }) => {
   forbidden = [];
   page.on("request", (request) => {
     const path = new URL(request.url()).pathname;
-    if (/\/api\/recommendations\/(?:generate|latest\/content)/.test(path)) forbidden.push(path);
+    if (path === "/api/recommendations/generate") forbidden.push(path);
   });
   await page.request.post(`${SERVICE}/__test/reset`);
   await page.goto(EDITOR);
@@ -128,7 +125,7 @@ test("confirmed save navigates, resolves, records verified owner/IDs and preserv
     completedRequestId: a,
     resolvedGenerationId: generation,
   });
-  expect(server.calls()).toBe(1);
+  expect(server.calls()).toBe(2);
   expect(await storedDrafts(page)).toEqual([]);
   await expect(page.getByText("Your trip has been saved as Spring holiday.")).toBeVisible();
   expect(Object.keys(stored).sort()).toEqual([
@@ -150,7 +147,7 @@ test("unchanged completed saves reuse server request/result IDs despite replacin
   await edit(page);
   expect(await save(page, "Completed recommendations were found")).toEqual(first);
   expect((await fixture(page)).forms[0].form_id).not.toBe(formId);
-  expect(server.calls()).toBe(2);
+  expect(server.calls()).toBe(4);
 });
 
 test("A to B to A follows three server requests and an older completion never clears new pending work", async ({
@@ -172,7 +169,7 @@ test("A to B to A follows three server requests and an older completion never cl
     completedRequestId: a,
     resolvedGenerationId: generation,
   });
-  expect(server.calls()).toBe(3);
+  expect(server.calls()).toBe(6);
   expect((await fixture(page)).forms[0].json.budget).toBe("midrange");
 });
 
@@ -189,7 +186,7 @@ test("unchanged pending work remains unresolved without polling, generation or a
   await edit(page);
   expect(await save(page, "are in progress")).toEqual(pending);
   await page.locator("h1").click();
-  expect(server.calls()).toBe(2);
+  expect(server.calls()).toBe(4);
 });
 
 test("unsaved edits only update survey drafts and never invalidate or resolve recommendation state", async ({
@@ -200,7 +197,7 @@ test("unsaved edits only update survey drafts and never invalidate or resolve re
   await edit(page, "premium");
   await expect.poll(async () => (await latestDraft(page))?.profile.budget).toBe("premium");
   expect(await requestState(page)).toEqual(complete);
-  expect(server.calls()).toBe(1);
+  expect(server.calls()).toBe(2);
   expect((await fixture(page)).forms[0].json.budget).toBe("midrange");
   await expect(page).toHaveURL(/\/\?edit=preferences$/);
 });
@@ -270,7 +267,7 @@ for (const failure of ["storage failure", "invalid response"] as const) {
       currentRequestId: b,
       completedRequestId: a,
     });
-    expect(server.calls()).toBe(3);
+    expect(server.calls()).toBe(6);
   });
 }
 

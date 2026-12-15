@@ -2,6 +2,7 @@
 // No production credentials or external network requests are used.
 import http from "node:http";
 import { generateKeyPairSync, randomUUID, sign, verify } from "node:crypto";
+import recommendationExample from "../../docs/stage-2/recommendation-example.json" with { type: "json" };
 
 const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const jwk = { ...publicKey.export({ format: "jwk" }), kid: "test-key", alg: "RS256", use: "sig" };
@@ -206,7 +207,12 @@ const server = http.createServer(async (request, response) => {
     if (body.p_load_content) latest.last_accessed_at = new Date().toISOString();
     return send(200, {
       ownerId: userId,
-      recommendation: { id: latest.id, createdAt: latest.created_at, tripName: latest.trip_name },
+      recommendation: {
+        id: latest.id,
+        createdAt: latest.created_at,
+        tripName: latest.trip_name,
+        ...(body.p_load_content ? { response: latest.response ?? recommendationExample } : {}),
+      },
     });
   }
   if (url.pathname === "/rest/v1/form" && request.method === "GET") {

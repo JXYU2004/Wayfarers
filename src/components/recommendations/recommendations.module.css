@@ -503,6 +503,19 @@
 
 .cardBody {
   padding: 17px 17px 19px;
+  overflow-wrap: anywhere;
+}
+
+.personalisedReason {
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.75;
+}
+
+.personalisedReason strong {
+  color: var(--forest);
+  font-weight: 500;
 }
 
 .cardBody h3 {

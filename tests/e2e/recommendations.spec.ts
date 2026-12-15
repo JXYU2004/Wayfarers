@@ -1,26 +1,34 @@
 import { expect, test } from "@playwright/test";
-import { confirmedProfile, profileId, sessionId, unfinishedDraft, validProfile } from "../fixtures";
+import {
+  confirmedProfile,
+  profileId,
+  sessionId,
+  unfinishedDraft,
+  validProfile,
+  userId,
+} from "../fixtures";
 import { DRAFT_PREFIX, storedDrafts } from "../support/drafts";
+import { mockRecommendationReads, collection } from "../support/recommendations";
 
 const DRAFT_KEY = "wayfarers:travel-profile:v1";
+const profileNotice = (page: import("@playwright/test").Page) =>
+  page.getByRole("region", { name: "Saved trip preferences", exact: true });
+const collectionRegion = (page: import("@playwright/test").Page) =>
+  page.getByRole("region", { name: "Saved recommendation collection", exact: true });
 test.beforeEach(async ({ page }) => {
-  await page.route("**/api/trips", (route) => {
-    expect(route.request().method()).toBe("GET");
-    return route.fulfill({ json: { profile: null } });
+  await mockRecommendationReads(page);
+  page.on("request", (request) => {
+    expect(new URL(request.url()).pathname).not.toBe("/api/recommendations/generate");
   });
 });
 
-test("homepage navigation opens the preview and direct refresh needs no profile", async ({
+test("homepage navigation opens saved results and direct refresh preserves the collection", async ({
   page,
 }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Trip details", exact: true })).toBeVisible();
-  const navigation = page.getByRole("navigation", { name: "Main navigation", exact: true });
-  const discover = navigation.getByRole("link", { name: "Explore places", exact: true });
-  await expect(discover).toHaveAttribute("href", "/recommendations");
-  await discover.click();
+  await page.getByRole("link", { name: "Explore places", exact: true }).click();
   await expect(page).toHaveURL(/\/recommendations$/);
-  await expect(page.getByRole("heading", { name: "Discover your next adventure." })).toBeVisible();
+  await expect(collectionRegion(page)).toContainText(collection.tripName);
   const response = await page.reload();
   expect(response?.status()).toBe(200);
   await expect(page.locator("main section")).toHaveCount(8);
@@ -39,8 +47,7 @@ const defaultOrder = [
   "relaxation",
   "hiddenGems",
 ];
-
-test("sample collection starts with three open favourites and fits the viewport", async ({
+test("saved collection shows reasons, starts with three open favourites and fits the viewport", async ({
   page,
 }, testInfo) => {
   const errors: string[] = [];
@@ -56,10 +63,12 @@ test("sample collection starts with three open favourites and fits the viewport"
   await expect(page.locator("main button[aria-expanded=true]")).toHaveCount(3);
   await expect(page.locator("main button[aria-expanded=false]")).toHaveCount(5);
   await expect(page.getByText("8 categories · 40 places")).toBeVisible();
-  await expect(page.getByText(/Showing three sample top interests/)).toBeVisible();
-  await expect(page.getByRole("status")).toContainText("No saved trip profile was found");
-  await expect(page.getByRole("button", { name: "Retry loading profile" })).toHaveCount(0);
+  await expect(collectionRegion(page)).toContainText(collection.tripName);
+  await expect(page.getByText(/Japan sample collection|These example places/)).toHaveCount(0);
   await expect(page.locator("#rail-food > li")).toHaveCount(5);
+  await expect(page.locator("#rail-food")).toContainText(
+    collection.response.categories.food_and_drinks[0].personalised_reason,
+  );
   const image = page.locator("#rail-food img").first();
   await expect
     .poll(() =>
@@ -68,64 +77,66 @@ test("sample collection starts with three open favourites and fits the viewport"
     .toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({
-    path: `test-results/${testInfo.project.name}-recommendations.png`,
+    path: "test-results/" + testInfo.project.name + "-recommendations.png",
     fullPage: true,
   });
   expect(errors).toEqual([]);
 });
 
 for (const conflictingDraft of [false, true]) {
-  test(`saved preferences survive refresh with ${conflictingDraft ? "conflicting" : "no"} drafts`, async ({
-    page,
-  }) => {
-    const saved = confirmedProfile({
-      ...validProfile(),
-      destinations: ["Italy"],
-      topInterests: ["photography", "hiddenGems", "food"],
-    });
-    const draft = unfinishedDraft();
-    const raw = JSON.stringify({
-      version: 1,
-      profileId,
-      sessionId,
-      step: 1,
-      profile: validProfile(),
-    });
-    if (conflictingDraft) {
-      await page.addInitScript(
-        ({ raw, draft, key, prefix }) => {
-          localStorage.setItem(key, raw);
-          localStorage.setItem(prefix + draft.revision, JSON.stringify(draft));
-        },
-        { raw, draft, key: DRAFT_KEY, prefix: DRAFT_PREFIX },
-      );
-    }
-    await page.route("**/api/trips", (route) => {
-      expect(route.request().method()).toBe("GET");
-      return route.fulfill({ json: { profile: saved } });
-    });
-    await page.goto("/recommendations");
-    for (const refresh of [false, true]) {
-      if (refresh) await page.reload();
-      await expect(page.getByText("Your trip: Italy")).toBeVisible();
-      expect(
-        await page
-          .locator("main section")
-          .evaluateAll((sections) =>
-            sections.slice(0, 3).map((section) => section.getAttribute("data-category")),
-          ),
-      ).toEqual(["sightseeing", "hiddenGems", "food"]);
-      await expect(page.locator("main button[aria-expanded=true]")).toHaveCount(3);
-      await expect(page.locator("#toggle-sightseeing")).toHaveAttribute("aria-expanded", "true");
-      await expect(page.locator("#toggle-nature")).toHaveAttribute("aria-expanded", "false");
-      await expect(page.getByText(/Your saved starred interests set the order/)).toBeVisible();
-      await expect(page.getByText(/These example places are not yet personalised/)).toBeVisible();
-      expect(await page.evaluate((key) => localStorage.getItem(key), DRAFT_KEY)).toBe(
-        conflictingDraft ? raw : null,
-      );
-      expect(await storedDrafts(page)).toEqual(conflictingDraft ? [draft] : []);
-    }
-  });
+  test(
+    "saved preferences survive refresh with " +
+      (conflictingDraft ? "conflicting" : "no") +
+      " drafts",
+    async ({ page }) => {
+      const saved = confirmedProfile({
+        ...validProfile(),
+        destinations: ["Italy"],
+        topInterests: ["photography", "hiddenGems", "food"],
+      });
+      const draft = unfinishedDraft();
+      const raw = JSON.stringify({
+        version: 1,
+        profileId,
+        sessionId,
+        step: 1,
+        profile: validProfile(),
+      });
+      if (conflictingDraft)
+        await page.addInitScript(
+          ({ raw, draft, key, prefix }) => {
+            localStorage.setItem(key, raw);
+            localStorage.setItem(prefix + draft.revision, JSON.stringify(draft));
+          },
+          { raw, draft, key: DRAFT_KEY, prefix: DRAFT_PREFIX },
+        );
+      await page.route("**/api/trips", (route) => {
+        expect(route.request().method()).toBe("GET");
+        return route.fulfill({ json: { profile: saved } });
+      });
+      await page.goto("/recommendations");
+      for (const refresh of [false, true]) {
+        if (refresh) await page.reload();
+        await expect(page.getByText("Your trip: Italy", { exact: true })).toBeVisible();
+        expect(
+          await page
+            .locator("main section")
+            .evaluateAll((sections) =>
+              sections.slice(0, 3).map((section) => section.getAttribute("data-category")),
+            ),
+        ).toEqual(["sightseeing", "hiddenGems", "food"]);
+        await expect(page.locator("main button[aria-expanded=true]")).toHaveCount(3);
+        await expect(page.locator("#toggle-sightseeing")).toHaveAttribute("aria-expanded", "true");
+        await expect(page.locator("#toggle-nature")).toHaveAttribute("aria-expanded", "false");
+        await expect(page.getByText(/Your saved starred interests set the order/)).toBeVisible();
+        await expect(collectionRegion(page)).toContainText(collection.tripName);
+        expect(await page.evaluate((key) => localStorage.getItem(key), DRAFT_KEY)).toBe(
+          conflictingDraft ? raw : null,
+        );
+        expect(await storedDrafts(page)).toEqual(conflictingDraft ? [draft] : []);
+      }
+    },
+  );
 }
 
 test("successful Stage 1 save clears its draft and supplies dashboard preferences", async ({
@@ -135,7 +146,6 @@ test("successful Stage 1 save clears its draft and supplies dashboard preference
   const draft = unfinishedDraft(answers);
   await page.addInitScript(
     ({ prefix, draft }) => {
-      // Seed only once: a successful save must leave storage empty on the next page.
       if (!sessionStorage.getItem("seeded")) {
         localStorage.setItem(prefix + draft.revision, JSON.stringify(draft));
         sessionStorage.setItem("seeded", "true");
@@ -148,16 +158,13 @@ test("successful Stage 1 save clears its draft and supplies dashboard preference
     if (route.request().method() === "POST") {
       expect(route.request().postDataJSON()).toEqual({ profile: answers });
       saved = confirmedProfile(answers);
-    } else {
-      expect(route.request().method()).toBe("GET");
-    }
+    } else expect(route.request().method()).toBe("GET");
     return route.fulfill({ json: { profile: saved } });
   });
   await page.goto("/");
   await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
   await expect(page).toHaveURL(/\/recommendations$/);
-  expect(await storedDrafts(page)).toEqual([]);
-  await expect(page.getByText("Your trip: Italy")).toBeVisible();
+  await expect(page.getByText("Your trip: Italy", { exact: true })).toBeVisible();
   await expect(page.getByText(/Your saved starred interests set the order/)).toBeVisible();
   expect(await storedDrafts(page)).toEqual([]);
 });
@@ -172,30 +179,34 @@ test("waits for saved preferences without flashing sample categories", async ({ 
     await route.fulfill({ json: { profile: confirmedProfile() } });
   });
   await page.goto("/recommendations");
-  await expect(page.getByRole("status")).toHaveText("Opening your discoveries…");
-  await expect(page.locator("main")).toHaveAttribute("aria-busy", "true");
-  await expect(page.locator("main section")).toHaveCount(0);
-  release();
+  try {
+    await expect(page.getByRole("status")).toHaveText("Opening your discoveries…");
+    await expect(page.locator("main")).toHaveAttribute("aria-busy", "true");
+    await expect(page.locator("main section")).toHaveCount(0);
+  } finally {
+    release();
+  }
   await expect(page.getByText(/Your saved starred interests set the order/)).toBeVisible();
 });
 
-test("times out a stalled profile request and allows retry", async ({ page }) => {
+test("a stalled profile read times out without losing saved results and permits profile-only retry", async ({
+  page,
+}) => {
   test.setTimeout(40_000);
   let recovering = false;
   await page.route("**/api/trips", (route) => {
     if (recovering) return route.fulfill({ json: { profile: confirmedProfile() } });
-    // Leave the first request pending so the real browser timeout aborts it.
   });
   await page.goto("/recommendations");
   await expect(page.getByRole("status")).toHaveText("Opening your discoveries…");
-  await expect(page.getByRole("status")).toHaveText(
+  await expect(profileNotice(page).getByRole("status")).toHaveText(
     "Loading your saved profile took too long. Please try again.",
     { timeout: 25_000 },
   );
-  await expect(page.getByText(/Showing three sample top interests/)).toBeVisible();
+  await expect(collectionRegion(page)).toContainText(collection.tripName);
   await expect(page.locator("main section")).toHaveCount(8);
   recovering = true;
-  await page.getByRole("button", { name: "Retry loading profile" }).click();
+  await page.getByRole("button", { name: "Retry loading profile", exact: true }).click();
   await expect(page.getByText(/Your saved starred interests set the order/)).toBeVisible();
 });
 
@@ -249,55 +260,69 @@ for (const failure of [
     message: "We couldn’t confirm your saved profile",
   },
 ]) {
-  test(`explains ${failure.name} and retries saved-profile retrieval`, async ({
-    page,
-  }, testInfo) => {
-    let recovering = false;
-    await page.route("**/api/trips", (route) => {
-      expect(route.request().method()).toBe("GET");
-      if (recovering) return route.fulfill({ json: { profile: confirmedProfile() } });
-      if (!failure.status) return route.abort();
-      return route.fulfill({
-        status: failure.status,
-        contentType: "application/json",
-        body: failure.body === null ? "not json" : JSON.stringify(failure.body),
+  test(
+    "explains " + failure.name + " and retries saved-profile retrieval",
+    async ({ page }, testInfo) => {
+      let recovering = false;
+      await page.route("**/api/trips", (route) => {
+        expect(route.request().method()).toBe("GET");
+        if (recovering) return route.fulfill({ json: { profile: confirmedProfile() } });
+        if (!failure.status) return route.abort();
+        return route.fulfill({
+          status: failure.status,
+          contentType: "application/json",
+          body: failure.body === null ? "not json" : JSON.stringify(failure.body),
+        });
       });
-    });
-    await page.goto("/recommendations");
-    await expect(page.getByRole("status")).toContainText(failure.message);
-    await expect(page.getByText(/Showing three sample top interests/)).toBeVisible();
-    await expect(page.locator("main section")).toHaveCount(8);
-    await expect(
-      page.locator("main").getByRole("link", { name: "Trip preferences", exact: true }),
-    ).toHaveAttribute("href", "/?edit=preferences");
-    if (failure.name === "unconfigured database") {
-      await page.screenshot({
-        path: `test-results/${testInfo.project.name}-profile-unavailable.png`,
-        fullPage: true,
-      });
-      await page.setViewportSize({ width: 320, height: 900 });
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
-        true,
-      );
-    }
-    recovering = true;
-    await page.getByRole("button", { name: "Retry loading profile" }).click();
-    await expect(page.getByText(/Your saved starred interests set the order/)).toBeVisible();
-    await expect(page.locator("main section").first()).toHaveAttribute("data-category", "nature");
-    await expect(page.locator("#toggle-nature")).toHaveAttribute("aria-expanded", "true");
-    await expect(page.getByRole("button", { name: "Retry loading profile" })).toHaveCount(0);
-  });
+      await page.goto("/recommendations");
+      await expect(profileNotice(page).getByRole("status")).toContainText(failure.message);
+      if (failure.status === 401) {
+        await expect(page.locator("article")).toHaveCount(0);
+      } else {
+        await expect(collectionRegion(page)).toContainText(collection.tripName);
+        await expect(page.locator("main section")).toHaveCount(8);
+      }
+      await expect(
+        profileNotice(page).getByRole("link", { name: "Trip preferences", exact: true }),
+      ).toHaveAttribute("href", "/?edit=preferences");
+      if (failure.name === "unconfigured database") {
+        await page.screenshot({
+          path: "test-results/" + testInfo.project.name + "-profile-unavailable.png",
+          fullPage: true,
+        });
+        await page.setViewportSize({ width: 320, height: 900 });
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+          true,
+        );
+      }
+      recovering = true;
+      await page.getByRole("button", { name: "Retry loading profile", exact: true }).click();
+      await expect(page.getByText(/Your saved starred interests set the order/)).toBeVisible();
+      await expect(page.locator("main section").first()).toHaveAttribute("data-category", "nature");
+      await expect(page.locator("#toggle-nature")).toHaveAttribute("aria-expanded", "true");
+      await expect(
+        page.getByRole("button", { name: "Retry loading profile", exact: true }),
+      ).toHaveCount(0);
+    },
+  );
 }
 
-test("never uses an unsaved draft when no saved profile exists", async ({ page }) => {
+test("never uses an unsaved draft when no saved profile exists, while retaining saved results", async ({
+  page,
+}) => {
   await page.addInitScript(({ key, value }) => localStorage.setItem(key, value), {
     key: DRAFT_KEY,
     value: JSON.stringify({ version: 1, profileId, sessionId, step: 1, profile: validProfile() }),
   });
+  await page.route("**/api/trips", (route) => route.fulfill({ json: { profile: null } }));
+  await page.route("**/api/recommendations/resolve", (route) =>
+    route.fulfill({ json: { ownerId: userId, resolution: { kind: "missing-profile" } } }),
+  );
   await page.goto("/recommendations");
-  await expect(page.getByRole("status")).toContainText("No saved trip profile was found");
-  await expect(page.getByText("Your trip: Japan · Italy")).toHaveCount(0);
-  await expect(page.locator("main section").first()).toHaveAttribute("data-category", "food");
+  await expect(profileNotice(page)).toContainText("No saved trip profile was found");
+  await expect(page.getByText("Your trip: Japan · Italy", { exact: true })).toHaveCount(0);
+  await expect(collectionRegion(page)).toContainText(collection.tripName);
+  await expect(page.locator("main section").first()).toHaveAttribute("data-category", "nature");
 });
 
 test("sections toggle independently and category navigation expands and tracks scrolling", async ({
@@ -397,7 +422,7 @@ test("handles blocked browser storage and failed images gracefully", async ({ pa
   await page.route("**/images/recommendations/food.svg", (route) => route.abort());
   await page.goto("/recommendations");
   await expect(page.locator("#toggle-food")).toHaveAttribute("aria-expanded", "true");
-  await expect(page.getByText(/Showing three sample top interests/)).toBeVisible();
+  await expect(collectionRegion(page)).toContainText(collection.tripName);
   await expect(
     page.locator("#rail-food").getByRole("img", { name: "Place image unavailable" }).first(),
   ).toBeVisible();

@@ -76,7 +76,10 @@ async function inspectionOnly(page: Page) {
     expect(after.attempts).toBe(before.attempts);
     expect(after.users).toEqual(before.users);
     expect(after.forms).toEqual(before.forms);
-    expect(after.recommendations).toEqual(before.recommendations);
+    // Entry probes never touch LRU; a subsequent dashboard content read may do so.
+    expect(after.recommendations.map((row) => ({ ...row, last_accessed_at: undefined }))).toEqual(
+      before.recommendations.map((row) => ({ ...row, last_accessed_at: undefined })),
+    );
     const calls = after.rpcCalls.slice(before.rpcCalls.length);
     expect(
       calls.every(({ name }) =>
@@ -86,11 +89,19 @@ async function inspectionOnly(page: Page) {
       ),
     ).toBe(true);
     for (const call of calls.filter(({ name }) => name === "read_my_latest_recommendation"))
-      expect(call.params).toEqual({ p_load_content: false });
+      expect(call.params).toEqual({ p_load_content: expect.any(Boolean) });
+    expect(
+      calls.filter(
+        ({ name, params }) => name === "read_my_latest_recommendation" && params.p_load_content,
+      ).length,
+    ).toBeLessThanOrEqual(
+      requests.filter(({ path }) => path === "/api/recommendations/latest/content").length,
+    );
     expect(
       requests.filter(
         ({ path, page }) =>
-          /\/api\/recommendations\/(?:generate|latest\/content)/.test(path) ||
+          path === "/api/recommendations/generate" ||
+          (path === "/api/recommendations/latest/content" && page !== "/recommendations") ||
           (path === "/api/recommendations/resolve" && page !== "/recommendations"),
       ),
     ).toEqual([]);
@@ -109,13 +120,30 @@ test("ordinary entry uses newest-created metadata and leaves completed sets and 
   const draft = draftFor(profile, "Unsaved trip");
   await seed(page, draft);
   const verify = await inspectionOnly(page);
+  const before = await state(page);
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/recommendations/latest/content", async (route) => {
+    await gate;
+    await route.continue();
+  });
   const probe = page.waitForResponse("**/api/recommendations/latest");
-  await page.goto("/");
-  await expect(page).toHaveURL(/\/recommendations$/);
-  expect((await (await probe).json()).recommendation.id).toBe(newestId);
-  expect((await probe).headers()["cache-control"]).toContain("no-store");
-  expect(await storedDrafts(page)).toEqual([draft]);
-  await verify();
+  try {
+    await page.goto("/");
+    await expect(page).toHaveURL(/\/recommendations$/);
+    expect((await (await probe).json()).recommendation.id).toBe(newestId);
+    expect((await probe).headers()["cache-control"]).toContain("no-store");
+    expect(await storedDrafts(page)).toEqual([draft]);
+    await verify();
+    expect((await state(page)).recommendations).toEqual(before.recommendations);
+  } finally {
+    release();
+  }
+  await expect(
+    page.getByRole("region", { name: "Saved recommendation collection", exact: true }),
+  ).toContainText("Newest created");
 });
 
 test("a visitor without a session stays on the editable survey without inspecting recommendations", async ({
@@ -160,6 +188,9 @@ for (const navigation of ["brand", "preferences", "recovery"] as const) {
             : page.getByRole("complementary", { name: "Explore places" })
           ).getByRole("link", { name: "Trip preferences", exact: true });
     await expect(link).toHaveAttribute("href", EDITOR);
+    const readsBeforeEditing = (await state(page)).rpcCalls.filter(
+      ({ name }) => name === "read_my_latest_recommendation",
+    );
     if (navigation === "recovery") await page.unroute("**/api/trips");
     await link.click();
     await expect(page).toHaveURL(/\/\?edit=preferences$/);
@@ -171,8 +202,8 @@ for (const navigation of ["brand", "preferences", "recovery"] as const) {
       page.getByRole("heading", { name: "Review your trip", exact: true }),
     ).toBeVisible();
     expect(
-      (await state(page)).rpcCalls.some(({ name }) => name === "read_my_latest_recommendation"),
-    ).toBe(false);
+      (await state(page)).rpcCalls.filter(({ name }) => name === "read_my_latest_recommendation"),
+    ).toEqual(readsBeforeEditing);
     await verify();
   });
 }

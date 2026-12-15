@@ -3,7 +3,7 @@
 `POST /api/recommendations/generate` exposes the existing Stage 2.5.3
 `prepareRecommendationGeneration()` coordinator through a Node.js Route Handler.
 It is independent of profile saving. The dashboard does not call it automatically;
-real-result rendering and the browser workflow remain Issues #54 and #55.
+Issue #54 displays saved results, while Issue #55 owns the automatic browser workflow.
 
 ## Input and ownership
 

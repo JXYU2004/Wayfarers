@@ -3,10 +3,7 @@ import type { SavedProfile } from "../../src/modules/travel-profile/contract";
 import { validProfile } from "../fixtures";
 
 /** Existing-owner arrangement using only the local protocol fixture's signed JWT. */
-export async function createSavedOwner(
-  page: Page,
-  answers = validProfile(),
-): Promise<SavedProfile> {
+export async function createOwner(page: Page): Promise<{ id: string }> {
   const session = await (
     await page.request.post("http://127.0.0.1:54329/auth/v1/signup", { data: {} })
   ).json();
@@ -19,6 +16,14 @@ export async function createSavedOwner(
       sameSite: "Lax",
     },
   ]);
+  return session.user;
+}
+
+export async function createSavedOwner(
+  page: Page,
+  answers = validProfile(),
+): Promise<SavedProfile> {
+  await createOwner(page);
   const saved = await page.request.post("/api/trips", { data: { profile: answers } });
   expect(saved.status()).toBe(200);
   return (await saved.json()).profile;

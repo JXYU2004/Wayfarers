@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { BrandMark, Icon } from "@/components/ui/Icon";
 import { orderCategories } from "@/lib/recommendations/categories";
 import { tripPreferencesHref } from "@/lib/navigation";
+import type { RecommendationSummary } from "@/modules/recommendations/read-contract";
 import type {
   PlaceRecommendation,
   RecommendationCategory,
@@ -20,11 +21,15 @@ export function RecommendationDashboard({
   preferences,
   profileNotice,
   requestNotice,
+  collection,
+  collectionNotice,
 }: {
   recommendations: PlaceRecommendation[];
   preferences: RecommendationPreferences;
   profileNotice?: { message: string; onRetry?: () => void };
   requestNotice?: { message: string; onRetry?: () => void };
+  collection: RecommendationSummary | null;
+  collectionNotice?: { message: string; onRetry?: () => void };
 }) {
   const categories = useMemo(
     () => orderCategories(preferences.favourites, preferences.scores),
@@ -136,7 +141,7 @@ export function RecommendationDashboard({
         </div>
         <h2 className={styles.navHeading}>Explore</h2>
         <nav className={styles.categoryNav} aria-label="Recommendation categories">
-          {categories.map((category) => (
+          {(collection ? categories : []).map((category) => (
             <a
               key={category.id}
               href={`#${sectionId(category.id)}`}
@@ -193,24 +198,57 @@ export function RecommendationDashboard({
             <span>
               {preferences.destinations.length
                 ? `Your trip: ${preferences.destinations.join(" · ")}`
-                : "A little inspiration from Japan"}
+                : "Your saved travel recommendations"}
             </span>
           </div>
         </header>
 
-        <div className={styles.previewNote}>
-          <Icon name="info" size={17} />
-          <p>
-            <strong>Japan sample collection.</strong> These example places are not yet personalised
-            to your destination.{" "}
-            {preferences.source === "saved"
-              ? "Your saved starred interests set the order below."
-              : "Showing three sample top interests until your trip preferences are available."}
-          </p>
-        </div>
+        {collection && (
+          <div
+            className={styles.previewNote}
+            role="region"
+            aria-label="Saved recommendation collection"
+          >
+            <Icon name="info" size={17} />
+            <p>
+              <strong>{collection.tripName}</strong>
+              {" · Created "}
+              <time dateTime={collection.createdAt}>
+                {new Date(collection.createdAt).toLocaleString(undefined, {
+                  dateStyle: "medium",
+                  timeStyle: "short",
+                })}
+              </time>
+              .{" "}
+              {preferences.source === "saved"
+                ? "Your saved starred interests set the order below."
+                : "Saved trip preferences are unavailable; categories use their usual order."}
+            </p>
+          </div>
+        )}
+
+        {collectionNotice && (
+          <div role="region" aria-label="Saved recommendations" className={styles.previewNote}>
+            <Icon name="info" size={17} />
+            <div>
+              <p role="status">{collectionNotice.message}</p>
+              {collectionNotice.onRetry && (
+                <div className={styles.noticeActions}>
+                  <button type="button" onClick={collectionNotice.onRetry}>
+                    Retry loading recommendations
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
 
         {profileNotice && (
-          <div className={`${styles.previewNote} ${styles.profileNotice}`}>
+          <div
+            role="region"
+            aria-label="Saved trip preferences"
+            className={`${styles.previewNote} ${styles.profileNotice}`}
+          >
             <Icon name="info" size={17} />
             <div>
               <p role="status">{profileNotice.message}</p>
@@ -247,26 +285,30 @@ export function RecommendationDashboard({
           </div>
         )}
 
-        <div className={styles.collectionHeading}>
-          <p>Explore by interest</p>
-          <span>
-            {categories.length} categories <span aria-hidden="true">·</span>{" "}
-            {recommendations.length} places
-          </span>
-        </div>
-        <div className={styles.sections}>
-          {categories.map((category) => (
-            <RecommendationSection
-              key={category.id}
-              id={sectionId(category.id)}
-              category={category}
-              places={recommendations.filter((place) => place.category === category.id)}
-              favourite={preferences.favourites.includes(category.id)}
-              expanded={expanded.has(category.id)}
-              onToggle={() => toggle(category.id)}
-            />
-          ))}
-        </div>
+        {collection && (
+          <>
+            <div className={styles.collectionHeading}>
+              <p>Explore by interest</p>
+              <span>
+                {categories.length} categories <span aria-hidden="true">·</span>{" "}
+                {recommendations.length} places
+              </span>
+            </div>
+            <div className={styles.sections}>
+              {categories.map((category) => (
+                <RecommendationSection
+                  key={category.id}
+                  id={sectionId(category.id)}
+                  category={category}
+                  places={recommendations.filter((place) => place.category === category.id)}
+                  favourite={preferences.favourites.includes(category.id)}
+                  expanded={expanded.has(category.id)}
+                  onToggle={() => toggle(category.id)}
+                />
+              ))}
+            </div>
+          </>
+        )}
         <footer className={styles.pageFooter}>
           <BrandMark />
           <p>Good journeys begin with a little inspiration.</p>
