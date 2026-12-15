@@ -116,6 +116,25 @@ describe("active recommendation workflow", () => {
     // Only an explicit retry starts another attempt.
     expect(io.generate).toHaveBeenCalledTimes(2);
   });
+  it("read retry keeps observing an already-issued POST without starting another attempt", async () => {
+    const { run, io, options, workflow, session } = setup();
+    let release!: (value: RecommendationGenerationHttpResponse) => void;
+    io.generate.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+    );
+    const original = run();
+    const ticket = session.identify(session.start(), userId)!;
+    session.confirm(ticket, required);
+    const retry = workflow.run({ ...options, ticket, intent: "check" });
+    release(completed);
+    await Promise.all([original, retry]);
+    expect(io.generate).toHaveBeenCalledTimes(1);
+    expect(options.onComplete).toHaveBeenCalledTimes(1);
+    expect(session.getSnapshot().request?.kind).toBe("ready");
+  });
   it("follows matching existing work without POSTs or overlapping reads", async () => {
     const { run, io, options } = setup(pending);
     io.status.mockResolvedValueOnce(pending).mockResolvedValueOnce(ready);
@@ -238,6 +257,38 @@ describe("active recommendation workflow", () => {
     lost.io.generate.mockRejectedValue(new SessionLost());
     await expect(lost.run()).rejects.toBeInstanceOf(SessionLost);
     expect(lost.io.status).not.toHaveBeenCalled();
+  });
+  it("propagates an owner change detected while observing pending work", async () => {
+    const { run, io, options, session } = setup(pending);
+    io.status.mockResolvedValue({ ...required, ownerId: otherRequest });
+    await expect(run()).rejects.toBeInstanceOf(IdentityChanged);
+    expect(session.getSnapshot().ownerId).toBe(otherRequest);
+    expect(options.onComplete).not.toHaveBeenCalled();
+    expect(io.status).toHaveBeenCalledTimes(1);
+    expect(io.generate).not.toHaveBeenCalled();
+  });
+  it("propagates an owner change during the content refresh after pending completion", async () => {
+    const { run, io, options, session } = setup(pending);
+    options.onComplete.mockImplementation(async () => {
+      session.verifyIdentity(otherRequest);
+      throw new IdentityChanged("Browser identity changed");
+    });
+    await expect(run()).rejects.toBeInstanceOf(IdentityChanged);
+    expect(options.onComplete).toHaveBeenCalledTimes(1);
+    expect(session.getSnapshot().ownerId).toBe(otherRequest);
+    expect(io.status).toHaveBeenCalledTimes(1);
+    expect(io.generate).not.toHaveBeenCalled();
+  });
+  it("ignores a late session error after pending observation was unmounted", async () => {
+    const { run, io, options, abort } = setup(pending);
+    io.status.mockImplementation(async () => {
+      abort.abort();
+      throw new SessionLost("Old session response");
+    });
+    await expect(run()).resolves.toBeUndefined();
+    expect(options.onComplete).not.toHaveBeenCalled();
+    expect(options.onState).toHaveBeenCalledTimes(1);
+    expect(io.generate).not.toHaveBeenCalled();
   });
 });
 

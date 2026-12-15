@@ -492,3 +492,66 @@ test("completion between the opening content read and final proof refreshes newe
     completedRequestId: currentRequestId,
   });
 });
+
+test("owner change during pending observation ends checking and offers explicit recovery", async ({
+  page,
+}) => {
+  const first = await createSavedOwner(page);
+  await results(page, first.id, [old]);
+  await classify(page, first.id, { kind: "in-progress", requestId: currentRequestId, workId });
+  await page.goto("/recommendations");
+  await expect(statusRegion(page)).toContainText("Checking the existing work");
+  await expect(displayRegion(page)).toContainText(old.tripName);
+  const second = await createSavedOwner(page, { ...first.answers, destinations: ["France"] });
+  await classify(page, second.id, { kind: "generation-required", requestId: workId });
+  const profileNotice = page.getByRole("region", { name: "Saved trip preferences", exact: true });
+  await expect(profileNotice).toContainText("Your browser identity changed");
+  await expect(statusRegion(page)).toHaveCount(0);
+  await expect(displayRegion(page)).toHaveCount(0);
+  await expect(page.locator("article")).toHaveCount(0);
+  await profileNotice.getByRole("button", { name: "Retry loading profile", exact: true }).click();
+  await expect(page.getByText("Your trip: France", { exact: true })).toBeVisible();
+  await expect(statusRegion(page)).toContainText("You can retry generation");
+  expect((await state(page)).attempts).toBe(2);
+  expect(posts).toBe(0);
+  expect(saves).toBe(0);
+});
+
+test("content read retry keeps observing a counting generation without another POST", async ({
+  page,
+}) => {
+  const owner = await createSavedOwner(page);
+  await results(page, owner.id, [old]);
+  await classify(page, owner.id, { kind: "generation-required", requestId: currentRequestId });
+  let reads = 0;
+  await page.route("**/api/recommendations/latest/content", (route) =>
+    ++reads === 1 ? route.fulfill({ status: 502, json: {} }) : route.continue(),
+  );
+  const pending = gate();
+  await generation(page, async (route) => {
+    await pending.promise;
+    await finish(page, owner.id, currentRequestId, [old, collection]);
+    await route.fulfill({
+      json: {
+        kind: "ready",
+        ownerId: owner.id,
+        requestId: currentRequestId,
+        recommendation: collection,
+      },
+    });
+  });
+  await page.goto("/recommendations");
+  try {
+    await expect(statusRegion(page)).toContainText("Creating recommendations");
+    await page.getByRole("button", { name: "Retry loading recommendations", exact: true }).click();
+    await expect(displayRegion(page)).toContainText(old.tripName);
+    await expect(statusRegion(page)).toContainText("Creating recommendations");
+    expect(posts).toBe(1);
+  } finally {
+    pending.release();
+  }
+  await expect(displayRegion(page)).toContainText(collection.tripName);
+  expect(reads).toBe(3);
+  expect(posts).toBe(1);
+  expect(saves).toBe(0);
+});

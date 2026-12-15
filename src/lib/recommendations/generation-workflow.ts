@@ -139,8 +139,11 @@ export class RecommendationGenerationWorkflow {
           if (status.kind !== "in-progress" || status.workId !== workId) break;
         }
       } catch (error) {
+        // Owner verification invalidates this ticket before throwing. The active
+        // page still needs that error to finish its explicit identity recovery.
+        if (error instanceof IdentityChanged && !signal.aborted) throw error;
         if (!live()) return;
-        if (error instanceof SessionLost || error instanceof IdentityChanged) throw error;
+        if (error instanceof SessionLost) throw error;
         if (!deadline.aborted) throw error;
       }
       emit(
@@ -159,16 +162,17 @@ export class RecommendationGenerationWorkflow {
       return;
     }
     if (initial.kind !== "generation-required") return;
-    if (options.intent === "check") {
+    const key = `${scope.ownerId}:${scope.requestId}`;
+    let post = this.posts.get(key);
+    // A read retry may observe an issued POST, but must never start new work.
+    if (options.intent === "check" && !post) {
       emit(
         "retry",
         "Your trip preferences are saved. Recommendations are not ready yet. You can retry generation.",
       );
       return;
     }
-    if (!options.hasProfile) return;
-    const key = `${scope.ownerId}:${scope.requestId}`;
-    let post = this.posts.get(key);
+    if (!options.hasProfile && !post) return;
     if (!post) {
       if (options.intent === "automatic" && this.attempted.has(key)) {
         emit(
