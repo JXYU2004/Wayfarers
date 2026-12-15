@@ -227,6 +227,17 @@ const server = http.createServer(async (request, response) => {
     if (readFailure) return send(503, { message: "Simulated private read failure" });
     return send(200, forms.find((form) => form.user_id === userId) ?? null);
   }
+  if (url.pathname === "/rest/v1/rpc/load_my_form_for_preparation") {
+    const userId = identity(request);
+    if (!userId) return send(401, { code: "42501" });
+    if (readFailure) return send(503, { message: "Simulated private read failure" });
+    if (!body.p_expected_request_id) return send(400, { code: "22023" });
+    const form = forms.find((row) => row.user_id === userId);
+    if (!form) return send(200, null);
+    if (resolutions.get(userId)?.requestId !== body.p_expected_request_id)
+      return send(409, { code: "40001" });
+    return send(200, form);
+  }
   if (url.pathname === "/rest/v1/rpc/insert_or_update_form") {
     const userId = identity(request);
     if (!userId) return send(401, { code: "42501" });

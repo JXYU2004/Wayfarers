@@ -27,7 +27,7 @@ All 40 recommendations remain Japan examples regardless of the user's actual des
 
 ## Future backend connection
 
-`src/app/recommendations/page.tsx` passes `mockRecommendations` into `RecommendationExperience`. Stage 2.4's storage, Stage 2.5.2's newest-result/current-request APIs and Stage 2.5.3's fresh-generation coordinator are implemented, but they are not connected to this page. The context selector remains legacy code. Remaining work includes a protected HTTP entry point to the coordinator and the automatic save-to-recommendations journey. Keep model calls separate from the presentation components.
+`src/app/recommendations/page.tsx` passes `mockRecommendations` into `RecommendationExperience`. Stage 2.4's storage, Stage 2.5.2's newest-result/current-request APIs and Stage 2.5.3's fresh-generation coordinator are implemented. Issue #53 exposes the coordinator through the protected generation HTTP API, but the page does not call it yet. The context selector remains legacy code. Remaining work includes real-result rendering and the automatic generation workflow after the existing save navigation. Keep model calls separate from the presentation components.
 
 The public frontend contracts live in `src/types/recommendations.ts`. Keep the eight category IDs and existing cards stable when mapping future generated results into `PlaceRecommendation[]`. Replace the sample notice when real results are available. Issue #36 adds only the quota table; enforcement and application integration belong to the later stages below.
 
@@ -420,6 +420,8 @@ This stage owns local dirty state and navigation. Stage 2.5.2 determines actual 
 **Completion:** Returning owners with retained completed recommendations automatically enter the recommendations page, explicit profile editing stays reachable, and users without completed sets retain the survey entry. Successful changed saves lead into a new recommendation request, including a return to historical input values. Unchanged saves and unsaved drafts do not force new generations, and only a completed response for the current saved-change request can clear dirty state.
 
 ### 2.6.2: Connect resolution, loading and display
+
+**Issue #53 implemented:** Input-free `POST /api/recommendations/generate` wraps the existing Stage 2.5.3 coordinator, with verified owner/current-request metadata before and after scoped work. Its validated browser contract covers ready/reused, in-progress, missing-profile, quota, generation/counting failure and request-changed outcomes, preserving existing Auth/origin/storage errors and no-store responses. Admission, provider execution, persistence and settlement remain in the existing backend. The Node.js route declares a 180-second duration and exports a separate 195-second future client budget through its browser contract. See the [generation HTTP API](generation-http-api.md) for exact statuses, nullable quota reset behavior, verification, deployment assumptions and single-instance/refund constraints. Issues #54 and #55 still own real-result rendering and automatic browser generation; no dashboard call is enabled by #53.
 
 **Dependencies:** Stages 2.6.1 and 2.5.3. The complete protected endpoint, including duplicate-generation handling and token enforcement, must be available before the page automatically requests generation.
 

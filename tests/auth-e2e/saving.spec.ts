@@ -265,7 +265,8 @@ test("opening only checks; first Save creates one identity and reload reuses it"
       (cookie) => cookie.name.startsWith("sb-") && cookie.expires > Date.now() / 1000,
     ),
   ).toBe(true);
-  await page.getByRole("button", { name: "Reset answers", exact: true }).click();
+  // draft() below supplies this scenario's unfinished answers. Reset would also
+  // autosave an independent draft that should correctly survive the seeded save.
   // Force expiry so returning through Proxy must refresh the cookie session.
   const authCookie = (await page.context().cookies()).find((cookie) =>
     cookie.name.endsWith("-auth-token"),
@@ -279,6 +280,7 @@ test("opening only checks; first Save creates one identity and reload reuses it"
     },
   ]);
   await draft(page, userId, true);
+  expect(await storedDrafts(page)).toHaveLength(1);
   await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
   await expectSaved(page);
   const second = await state(page);

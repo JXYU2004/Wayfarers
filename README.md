@@ -1,6 +1,6 @@
 # WAYFARERS
 
-A calm, minimal travel personalisation interface. **Stage 1** provides a four-step survey, editable review and travel-profile storage owned by anonymous Supabase Auth sessions. **Stage 2** provides a place-discovery dashboard using static sample recommendations. A standalone Gemini runner and recommendation database operations are implemented; historical-context selection/preparation is retained as legacy code. AI generation is not connected to the application. Itinerary generation, maps, account sign-in screens and booking services remain outside the current experience.
+A calm, minimal travel personalisation interface. **Stage 1** provides a four-step survey, editable review and travel-profile storage owned by anonymous Supabase Auth sessions. **Stage 2** provides a place-discovery dashboard using static sample recommendations. A standalone Gemini runner, recommendation database operations and a protected generation HTTP endpoint are implemented; historical-context selection/preparation is retained as legacy code. Automatic dashboard generation and real-result rendering are not connected yet. Itinerary generation, maps, account sign-in screens and booking services remain outside the current experience.
 
 ## Run locally
 
@@ -23,7 +23,9 @@ Issue #51 takes confirmed profile saves directly to recommendations, preserves t
 
 The implemented #45 tracking compares saved changes against existing `Form.json` within the save transaction, carries the current request ID as Form metadata and adds one small request/status table. It requires no duplicate complete-JSON baseline table or legacy Stage 2 recommendation backfill. Existing Stage 1 profiles receive an initial request ID once when recommendation resolution needs it. `POST /api/recommendations/resolve` returns missing-profile, generation-required, in-progress or ready, without calling Gemini; Stage 2.6.1 uses this classification for browser request state. See [saved-change tracking](docs/database/recommendation-storage.md#saved-change-tracking-stage-252-45).
 
-Issue #52 keeps confirmed saves successful through recommendation lookup or browser-storage failures. A shared in-memory request session survives navigation, scopes active state to the verified owner, and rejects superseded replies. Completion is accepted only after rechecking the server's current owner/request metadata; a cached clean record or an older completed result is insufficient. Lookup retry uses the existing saved profile without another save. Generation HTTP integration, detailed quota UI, full storage-event synchronisation and eviction recovery remain later work.
+Issue #52 keeps confirmed saves successful through recommendation lookup or browser-storage failures. A shared in-memory request session survives navigation, scopes active state to the verified owner, and rejects superseded replies. Completion is accepted only after rechecking the server's current owner/request metadata; a cached clean record or an older completed result is insufficient. Lookup retry uses the existing saved profile without another save. Detailed quota UI, full storage-event synchronisation and eviction recovery remain later work.
+
+Issue #53 exposes the existing generation coordinator through input-free `POST /api/recommendations/generate`. It validates current owner/request scope, preserves reuse/admission/settlement safeguards, returns explicit generation/quota/failure outcomes and declares a separate long-request budget. The dashboard does not call it yet; Issues #54 and #55 own real cards and the automatic workflow. See the [HTTP contract and deployment prerequisites](docs/stage-2/generation-http-api.md).
 
 ## Scenic interface
 
