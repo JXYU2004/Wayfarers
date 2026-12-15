@@ -4,6 +4,7 @@ import type { RecommendationResolution } from "../../src/modules/recommendations
 import type { RecommendationRequestState } from "../../src/lib/recommendations/request-state";
 import { unfinishedDraft, validProfile, confirmedProfile, userId } from "../fixtures";
 import { latestDraft, seedDraft, storedDrafts } from "../support/drafts";
+import { unavailableGeneration } from "../support/recommendations";
 
 const SERVICE = "http://127.0.0.1:54329";
 const EDITOR = "/?edit=preferences";
@@ -80,13 +81,11 @@ async function edit(page: Page, budget?: "midrange" | "premium") {
     await page.getByRole("button", { name: "Save & return to review", exact: true }).click();
   }
 }
-let forbidden: string[] = [];
+let generationCalls: () => number;
+let expectedGenerations = 0;
 test.beforeEach(async ({ page }) => {
-  forbidden = [];
-  page.on("request", (request) => {
-    const path = new URL(request.url()).pathname;
-    if (path === "/api/recommendations/generate") forbidden.push(path);
-  });
+  expectedGenerations = 0;
+  generationCalls = await unavailableGeneration(page);
   await page.request.post(`${SERVICE}/__test/reset`);
   await page.goto(EDITOR);
   await expect(page.locator("#tripName")).toBeEnabled();
@@ -97,7 +96,7 @@ test.beforeEach(async ({ page }) => {
   ).toBeEnabled();
 });
 test.afterEach(async ({ page }) => {
-  expect(forbidden).toEqual([]);
+  expect(generationCalls()).toBe(expectedGenerations);
   const state = await fixture(page);
   expect(state.attempts).toBeLessThanOrEqual(1);
   expect(
@@ -153,27 +152,28 @@ test("unchanged completed saves reuse server request/result IDs despite replacin
 test("A to B to A follows three server requests and an older completion never clears new pending work", async ({
   page,
 }) => {
+  expectedGenerations = 2;
   const server = await control(page, ready(a));
   await save(page, "Completed recommendations were found");
   await edit(page, "premium");
   server.reply({ kind: "generation-required", requestId: b });
-  const second = await save(page, "Recommendations are not ready yet");
+  const second = await save(page, "couldn’t confirm generation");
   expect(second.currentRequestId).toBe(b);
   expect(second.completedRequestId).toBe(a);
   await edit(page, "midrange");
   server.reply({ kind: "generation-required", requestId: c });
-  const third = await save(page, "Recommendations are not ready yet");
+  const third = await save(page, "couldn’t confirm generation");
   expect(third).toMatchObject({
     kind: "generation-required",
     currentRequestId: c,
     completedRequestId: a,
     resolvedGenerationId: generation,
   });
-  expect(server.calls()).toBe(6);
+  expect(server.calls()).toBe(8);
   expect((await fixture(page)).forms[0].json.budget).toBe("midrange");
 });
 
-test("unchanged pending work remains unresolved without polling, generation or a second reservation", async ({
+test("unchanged pending work remains unresolved while following existing work without generation or a second reservation", async ({
   page,
 }) => {
   const server = await control(page, { kind: "in-progress", requestId: b, workId: c });
@@ -186,7 +186,8 @@ test("unchanged pending work remains unresolved without polling, generation or a
   await edit(page);
   expect(await save(page, "are in progress")).toEqual(pending);
   await page.locator("h1").click();
-  expect(server.calls()).toBe(4);
+  expect(server.calls()).toBeGreaterThanOrEqual(4);
+  expect(server.calls()).toBeLessThanOrEqual(34);
 });
 
 test("unsaved edits only update survey drafts and never invalidate or resolve recommendation state", async ({

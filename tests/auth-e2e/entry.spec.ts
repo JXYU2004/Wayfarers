@@ -3,6 +3,7 @@ import type { SavedProfile } from "../../src/modules/travel-profile/contract";
 import { unfinishedDraft } from "../fixtures";
 import { DRAFT_PREFIX, storedDrafts } from "../support/drafts";
 import { createSavedOwner as owner } from "../support/owners";
+import { unavailableGeneration } from "../support/recommendations";
 
 const SERVICE = "http://127.0.0.1:54329";
 const EDITOR = "/?edit=preferences";
@@ -100,7 +101,7 @@ async function inspectionOnly(page: Page) {
     expect(
       requests.filter(
         ({ path, page }) =>
-          path === "/api/recommendations/generate" ||
+          (path === "/api/recommendations/generate" && page !== "/recommendations") ||
           (path === "/api/recommendations/latest/content" && page !== "/recommendations") ||
           (path === "/api/recommendations/resolve" && page !== "/recommendations"),
       ),
@@ -110,6 +111,7 @@ async function inspectionOnly(page: Page) {
 
 test.beforeEach(async ({ page }) => {
   await page.request.post(`${SERVICE}/__test/reset`);
+  await unavailableGeneration(page);
 });
 
 test("ordinary entry uses newest-created metadata and leaves completed sets and drafts untouched", async ({

@@ -8,18 +8,69 @@ import {
   userId,
 } from "../fixtures";
 import { DRAFT_PREFIX, storedDrafts } from "../support/drafts";
-import { mockRecommendationReads, collection } from "../support/recommendations";
+import { mockRecommendationReads, collection, currentRequestId } from "../support/recommendations";
 
 const DRAFT_KEY = "wayfarers:travel-profile:v1";
 const profileNotice = (page: import("@playwright/test").Page) =>
   page.getByRole("region", { name: "Saved trip preferences", exact: true });
 const collectionRegion = (page: import("@playwright/test").Page) =>
   page.getByRole("region", { name: "Saved recommendation collection", exact: true });
+let generationAllowed = false;
 test.beforeEach(async ({ page }) => {
+  generationAllowed = false;
   await mockRecommendationReads(page);
   page.on("request", (request) => {
-    expect(new URL(request.url()).pathname).not.toBe("/api/recommendations/generate");
+    if (new URL(request.url()).pathname === "/api/recommendations/generate") {
+      expect(generationAllowed).toBe(true);
+      expect(request.method()).toBe("POST");
+      expect(request.postData()).toBeNull();
+    }
   });
+});
+
+test("automatic quota guidance preserves saved cards and fits the viewport", async ({
+  page,
+}, testInfo) => {
+  generationAllowed = true;
+  let posts = 0;
+  await page.route("**/api/recommendations/resolve", (route) =>
+    route.fulfill({
+      json: {
+        ownerId: userId,
+        resolution: { kind: "generation-required", requestId: currentRequestId },
+      },
+    }),
+  );
+  await page.route("**/api/recommendations/generate", (route) => {
+    posts++;
+    return route.fulfill({
+      status: 429,
+      json: {
+        kind: "allowance-exhausted",
+        ownerId: userId,
+        requestId: currentRequestId,
+        resetAt: "2026-12-22T08:00:00Z",
+      },
+    });
+  });
+  await page.goto("/recommendations");
+  const notice = page.getByRole("region", { name: "Saved recommendation status", exact: true });
+  await expect(notice).toContainText("Next allowance reset:");
+  await expect(notice).toContainText("does not include your latest saved changes");
+  await expect(collectionRegion(page)).toContainText(collection.tripName);
+  await expect(page.locator("#rail-food")).toContainText(
+    collection.response.categories.food_and_drinks[0].personalised_reason,
+  );
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({
+    path: `test-results/${testInfo.project.name}-generation-quota.png`,
+    fullPage: true,
+  });
+  await notice.getByRole("button", { name: "Check recommendation status", exact: true }).click();
+  await expect(
+    notice.getByRole("button", { name: "Retry generating recommendations", exact: true }),
+  ).toBeVisible();
+  expect(posts).toBe(1);
 });
 
 test("homepage navigation opens saved results and direct refresh preserves the collection", async ({

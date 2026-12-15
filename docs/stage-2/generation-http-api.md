@@ -2,8 +2,8 @@
 
 `POST /api/recommendations/generate` exposes the existing Stage 2.5.3
 `prepareRecommendationGeneration()` coordinator through a Node.js Route Handler.
-It is independent of profile saving. The dashboard does not call it automatically;
-Issue #54 displays saved results, while Issue #55 owns the automatic browser workflow.
+It is independent of profile saving. Issue #54 displays saved results, while
+Issue #55 connects the [automatic browser workflow](automatic-generation-ui.md).
 
 ## Input and ownership
 
@@ -90,8 +90,9 @@ attempt. A transport timeout is not proof that server work failed.
 
 The existing `GET /api/recommendations/latest`, `GET /latest/content`, and
 GET/POST `/resolve` contracts are unchanged. Reads remain independent of allowance;
-newest-created display remains separate from this request's completion. Opening the
-app or inspecting recommendations still does not call this generation route.
+newest-created display remains separate from this request's completion. Entry
+inspection remains non-generating; the active dashboard may call generation after
+verifying a saved profile and authoritative generation-required request.
 
 ## Duration and deployment prerequisites
 
@@ -99,9 +100,9 @@ The route declares `runtime = "nodejs"` and a literal `maxDuration = 180` second
 Input counting and provider generation each have an existing 60-second deadline;
 the remaining budget allows Auth, SQL, finalization, settlement and proof reads.
 The browser contract exports `recommendationGenerationRequestTimeoutMs = 195_000`
-for future generation callers, allowing transport margin beyond the host budget.
-The current 20-second read/status timeout is not suitable for this POST. No browser
-caller, polling, artificial progress stream or background job is added here.
+for generation callers, allowing transport margin beyond the host budget.
+Issue #55 uses this budget separately from its 20-second read/status timeouts.
+The route itself adds no polling, artificial progress stream or background job.
 
 `maxDuration` is a deployment request, not a self-hosted timer or a guarantee of
 completion. Vercel supports this named export for App Router functions and enforces

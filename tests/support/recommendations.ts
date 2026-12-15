@@ -59,3 +59,18 @@ export async function mockRecommendationReads(page: Page) {
     return route.fulfill({ json: { recommendation: collection } });
   });
 }
+
+/** Read/navigation regressions isolate generation failures from their fixture state. */
+export async function unavailableGeneration(page: Page) {
+  let calls = 0;
+  await page.route("**/api/recommendations/generate", async (route) => {
+    calls++;
+    expect(route.request().method()).toBe("POST");
+    expect(route.request().postData()).toBeNull();
+    await route.fulfill({
+      status: 503,
+      json: { code: "AUTH_UNAVAILABLE", message: "Controlled generation unavailability" },
+    });
+  });
+  return () => calls;
+}

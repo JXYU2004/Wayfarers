@@ -27,7 +27,7 @@ export function RecommendationDashboard({
   recommendations: PlaceRecommendation[];
   preferences: RecommendationPreferences;
   profileNotice?: { message: string; onRetry?: () => void };
-  requestNotice?: { message: string; onRetry?: () => void };
+  requestNotice?: { message: string; onRetry?: () => void; retryLabel?: string; busy?: boolean };
   collection: RecommendationSummary | null;
   collectionNotice?: { message: string; onRetry?: () => void };
 }) {
@@ -268,6 +268,7 @@ export function RecommendationDashboard({
           <div
             role="region"
             aria-label="Saved recommendation status"
+            aria-busy={requestNotice.busy || undefined}
             className={`${styles.previewNote} ${styles.profileNotice}`}
           >
             <Icon name="info" size={17} />
@@ -277,7 +278,7 @@ export function RecommendationDashboard({
                 <Link href={tripPreferencesHref}>Trip preferences</Link>
                 {requestNotice.onRetry && (
                   <button type="button" onClick={requestNotice.onRetry}>
-                    Retry checking recommendations
+                    {requestNotice.retryLabel ?? "Retry checking recommendations"}
                   </button>
                 )}
               </div>

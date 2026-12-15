@@ -35,7 +35,7 @@ Cards show reasons under “Why you may enjoy it” and retain the existing loca
 - Content/storage/schema/network failure: explicit failure with a content read retry; never report an empty history as proof of failure.
 - Session loss: hide content and offer existing session/preferences recovery.
 
-A content retry reloads the saved reads and may touch the selected collection's access time. Profile-only and request-status-only retries do not reload content. None saves profile answers or calls generation. Basic opening/refresh is supported; automatic generation, following pending work, generation retry, quota/reset UI and refresh-after-generation orchestration remain Issue #55. Stage 2.6.3 reconciliation/eviction work is separate.
+A content retry reloads the saved reads and may touch the selected collection's access time. Profile/status retries do not reload unchanged completed content; discovering a new completion refreshes the newest collection once. Read retries never save profile answers or call generation. Issue #55 adds the [automatic workflow](automatic-generation-ui.md), bounded observation, quota guidance and a separate explicit generation retry. Stage 2.6.3 reconciliation/eviction work is separate.
 
 ## Verification
 

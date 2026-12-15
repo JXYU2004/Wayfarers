@@ -1,13 +1,20 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { z } from "zod";
-import { savedProfileSchema } from "@/modules/travel-profile/contract";
+import type { CompletedRecommendation } from "@/modules/recommendations/read-contract";
 import {
-  completedRecommendationSchema,
-  type CompletedRecommendation,
-} from "@/modules/recommendations/read-contract";
-import { ownedRecommendationStatusSchema } from "@/modules/recommendations/resolution-contract";
+  readProfile,
+  readStatus,
+  readContent,
+  SessionLost,
+  IdentityChanged,
+  lostMessage,
+  changedMessage,
+} from "@/lib/recommendations/client-api";
+import {
+  RecommendationGenerationWorkflow,
+  type WorkflowState,
+} from "@/lib/recommendations/generation-workflow";
 import {
   preferencesFromSavedProfile,
   unavailablePreferences,
@@ -22,15 +29,6 @@ import {
 import { RecommendationDashboard } from "./RecommendationDashboard";
 import styles from "./recommendations.module.css";
 
-const profileSchema = z.object({ profile: savedProfileSchema.nullable() });
-const contentSchema = z.object({ recommendation: completedRecommendationSchema.nullable() });
-const errorSchema = z.object({ code: z.string() });
-const lostMessage =
-  "Your browser session could not be verified. Return to Trip preferences to check your session, or try again.";
-const changedMessage =
-  "Your browser identity changed. Retry to open your current profile, or return to Trip preferences.";
-class SessionLost extends Error {}
-
 type ProfileState =
   | { kind: "loading" }
   | { kind: "loaded"; ownerId: string; preferences: RecommendationPreferences }
@@ -38,9 +36,9 @@ type ProfileState =
   | { kind: "error"; message: string };
 type DisplayState =
   | { kind: "loading" }
-  | { kind: "loaded"; ownerId: string; result: CompletedRecommendation | null }
+  | { kind: "loaded"; ownerId: string; result: CompletedRecommendation | null; error?: string }
   | { kind: "error"; message: string };
-type ReadMode = "all" | "profile" | "status";
+type ReadMode = "all" | "profile" | "status" | "generate";
 
 const requestMessages: Record<RecommendationRequestState["kind"], string> = {
   checking: "Checking recommendations for your saved trip preferences…",
@@ -55,47 +53,6 @@ const requestMessages: Record<RecommendationRequestState["kind"], string> = {
     "Recommendations for your latest saved trip preferences are still pending.",
 };
 
-async function read(path: string, signal: AbortSignal) {
-  const response = await fetch(path, { cache: "no-store", signal });
-  const data: unknown = await response.json().catch(() => null);
-  signal.throwIfAborted();
-  if (response.status === 401) throw new SessionLost(lostMessage);
-  return { response, data };
-}
-async function readProfile(signal: AbortSignal) {
-  const { response, data } = await read("/api/trips", signal);
-  if (!response.ok) {
-    const error = errorSchema.safeParse(data);
-    throw new Error(
-      error.success && error.data.code === "DATABASE_NOT_CONFIGURED"
-        ? "Saved profiles are unavailable because the database is not configured."
-        : error.success && error.data.code === "AUTH_UNAVAILABLE"
-          ? "We couldn’t verify your browser session right now. Please try again."
-          : "We couldn’t load your saved profile. Please try again.",
-    );
-  }
-  const parsed = profileSchema.safeParse(data);
-  if (!parsed.success) throw new Error("We couldn’t confirm your saved profile. Please try again.");
-  return parsed.data.profile;
-}
-async function readStatus(signal: AbortSignal) {
-  const { response, data } = await read("/api/recommendations/resolve", signal);
-  if (!response.ok)
-    throw new Error("We couldn’t check your saved recommendations. Please try again.");
-  const parsed = ownedRecommendationStatusSchema.safeParse(data);
-  if (!parsed.success)
-    throw new Error("We couldn’t confirm your saved recommendations. Please try again.");
-  return parsed.data;
-}
-async function readContent(signal: AbortSignal) {
-  const { response, data } = await read("/api/recommendations/latest/content", signal);
-  if (!response.ok)
-    throw new Error("We couldn’t load your saved recommendations. Please try again.");
-  const parsed = contentSchema.safeParse(data);
-  if (!parsed.success)
-    throw new Error("We couldn’t confirm your saved recommendation collection. Please try again.");
-  return parsed.data.recommendation;
-}
 function message(error: unknown, fallback: string) {
   return error instanceof Error && !["TypeError", "TimeoutError"].includes(error.name)
     ? error.message
@@ -106,6 +63,8 @@ export function RecommendationExperience() {
   const [profile, setProfile] = useState<ProfileState>({ kind: "loading" });
   const [display, setDisplay] = useState<DisplayState>({ kind: "loading" });
   const [requestError, setRequestError] = useState<string | null>(null);
+  const [work, setWork] = useState<WorkflowState | null>(null);
+  const [workflow] = useState(() => new RecommendationGenerationWorkflow());
   const [attempt, setAttempt] = useState({ revision: 0, mode: "all" as ReadMode });
   const lastRefresh = useRef<number | undefined>(undefined);
   const session = useRecommendationSession();
@@ -113,10 +72,13 @@ export function RecommendationExperience() {
 
   useEffect(() => {
     const controller = new AbortController();
-    const mode = lastRefresh.current !== snapshot.refresh ? "all" : attempt.mode;
+    const refreshed = lastRefresh.current !== snapshot.refresh;
+    const mode = refreshed ? "all" : attempt.mode;
+    const automatic = refreshed || attempt.revision === 0;
     lastRefresh.current = snapshot.refresh;
+    const previousCompletion = session.getSnapshot().request?.completedRequestId;
     const inspection = session.start();
-    const signal = () => AbortSignal.any([controller.signal, AbortSignal.timeout(20_000)]);
+    const signal = () => controller.signal;
     async function load() {
       await Promise.resolve();
       if (controller.signal.aborted) return;
@@ -125,6 +87,7 @@ export function RecommendationExperience() {
         setProfile({ kind: "loading" });
       }
       setRequestError(null);
+      setWork(null);
       // Display does not require a current Form or quota. Each response remains independent.
       const [status, saved, content] = await Promise.allSettled([
         readStatus(signal()),
@@ -180,6 +143,7 @@ export function RecommendationExperience() {
         setDisplay({ kind: "error", message: changedMessage });
         return;
       }
+      let displayReadSettled = mode !== "all";
       try {
         // Reuse #52's observation fence and fresh owner/request proof after a content read.
         // Status/profile-only retries never load content or touch a saved result's LRU.
@@ -206,8 +170,64 @@ export function RecommendationExperience() {
             });
           else
             setDisplay({ kind: "loaded", ownerId: proof.ownerId, result: content.value ?? null });
+          displayReadSettled = true;
         }
+        // Opening/saved-change refresh may start work. Every explicit read retry
+        // stays non-generating; generation retry first obtains fresh proof/profile.
+        const completedDuringRead =
+          mode === "all" &&
+          proof.resolution.kind === "ready" &&
+          status.status === "fulfilled" &&
+          status.value.resolution.kind !== "ready" &&
+          (content.status !== "fulfilled" ||
+            content.value?.id !== proof.resolution.recommendation.id);
+        await workflow.run({
+          session,
+          ticket: owned,
+          proof,
+          hasProfile: Boolean(savedProfile && savedProfile.id === proof.ownerId),
+          intent: mode === "generate" ? "retry" : automatic ? "automatic" : "check",
+          refreshReady:
+            completedDuringRead ||
+            (mode !== "all" &&
+              proof.resolution.kind === "ready" &&
+              previousCompletion !== proof.resolution.requestId),
+          signal: controller.signal,
+          onState: setWork,
+          onMissingProfile: () => setProfile({ kind: "missing" }),
+          onComplete: async () => {
+            // Always reselect newest-created content; never render a POST payload directly.
+            try {
+              const result = await readContent(signal());
+              const current = await readStatus(signal());
+              if (controller.signal.aborted || !session.current(owned)) return;
+              if (current.ownerId !== owned.ownerId) {
+                session.verifyIdentity(current.ownerId);
+                throw new IdentityChanged(changedMessage);
+              }
+              session.confirm(owned, current);
+              setDisplay({ kind: "loaded", ownerId: current.ownerId, result });
+            } catch (error) {
+              if (error instanceof SessionLost || error instanceof IdentityChanged) throw error;
+              if (!controller.signal.aborted && session.current(owned))
+                setDisplay((current) => {
+                  const text = message(
+                    error,
+                    "We couldn’t load your saved recommendations. Please try again.",
+                  );
+                  return current.kind === "loaded"
+                    ? { ...current, error: text }
+                    : { kind: "error", message: text };
+                });
+            }
+          },
+        });
       } catch (error) {
+        if (error instanceof IdentityChanged && !controller.signal.aborted) {
+          setProfile({ kind: "error", message: changedMessage });
+          setDisplay({ kind: "error", message: changedMessage });
+          return;
+        }
         if (controller.signal.aborted || !session.current(owned)) return;
         if (error instanceof SessionLost) {
           session.verifyIdentity(null);
@@ -216,17 +236,18 @@ export function RecommendationExperience() {
           return;
         }
         session.failed(owned);
+        setWork(null);
         const text = message(
           error,
           "We couldn’t check your saved recommendations. Please try again.",
         );
         setRequestError(text);
-        if (mode === "all") setDisplay({ kind: "error", message: text });
+        if (!displayReadSettled) setDisplay({ kind: "error", message: text });
       }
     }
     void load();
     return () => controller.abort();
-  }, [attempt, session, snapshot.refresh]);
+  }, [attempt, session, snapshot.refresh, workflow]);
 
   function retry(mode: ReadMode) {
     setAttempt((current) => ({ revision: current.revision + 1, mode }));
@@ -242,6 +263,13 @@ export function RecommendationExperience() {
   const preferences = ownedProfile ? profile.preferences : unavailablePreferences;
   const ownedDisplay = display.kind === "loaded" && display.ownerId === snapshot.ownerId;
   const collection = ownedDisplay ? display.result : null;
+  const ownedWork =
+    work &&
+    work.scope.ownerId === snapshot.ownerId &&
+    work.scope.requestId === snapshot.request?.currentRequestId
+      ? work
+      : null;
+  const busy = ownedWork?.kind === "generating" || ownedWork?.kind === "following";
   const recommendations = collection ? recommendationsFromResult(collection) : [];
   const pending =
     snapshot.request && !["checking", "missing-profile", "ready"].includes(snapshot.request.kind);
@@ -256,29 +284,51 @@ export function RecommendationExperience() {
         (requestError === display.message ||
           (profile.kind === "error" && profile.message === display.message))
           ? undefined
-          : display.kind === "error"
-            ? { message: display.message, onRetry: () => retry("all") }
-            : !ownedDisplay
-              ? { message: changedMessage, onRetry: () => retry("all") }
-              : !collection
-                ? { message: "No saved recommendations were found for this browser." }
-                : recommendations.length === 0
-                  ? {
-                      message:
-                        "This saved collection contains no places. Review your Trip preferences or explore another interest.",
-                    }
-                  : undefined
+          : display.kind === "loaded" && display.error
+            ? { message: display.error, onRetry: () => retry("all") }
+            : display.kind === "error"
+              ? { message: display.message, onRetry: () => retry("all") }
+              : !ownedDisplay
+                ? { message: changedMessage, onRetry: () => retry("all") }
+                : !collection && busy
+                  ? undefined
+                  : !collection
+                    ? { message: "No saved recommendations were found for this browser." }
+                    : recommendations.length === 0
+                      ? {
+                          message:
+                            "This saved collection contains no places. Review your Trip preferences or explore another interest.",
+                        }
+                      : undefined
       }
       requestNotice={
         snapshot.ownerId && !(display.kind === "error" && display.message === changedMessage)
           ? {
               message:
-                requestError ??
-                requestMessages[snapshot.request?.kind ?? "checking"] +
-                  (collection && pending
-                    ? " The collection shown does not include your latest saved changes."
-                    : ""),
-              onRetry: requestError ? () => retry(ownedDisplay ? "status" : "all") : undefined,
+                (requestError ??
+                  (ownedWork
+                    ? ownedWork.message +
+                      (ownedWork.kind === "quota"
+                        ? ownedWork.resetAt
+                          ? ` Next allowance reset: ${new Date(ownedWork.resetAt).toLocaleString()}.`
+                          : " The next reset time is unavailable. Check status before trying again."
+                        : "")
+                    : requestMessages[snapshot.request?.kind ?? "checking"])) +
+                (collection && pending
+                  ? " The collection shown does not include your latest saved changes."
+                  : ""),
+              busy,
+              onRetry: requestError
+                ? () => retry(ownedDisplay ? "status" : "all")
+                : ownedWork && !busy
+                  ? () =>
+                      retry(["failure", "retry"].includes(ownedWork.kind) ? "generate" : "status")
+                  : undefined,
+              retryLabel: requestError
+                ? undefined
+                : ownedWork && ["failure", "retry"].includes(ownedWork.kind)
+                  ? "Retry generating recommendations"
+                  : "Check recommendation status",
             }
           : undefined
       }

@@ -3,6 +3,7 @@ import response from "../../docs/stage-2/recommendation-example.json" with { typ
 import type { RecommendationResolution } from "../../src/modules/recommendations/resolution-contract";
 import { createSavedOwner } from "../support/owners";
 import { validProfile } from "../fixtures";
+import { unavailableGeneration } from "../support/recommendations";
 
 const SERVICE = "http://127.0.0.1:54329";
 const prefix = "wayfarers:recommendation-request:v1:";
@@ -65,17 +66,13 @@ async function delayedCompletion(page: Page) {
   });
   return { captured, release };
 }
-let forbidden: string[] = [];
+let generationCalls: () => number;
 test.beforeEach(async ({ page }) => {
   await page.request.post(`${SERVICE}/__test/reset`);
-  forbidden = [];
-  page.on("request", (request) => {
-    const path = new URL(request.url()).pathname;
-    if (path === "/api/recommendations/generate") forbidden.push(path);
-  });
+  generationCalls = await unavailableGeneration(page);
 });
 test.afterEach(async ({ page }) => {
-  expect(forbidden).toEqual([]);
+  expect(generationCalls()).toBeLessThanOrEqual(1);
   expect(
     (await fixture(page)).rpcCalls.every(({ name }: { name: string }) =>
       [
@@ -105,7 +102,7 @@ test("a delayed old completion cannot fulfill a newer save confirmed on the serv
     expect(saved.status()).toBe(200);
     await resolution(page, owner.id, { kind: "generation-required", requestId: b });
     old.release();
-    await expect(status(page)).toContainText("Recommendations are not ready yet");
+    await expect(status(page)).toContainText("couldn’t confirm generation");
     expect(await stored(page, owner.id)).toMatchObject({
       kind: "generation-required",
       currentRequestId: b,
@@ -153,7 +150,7 @@ test("retained older results and a cached clean record do not satisfy the curren
   );
   await page.goto("/");
   await expect(page).toHaveURL(/\/recommendations$/);
-  await expect(status(page)).toContainText("Recommendations are not ready yet");
+  await expect(status(page)).toContainText("couldn’t confirm generation");
   expect(await stored(page, owner.id)).toMatchObject({
     currentRequestId: b,
     completedRequestId: a,

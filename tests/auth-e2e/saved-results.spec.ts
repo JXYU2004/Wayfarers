@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { createOwner, createSavedOwner } from "../support/owners";
-import { collection, currentRequestId } from "../support/recommendations";
+import { collection, currentRequestId, unavailableGeneration } from "../support/recommendations";
 
 const service = "http://127.0.0.1:54329";
 const oldId = "71000000-0000-4000-8000-000000000001";
@@ -29,20 +29,19 @@ async function classify(page: Page, ownerId: string, resolution: unknown) {
   await page.request.post(`${service}/__test/resolution`, { data: { ownerId, resolution } });
 }
 let forbidden: string[] = [];
+let generationCalls: () => number;
 test.beforeEach(async ({ page }) => {
   await page.request.post(`${service}/__test/reset`);
   forbidden = [];
+  generationCalls = await unavailableGeneration(page);
   page.on("request", (request) => {
     const path = new URL(request.url()).pathname;
-    if (
-      path === "/api/recommendations/generate" ||
-      (path === "/api/recommendations/resolve" && request.method() !== "GET")
-    )
-      forbidden.push(path);
+    if (path === "/api/recommendations/resolve" && request.method() !== "GET") forbidden.push(path);
   });
 });
 test.afterEach(async ({ page }) => {
   expect(forbidden).toEqual([]);
+  expect(generationCalls()).toBeLessThanOrEqual(2);
   const current = await state(page);
   expect(
     current.rpcCalls.every(({ name }: { name: string }) =>
@@ -138,6 +137,7 @@ test("retained results are readable without a current Form or usable generation 
   );
   expect((await state(page)).forms).toEqual([]);
   expect((await state(page)).attempts).toBe(1);
+  expect(generationCalls()).toBe(0);
 });
 
 test("profile read failure does not hide retained content and profile retry does not touch LRU again", async ({

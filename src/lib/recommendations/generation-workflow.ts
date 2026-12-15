@@ -1,0 +1,249 @@
+import type { OwnedRecommendationStatus } from "@/modules/recommendations/resolution-contract";
+import type { RecommendationGenerationHttpResponse } from "@/modules/recommendations/generation-http-contract";
+import {
+  IdentityChanged,
+  SessionLost,
+  changedMessage,
+  readStatus,
+  requestGeneration,
+} from "./client-api";
+import type {
+  OwnedInspection,
+  RequestScope,
+  RecommendationRequestSession,
+} from "./request-session";
+
+export type WorkflowState = {
+  scope: RequestScope;
+  kind: "generating" | "following" | "pending" | "failure" | "quota" | "check" | "retry";
+  message: string;
+  resetAt?: string | null;
+};
+type Options = {
+  session: RecommendationRequestSession;
+  ticket: OwnedInspection;
+  proof: OwnedRecommendationStatus;
+  hasProfile: boolean;
+  intent: "automatic" | "check" | "retry";
+  refreshReady?: boolean;
+  signal: AbortSignal;
+  onState: (state: WorkflowState | null) => void;
+  onMissingProfile: () => void;
+  onComplete: () => Promise<void>;
+};
+function wait(ms: number, signal: AbortSignal) {
+  return new Promise<void>((resolve, reject) => {
+    signal.throwIfAborted();
+    const abort = () => {
+      clearTimeout(timer);
+      reject(signal.reason);
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", abort);
+      resolve();
+    }, ms);
+    signal.addEventListener("abort", abort, { once: true });
+  });
+}
+
+/** Active-visit orchestration over #52's session guards and #53's protected API. */
+export class RecommendationGenerationWorkflow {
+  private posts = new Map<string, Promise<RecommendationGenerationHttpResponse>>();
+  private attempted = new Set<string>();
+  constructor(
+    private io = {
+      status: readStatus,
+      generate: requestGeneration,
+      wait,
+      intervalMs: 2_000,
+      maxObservations: 15,
+      waitLimitMs: 60_000,
+    },
+  ) {}
+
+  async run(options: Options) {
+    const { session, ticket, signal } = options;
+    const scope = session.captureRequest();
+    if (!scope || !session.current(ticket)) return;
+    const live = () => {
+      const current = session.captureRequest();
+      return (
+        !signal.aborted &&
+        session.current(ticket) &&
+        current?.ownerId === scope.ownerId &&
+        current.requestId === scope.requestId &&
+        current.epoch === scope.epoch
+      );
+    };
+    const emit = (kind: WorkflowState["kind"], message: string, resetAt?: string | null) => {
+      if (live()) options.onState({ scope, kind, message, resetAt });
+    };
+    const accept = (proof: OwnedRecommendationStatus) => {
+      if (!live()) return false;
+      if (proof.ownerId !== scope.ownerId) {
+        session.verifyIdentity(proof.ownerId);
+        throw new IdentityChanged(changedMessage);
+      }
+      session.confirm(ticket, proof);
+      if (proof.resolution.kind === "missing-profile") {
+        options.onState(null);
+        options.onMissingProfile();
+        return false;
+      }
+      if (proof.resolution.requestId !== scope.requestId) {
+        const current = session.captureRequest();
+        if (current)
+          options.onState({
+            scope: current,
+            kind: "check",
+            message:
+              "Your saved trip preferences changed. Check their current status before continuing.",
+          });
+        return false;
+      }
+      return true;
+    };
+    const complete = async (proof: OwnedRecommendationStatus) => {
+      if (proof.resolution.kind !== "ready" || !live()) return;
+      session.workOutcome(scope, proof.resolution, proof);
+      options.onState(null);
+      await options.onComplete();
+    };
+    const stopped = () =>
+      emit(
+        "retry",
+        "Recommendations did not finish. Your trip preferences are still saved. You can retry generation.",
+      );
+    const follow = async (workId: string) => {
+      emit(
+        "following",
+        "Recommendations for your saved trip preferences are in progress. Checking the existing work…",
+      );
+      const deadline = AbortSignal.timeout(this.io.waitLimitMs);
+      const polling = AbortSignal.any([signal, deadline]);
+      try {
+        for (let index = 0; index < this.io.maxObservations && live(); index++) {
+          await this.io.wait(this.io.intervalMs, polling);
+          if (!live()) return;
+          const proof = await this.io.status(polling);
+          if (!accept(proof)) return;
+          const status = proof.resolution;
+          if (status.kind === "ready") {
+            await complete(proof);
+            return;
+          }
+          if (status.kind === "generation-required") {
+            stopped();
+            return;
+          }
+          if (status.kind !== "in-progress" || status.workId !== workId) break;
+        }
+      } catch (error) {
+        if (!live()) return;
+        if (error instanceof SessionLost || error instanceof IdentityChanged) throw error;
+        if (!deadline.aborted) throw error;
+      }
+      emit(
+        "pending",
+        "Recommendations are still in progress. Automatic status checks have paused; check again when you’re ready.",
+      );
+    };
+
+    const initial = options.proof.resolution;
+    if (initial.kind === "ready") {
+      if (options.refreshReady) await complete(options.proof);
+      return;
+    }
+    if (initial.kind === "in-progress") {
+      await follow(initial.workId);
+      return;
+    }
+    if (initial.kind !== "generation-required") return;
+    if (options.intent === "check") {
+      emit(
+        "retry",
+        "Your trip preferences are saved. Recommendations are not ready yet. You can retry generation.",
+      );
+      return;
+    }
+    if (!options.hasProfile) return;
+    const key = `${scope.ownerId}:${scope.requestId}`;
+    let post = this.posts.get(key);
+    if (!post) {
+      if (options.intent === "automatic" && this.attempted.has(key)) {
+        emit(
+          "check",
+          "A generation attempt was already made. Check its status before trying again.",
+        );
+        return;
+      }
+      this.attempted.add(key);
+      post = this.io.generate();
+      this.posts.set(key, post);
+      void post.finally(() => this.posts.delete(key)).catch(() => undefined);
+    }
+    emit(
+      "generating",
+      "Creating recommendations for your saved trip preferences. This may take a few minutes…",
+    );
+    let outcome: RecommendationGenerationHttpResponse | undefined;
+    try {
+      outcome = await post;
+    } catch (error) {
+      if (!live()) return;
+      if (error instanceof SessionLost) throw error;
+      // Transport/timeout/malformed replies do not prove server work failed.
+    }
+    if (!live()) return;
+    const proof = await this.io.status(signal);
+    if (!accept(proof)) return;
+    const status = proof.resolution;
+    if (status.kind === "ready") {
+      await complete(proof);
+      return;
+    }
+    if (status.kind === "in-progress") {
+      if (
+        outcome &&
+        "kind" in outcome &&
+        outcome.kind === "in-progress" &&
+        (outcome.ownerId !== scope.ownerId ||
+          outcome.requestId !== scope.requestId ||
+          outcome.workId !== status.workId)
+      ) {
+        emit("check", "The generation work changed. Check its current status before continuing.");
+      } else await follow(status.workId);
+      return;
+    }
+    if (
+      !outcome ||
+      "code" in outcome ||
+      outcome.kind === "request-changed" ||
+      outcome.kind === "missing-profile" ||
+      outcome.ownerId !== scope.ownerId ||
+      outcome.requestId !== scope.requestId
+    ) {
+      emit(
+        "check",
+        "We couldn’t confirm generation. Your trip preferences are still saved. Check the current status before trying again.",
+      );
+      return;
+    }
+    if (outcome.kind === "allowance-exhausted") {
+      session.workOutcome(scope, { kind: "allowance-exhausted", requestId: scope.requestId });
+      emit(
+        "quota",
+        "Your generation allowance is currently insufficient. Your saved recommendations remain available.",
+        outcome.resetAt,
+      );
+    } else if (outcome.kind === "generation-failed" || outcome.kind === "token-count-failed") {
+      session.workOutcome(scope, { kind: "generation-failed", requestId: scope.requestId });
+      emit(
+        "failure",
+        outcome.kind === "token-count-failed"
+          ? "Generation is temporarily unavailable because token counting could not be completed. Your trip preferences are still saved."
+          : "We couldn’t generate recommendations. Your trip preferences are still saved.",
+      );
+    } else emit("check", "The generation result needs another status check before continuing.");
+  }
+}
