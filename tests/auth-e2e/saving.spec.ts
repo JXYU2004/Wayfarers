@@ -513,19 +513,25 @@ async function saveFirst(page: Page) {
 test("legacy v1 answers require confirmation and migrate without trusting their IDs", async ({
   page,
 }) => {
-  await page.evaluate(
-    (prefix) =>
-      Object.keys(localStorage)
-        .filter((key) => key.startsWith(prefix))
-        .forEach((key) => localStorage.removeItem(key)),
-    DRAFT_PREFIX,
-  );
   const legacy = { version: 1, profileId: userId, sessionId, profile: validProfile(), step: 4 };
   const raw = JSON.stringify(legacy);
-  await page.evaluate((raw) => localStorage.setItem("wayfarers:travel-profile:v1", raw), raw);
+  // Arrange before app startup: the currently open form can still autosave its v2 draft.
+  await page.addInitScript(
+    ({ prefix, raw }) => {
+      if (sessionStorage.getItem("legacy-draft-seeded")) return;
+      Object.keys(localStorage)
+        .filter((key) => key.startsWith(prefix))
+        .forEach((key) => localStorage.removeItem(key));
+      localStorage.setItem("wayfarers:travel-profile:v1", raw);
+      // Later reloads must preserve the v2 draft created by the migration under test.
+      sessionStorage.setItem("legacy-draft-seeded", "1");
+    },
+    { prefix: DRAFT_PREFIX, raw },
+  );
   await page.reload();
   await expect(page.getByRole("heading", { name: "Choose which answers to use" })).toBeVisible();
   await expect(page.getByText(/older draft has no verified owner/)).toBeVisible();
+  expect(await storedDrafts(page)).toEqual([]);
   expect(await page.evaluate(() => localStorage.getItem("wayfarers:travel-profile:v1"))).toBe(raw);
   expect((await state(page)).users).toHaveLength(0);
   await page.getByRole("button", { name: "Resume unfinished answers", exact: true }).click();

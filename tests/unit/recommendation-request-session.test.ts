@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { RecommendationRequestSession } from "@/lib/recommendations/request-session";
 import {
   recommendationDirty,
@@ -40,6 +40,60 @@ function setup(blocked = false) {
   }
   return { session, records, inspect };
 }
+
+afterEach(() => vi.useRealTimers());
+
+describe("return reconciliation", () => {
+  it("invalidates old replies immediately and combines a return event burst", async () => {
+    vi.useFakeTimers();
+    const { session, inspect } = setup(true);
+    const old = inspect();
+    session.confirm(old, proof(ready()));
+    session.reconcile();
+    session.reconcile();
+    session.reconcile();
+    expect(session.confirm(old, proof(ready()))).toBe(false);
+    expect(session.getSnapshot().refresh).toBe(0);
+    await vi.advanceTimersByTimeAsync(150);
+    expect(session.getSnapshot()).toMatchObject({
+      refresh: 1,
+      refreshReason: "return",
+      ownerId: owner,
+    });
+  });
+
+  it("queues one follow-up during a slow read instead of dropping invalidations", async () => {
+    vi.useFakeTimers();
+    const { session } = setup();
+    const read = session.startRead();
+    session.reconcile();
+    session.reconcile();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(session.getSnapshot().refresh).toBe(0);
+    expect(session.current(read)).toBe(false);
+    session.finishRead(read);
+    await vi.advanceTimersByTimeAsync(150);
+    expect(session.getSnapshot()).toMatchObject({ refresh: 1, refreshReason: "return" });
+    const next = session.startRead();
+    session.finishRead(read);
+    session.reconcile();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(session.getSnapshot().refresh).toBe(1);
+    session.finishRead(next);
+    await vi.advanceTimersByTimeAsync(150);
+    expect(session.getSnapshot().refresh).toBe(2);
+  });
+
+  it("a confirmed save supersedes a scheduled return without another refresh", async () => {
+    vi.useFakeTimers();
+    const { session, inspect } = setup();
+    session.confirm(inspect(), proof(ready()));
+    session.reconcile();
+    session.saved(owner, session.captureIdentity(owner));
+    await vi.advanceTimersByTimeAsync(500);
+    expect(session.getSnapshot()).toMatchObject({ refresh: 1, refreshReason: "save" });
+  });
+});
 
 describe("verified recommendation request session", () => {
   it("schedules server verification after a confirmed save without claiming an unverified owner", () => {

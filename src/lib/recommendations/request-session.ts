@@ -13,6 +13,7 @@ import {
 type Inspection = Readonly<{ epoch: number; serial: number }>;
 export type OwnedInspection = Inspection & { ownerId: string };
 export type RequestScope = Readonly<{ ownerId: string; requestId: string; epoch: number }>;
+export type RefreshReason = "initial" | "save" | "identity" | "return";
 type Persistence = {
   read: typeof readRecommendationRequest;
   write: typeof storeRecommendationRequest;
@@ -21,6 +22,7 @@ type Snapshot = {
   ownerId: string | null;
   request: RecommendationRequestState | null;
   refresh: number;
+  refreshReason: RefreshReason;
   revision: number;
 };
 type WorkOutcome =
@@ -35,7 +37,16 @@ export class RecommendationRequestSession {
   private lastIdentityHint: string | null | undefined;
   private records = new Map<string, RecommendationRequestState>();
   private listeners = new Set<() => void>();
-  private snapshot: Snapshot = { ownerId: null, request: null, refresh: 0, revision: 0 };
+  private activeRead: Inspection | null = null;
+  private recheckQueued = false;
+  private recheckTimer?: ReturnType<typeof setTimeout>;
+  private snapshot: Snapshot = {
+    ownerId: null,
+    request: null,
+    refresh: 0,
+    refreshReason: "initial",
+    revision: 0,
+  };
   constructor(
     private persistence: Persistence = {
       read: readRecommendationRequest,
@@ -52,6 +63,42 @@ export class RecommendationRequestSession {
   private publish(patch: Partial<Snapshot>) {
     this.snapshot = { ...this.snapshot, ...patch, revision: this.snapshot.revision + 1 };
     this.listeners.forEach((listener) => listener());
+  }
+  private refresh(reason: RefreshReason) {
+    clearTimeout(this.recheckTimer);
+    this.recheckTimer = undefined;
+    this.recheckQueued = false;
+    this.activeRead = null;
+    this.publish({ refresh: this.snapshot.refresh + 1, refreshReason: reason });
+  }
+  /** Shared return/invalidation entry point; this is neither a save nor a generation retry. */
+  reconcile() {
+    this.serial++; // Reject outstanding observations as soon as a recheck is requested.
+    this.recheckQueued = true;
+    this.scheduleRecheck();
+  }
+  private scheduleRecheck() {
+    if (this.activeRead || this.recheckTimer || !this.recheckQueued) return;
+    // Returning to one tab can fire both visibility and focus events.
+    // Wait 150 ms so those notifications cause one backend recheck instead of fetching twice.
+    // This groups events; it is not an HTTP request timeout.
+    this.recheckTimer = setTimeout(() => {
+      this.recheckTimer = undefined;
+      if (!this.activeRead) this.refresh("return");
+    }, 150);
+  }
+  // Mark profile/status/content fetching as active so return events queue a follow-up instead of restarting it.
+  startRead() {
+    const ticket = this.start();
+    this.activeRead = ticket;
+    return ticket;
+  }
+  // Mark this read as finished, then schedule one follow-up if an update arrived while it was running.
+  finishRead(ticket: Inspection) {
+    if (this.activeRead !== ticket) return;
+    this.activeRead = null;
+    // One follow-up handles all invalidations received during the preceding read.
+    this.scheduleRecheck();
   }
   private previous(ownerId: string) {
     try {
@@ -89,7 +136,7 @@ export class RecommendationRequestSession {
       this.epoch++;
       this.serial++;
       this.verifyIdentity(null);
-      this.publish({ refresh: this.snapshot.refresh + 1 });
+      this.refresh("identity");
     }
   }
   identityVersion() {
@@ -114,14 +161,14 @@ export class RecommendationRequestSession {
         this.serial++;
         if (this.snapshot.ownerId === ownerId)
           this.put(checkingRecommendationRequest(ownerId, this.previous(ownerId)));
-        this.publish({ refresh: this.snapshot.refresh + 1 });
+        this.refresh("save");
       }
       return false;
     }
     this.epoch++;
     this.serial++;
     this.put(checkingRecommendationRequest(ownerId, this.previous(ownerId)));
-    this.publish({ refresh: this.snapshot.refresh + 1 });
+    this.refresh("save");
     return true;
   }
   start(): Inspection {

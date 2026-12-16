@@ -5,6 +5,9 @@ import { createSavedOwner } from "../support/owners";
 import { validProfile } from "../fixtures";
 import { unavailableGeneration } from "../support/recommendations";
 
+// Full Chromium supports native window-focus changes; headless shell keeps every page focused.
+test.use({ channel: "chromium" });
+
 const SERVICE = "http://127.0.0.1:54329";
 const prefix = "wayfarers:recommendation-request:v1:";
 const a = "11111111-1111-4111-8111-111111111111";
@@ -297,3 +300,213 @@ for (const raw of ["malformed", "missing"] as const) {
     expect((await fixture(page)).attempts).toBe(1);
   });
 }
+
+// Exercise a real tab return as well as deterministic overlapping-event cases.
+async function returnFromAnotherTab(page: Page, change: () => Promise<void>) {
+  const other = await page.context().newPage();
+  const currentSession = await page.context().newCDPSession(page);
+  const otherSession = await page.context().newCDPSession(other);
+  try {
+    // Playwright otherwise emulates focus/visibility even for background tabs.
+    await currentSession.send("Emulation.setFocusEmulationEnabled", { enabled: false });
+    await otherSession.send("Emulation.setFocusEmulationEnabled", { enabled: false });
+    await other.goto("about:blank");
+    await other.bringToFront();
+    await expect.poll(() => page.evaluate(() => document.hasFocus())).toBe(false);
+    await change();
+    await page.bringToFront();
+    await expect.poll(() => page.evaluate(() => document.hasFocus())).toBe(true);
+  } finally {
+    await other.close();
+    await currentSession.detach();
+  }
+}
+async function returnEvents(page: Page) {
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("blur"));
+    window.dispatchEvent(new Event("focus"));
+    window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+  });
+}
+const collectionRegion = (page: Page) =>
+  page.getByRole("region", { name: "Saved recommendation collection", exact: true });
+const updated: Extract<RecommendationResolution, { kind: "ready" }> = {
+  ...ready,
+  requestId: b,
+  recommendation: {
+    ...ready.recommendation,
+    id: "44444444-4444-4444-8444-444444444444",
+    tripName: "Updated saved trip",
+    createdAt: "2026-12-16T08:00:00Z",
+  },
+};
+
+test("returning to an inactive tab refreshes backend data despite a cleared browser cache", async ({
+  page,
+}) => {
+  const owner = await createSavedOwner(page);
+  await resolution(page, owner.id, ready);
+  await page.goto("/recommendations");
+  await expect(collectionRegion(page)).toContainText("Earlier saved trip");
+  let reads = 0;
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/recommendations/latest/content") reads++;
+  });
+  await returnFromAnotherTab(page, async () => {
+    await page.request.post("/api/trips", {
+      data: { profile: { ...owner.answers, destinations: ["France"] } },
+    });
+    await resolution(page, owner.id, updated);
+    await page.evaluate((key) => localStorage.removeItem(key), prefix + owner.id);
+  });
+  await expect(collectionRegion(page)).toContainText("Updated saved trip");
+  await expect(page.getByText("Your trip: France", { exact: true })).toBeVisible();
+  expect(reads).toBe(1);
+  expect(generationCalls()).toBe(0);
+  expect((await fixture(page)).attempts).toBe(1);
+});
+
+test("return events during a slow read queue one follow-up and cannot restore old content", async ({
+  page,
+}) => {
+  const owner = await createSavedOwner(page);
+  await resolution(page, owner.id, ready);
+  await page.goto("/recommendations");
+  await expect(collectionRegion(page)).toContainText("Earlier saved trip");
+  let reads = 0;
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/recommendations/latest/content") reads++;
+  });
+  const old = await delayedCompletion(page);
+  try {
+    await returnEvents(page);
+    await old.captured;
+    await expect(collectionRegion(page)).toContainText("Earlier saved trip");
+    await resolution(page, owner.id, updated);
+    await returnEvents(page);
+    await returnEvents(page);
+    old.release();
+    await expect(collectionRegion(page)).toContainText("Updated saved trip");
+    expect(reads).toBe(2);
+    expect(await stored(page, owner.id)).toMatchObject({ kind: "ready", currentRequestId: b });
+    expect(generationCalls()).toBe(0);
+  } finally {
+    old.release();
+  }
+});
+
+for (const resource of ["profile", "content"] as const) {
+  test(`same-owner ${resource} failure on return preserves cards and offers read retry`, async ({
+    page,
+  }) => {
+    const owner = await createSavedOwner(page);
+    await resolution(page, owner.id, ready);
+    await page.goto("/recommendations");
+    await expect(collectionRegion(page)).toContainText("Earlier saved trip");
+    let failed = true;
+    await page.route(
+      resource === "profile" ? "**/api/trips" : "**/api/recommendations/latest/content",
+      (route) => (failed ? route.fulfill({ status: 502, json: {} }) : route.continue()),
+    );
+    await returnEvents(page);
+    const retry = page.getByRole("button", {
+      name: resource === "profile" ? "Retry loading profile" : "Retry loading recommendations",
+      exact: true,
+    });
+    await expect(retry).toBeVisible();
+    await expect(collectionRegion(page)).toContainText("Earlier saved trip");
+    await expect(page.locator("article").first()).toBeVisible();
+    failed = false;
+    await retry.click();
+    await expect(retry).toHaveCount(0);
+    expect(generationCalls()).toBe(0);
+  });
+}
+
+test("Back/Forward rechecks a route without retrying quota-blocked generation", async ({
+  page,
+}) => {
+  const owner = await createSavedOwner(page);
+  await resolution(page, owner.id, ready);
+  await resolution(page, owner.id, { kind: "generation-required", requestId: b });
+  let posts = 0;
+  await page.route("**/api/recommendations/generate", (route) => {
+    posts++;
+    return route.fulfill({
+      status: 429,
+      json: {
+        kind: "allowance-exhausted",
+        ownerId: owner.id,
+        requestId: b,
+        resetAt: null,
+      },
+    });
+  });
+  await page.goto("/recommendations");
+  await expect(status(page)).toContainText("allowance is currently insufficient");
+  await page.getByRole("link", { name: "Wayfarers trip preferences", exact: true }).click();
+  await expect(page).toHaveURL(/edit=preferences/);
+  await expect(page.getByRole("heading", { name: "Review your trip", exact: true })).toBeVisible();
+  await page.goBack();
+  await expect(collectionRegion(page)).toContainText("Earlier saved trip");
+  await expect(status(page)).toContainText("allowance is currently insufficient");
+  expect(posts).toBe(1);
+  await page.goForward();
+  await expect(page).toHaveURL(/edit=preferences/);
+  expect(posts).toBe(1);
+});
+
+test("returning during a generation POST keeps observing that call without duplicating it", async ({
+  page,
+}) => {
+  const owner = await createSavedOwner(page);
+  await resolution(page, owner.id, ready);
+  await resolution(page, owner.id, { kind: "generation-required", requestId: b });
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let posts = 0;
+  await page.route("**/api/recommendations/generate", async (route) => {
+    posts++;
+    await gate;
+    await route.fulfill({ json: { ...updated, ownerId: owner.id } });
+  });
+  try {
+    await page.goto("/recommendations");
+    await expect(status(page)).toContainText("Creating recommendations");
+    const checked = page.waitForResponse("**/api/recommendations/resolve");
+    await returnFromAnotherTab(page, async () => {});
+    await checked;
+    await expect(status(page)).toContainText("Creating recommendations");
+    await resolution(page, owner.id, updated);
+    release();
+    await expect(collectionRegion(page)).toContainText("Updated saved trip");
+    expect(posts).toBe(1);
+    expect((await fixture(page)).forms).toHaveLength(1);
+  } finally {
+    release();
+  }
+});
+
+test("a newly verified saved request discovered on return can generate once", async ({ page }) => {
+  const owner = await createSavedOwner(page);
+  await resolution(page, owner.id, ready);
+  await page.goto("/recommendations");
+  await expect(collectionRegion(page)).toContainText("Earlier saved trip");
+  const before = await fixture(page);
+  let posts = 0;
+  await page.route("**/api/recommendations/generate", async (route) => {
+    posts++;
+    await resolution(page, owner.id, updated);
+    await route.fulfill({ json: { ...updated, ownerId: owner.id } });
+  });
+  await resolution(page, owner.id, { kind: "generation-required", requestId: b });
+  await returnEvents(page);
+  await expect(collectionRegion(page)).toContainText("Updated saved trip");
+  expect(posts).toBe(1);
+  expect((await fixture(page)).forms).toEqual(before.forms);
+  await returnEvents(page);
+  await expect(status(page)).toContainText("Completed recommendations were found");
+  expect(posts).toBe(1);
+});

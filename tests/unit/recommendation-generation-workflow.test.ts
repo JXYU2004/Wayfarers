@@ -59,11 +59,108 @@ function setup(proof = required) {
   return { session, io, options, workflow, abort, run: () => workflow.run(options) };
 }
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
 describe("active recommendation workflow", () => {
+  it.each(["generation-failed", "allowance-exhausted"] as const)(
+    "returning preserves %s guidance without another automatic attempt",
+    async (kind) => {
+      const { run, io, options, workflow, session } = setup();
+      io.generate.mockResolvedValue({
+        kind,
+        ownerId: userId,
+        requestId: currentRequestId,
+        resetAt: null,
+      });
+      io.status.mockResolvedValue(required);
+      await run();
+      const ticket = session.identify(session.start(), userId)!;
+      session.confirm(ticket, required);
+      await workflow.run({ ...options, ticket, intent: "reconcile" });
+      expect(io.generate).toHaveBeenCalledTimes(1);
+      expect(options.onState).toHaveBeenLastCalledWith(
+        expect.objectContaining({ kind: kind === "generation-failed" ? "failure" : "quota" }),
+      );
+    },
+  );
+
+  it("returning cannot restart a paused observer, but an explicit status check can", async () => {
+    const { run, io, options, workflow } = setup(pending);
+    io.status.mockResolvedValue(pending);
+    await run();
+    await workflow.run({ ...options, intent: "reconcile" });
+    await workflow.run({ ...options, intent: "reconcile" });
+    expect(io.status).toHaveBeenCalledTimes(3);
+    expect(options.onState).toHaveBeenLastCalledWith(expect.objectContaining({ kind: "pending" }));
+    await workflow.run({ ...options, intent: "check" });
+    expect(io.status).toHaveBeenCalledTimes(6);
+    expect(io.generate).not.toHaveBeenCalled();
+  });
+
+  it("a resumed observer keeps its original deadline", async () => {
+    vi.useFakeTimers();
+    const { run, io, options, workflow, session, abort } = setup(pending);
+    io.status.mockImplementation(async () => {
+      abort.abort();
+      return pending;
+    });
+    await run();
+    await vi.advanceTimersByTimeAsync(60_001);
+    const ticket = session.identify(session.start(), userId)!;
+    session.confirm(ticket, pending);
+    await workflow.run({
+      ...options,
+      ticket,
+      signal: new AbortController().signal,
+      intent: "reconcile",
+    });
+    expect(io.status).toHaveBeenCalledTimes(1);
+    expect(options.onState).toHaveBeenLastCalledWith(expect.objectContaining({ kind: "pending" }));
+  });
+
+  it("returning after pending work ends offers retry instead of retaining a busy notice", async () => {
+    const { run, io, options, workflow, session } = setup(pending);
+    io.status.mockResolvedValue(pending);
+    await run();
+    const ticket = session.identify(session.start(), userId)!;
+    session.confirm(ticket, required);
+    await workflow.run({ ...options, ticket, proof: required, intent: "reconcile" });
+    expect(options.onState).toHaveBeenLastCalledWith(expect.objectContaining({ kind: "retry" }));
+    expect(io.generate).not.toHaveBeenCalled();
+  });
+
+  it.each(["ready", "missing-profile"] as const)(
+    "returning after %s can generate a newly verified saved request once",
+    async (kind) => {
+      const { run, io, options, workflow, session } = setup(
+        kind === "ready" ? ready : { ownerId: userId, resolution: { kind: "missing-profile" } },
+      );
+      await run();
+      const proof: OwnedRecommendationStatus = {
+        ownerId: userId,
+        resolution: { kind: "generation-required", requestId: otherRequest },
+      };
+      const ticket = session.identify(session.start(), userId)!;
+      session.confirm(ticket, proof);
+      io.status.mockResolvedValue({
+        ...ready,
+        resolution: {
+          ...ready.resolution,
+          kind: "ready",
+          requestId: otherRequest,
+          recommendation: summary(),
+        },
+      });
+      await workflow.run({ ...options, ticket, proof, intent: "reconcile" });
+      expect(io.generate).toHaveBeenCalledTimes(1);
+      expect(options.onComplete).toHaveBeenCalledTimes(1);
+      expect(session.getSnapshot().request?.completedRequestId).toBe(otherRequest);
+    },
+  );
+
   it("generates once for verified required work, confirms completion and reselects newest display", async () => {
     const { run, io, options, session } = setup();
     await run();
@@ -116,25 +213,28 @@ describe("active recommendation workflow", () => {
     // Only an explicit retry starts another attempt.
     expect(io.generate).toHaveBeenCalledTimes(2);
   });
-  it("read retry keeps observing an already-issued POST without starting another attempt", async () => {
-    const { run, io, options, workflow, session } = setup();
-    let release!: (value: RecommendationGenerationHttpResponse) => void;
-    io.generate.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          release = resolve;
-        }),
-    );
-    const original = run();
-    const ticket = session.identify(session.start(), userId)!;
-    session.confirm(ticket, required);
-    const retry = workflow.run({ ...options, ticket, intent: "check" });
-    release(completed);
-    await Promise.all([original, retry]);
-    expect(io.generate).toHaveBeenCalledTimes(1);
-    expect(options.onComplete).toHaveBeenCalledTimes(1);
-    expect(session.getSnapshot().request?.kind).toBe("ready");
-  });
+  it.each(["check", "reconcile"] as const)(
+    "%s keeps observing an already-issued POST without starting another attempt",
+    async (intent) => {
+      const { run, io, options, workflow, session } = setup();
+      let release!: (value: RecommendationGenerationHttpResponse) => void;
+      io.generate.mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            release = resolve;
+          }),
+      );
+      const original = run();
+      const ticket = session.identify(session.start(), userId)!;
+      session.confirm(ticket, required);
+      const retry = workflow.run({ ...options, ticket, hasProfile: false, intent });
+      release(completed);
+      await Promise.all([original, retry]);
+      expect(io.generate).toHaveBeenCalledTimes(1);
+      expect(options.onComplete).toHaveBeenCalledTimes(1);
+      expect(session.getSnapshot().request?.kind).toBe("ready");
+    },
+  );
   it("follows matching existing work without POSTs or overlapping reads", async () => {
     const { run, io, options } = setup(pending);
     io.status.mockResolvedValueOnce(pending).mockResolvedValueOnce(ready);

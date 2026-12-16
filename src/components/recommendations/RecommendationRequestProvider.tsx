@@ -8,13 +8,26 @@ import {
   type ReactNode,
 } from "react";
 import { RecommendationRequestSession } from "@/lib/recommendations/request-session";
+import { RecommendationGenerationWorkflow } from "@/lib/recommendations/generation-workflow";
 import { watchBrowserIdentity } from "@/lib/supabase/client";
 
 const RequestContext = createContext<RecommendationRequestSession | null>(null);
+const WorkflowContext = createContext<RecommendationGenerationWorkflow | null>(null);
 export function RecommendationRequestProvider({ children }: { children: ReactNode }) {
   const [session] = useState(() => new RecommendationRequestSession());
+  // Route returns must retain outstanding POSTs, failed attempts and paused observation budgets.
+  const [workflow] = useState(() => new RecommendationGenerationWorkflow());
   useEffect(() => watchBrowserIdentity((ownerId) => session.identityHint(ownerId)), [session]);
-  return <RequestContext.Provider value={session}>{children}</RequestContext.Provider>;
+  return (
+    <RequestContext.Provider value={session}>
+      <WorkflowContext.Provider value={workflow}>{children}</WorkflowContext.Provider>
+    </RequestContext.Provider>
+  );
+}
+export function useRecommendationWorkflow() {
+  const workflow = useContext(WorkflowContext);
+  if (!workflow) throw new Error("RecommendationRequestProvider is required");
+  return workflow;
 }
 export function useRecommendationSession() {
   const session = useContext(RequestContext);

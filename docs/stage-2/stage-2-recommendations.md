@@ -441,6 +441,8 @@ Display actual results across the eight categories, including personalised reaso
 
 ### 2.6.3: Refresh, multiple tabs and eviction recovery
 
+**Issue #56 implemented:** Returning through focus/visibility, restored history or route reactivation rechecks the existing profile, current request and newest saved content. The shared session operation combines return events and queues a follow-up when an update arrives during a read. Same-owner results remain readable during checking/failure, and the provider retains generation attempts, outstanding POSTs and pending-check budgets across navigation. See [return behaviour](automatic-generation-ui.md#returning-to-the-page-issue-56). Cross-tab signals (#57), eviction recovery (#58) and final verification (#59) remain separate.
+
 **Dependencies:** Stages 2.6.1 and 2.6.2, together with the Stage 2.4.2 access/eviction behavior. Exercise the integrated endpoint and browser state so cross-tab updates, late responses and evicted results can be recovered safely.
 
 Treat local storage as a browser optimization. A clean flag cannot prove a result still exists: another device/request may have changed the saved profile or evicted the referenced set. On refresh/return, load the owner's newest created retained completed set and verify the current saved-change status with the backend. Do not blindly generate again or treat matching historical values as completion of a new change. Displaying an older set does not resolve an outstanding change.

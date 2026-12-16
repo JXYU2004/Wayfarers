@@ -19,12 +19,13 @@ export type WorkflowState = {
   message: string;
   resetAt?: string | null;
 };
+export type WorkflowIntent = "automatic" | "check" | "retry" | "reconcile";
 type Options = {
   session: RecommendationRequestSession;
   ticket: OwnedInspection;
   proof: OwnedRecommendationStatus;
   hasProfile: boolean;
-  intent: "automatic" | "check" | "retry";
+  intent: WorkflowIntent;
   refreshReady?: boolean;
   signal: AbortSignal;
   onState: (state: WorkflowState | null) => void;
@@ -50,6 +51,9 @@ function wait(ms: number, signal: AbortSignal) {
 export class RecommendationGenerationWorkflow {
   private posts = new Map<string, Promise<RecommendationGenerationHttpResponse>>();
   private attempted = new Set<string>();
+  private requests = new Map<string, string>();
+  private states = new Map<string, WorkflowState>();
+  private observations = new Map<string, { count: number; deadline: number; paused: boolean }>();
   constructor(
     private io = {
       status: readStatus,
@@ -61,10 +65,18 @@ export class RecommendationGenerationWorkflow {
     },
   ) {}
 
+  hasVisited() {
+    return this.requests.size > 0;
+  }
+
   async run(options: Options) {
     const { session, ticket, signal } = options;
     const scope = session.captureRequest();
     if (!scope || !session.current(ticket)) return;
+    const key = `${scope.ownerId}:${scope.requestId}`;
+    const previousRequest = this.requests.get(scope.ownerId);
+    const newRequest = previousRequest !== scope.requestId;
+    this.requests.set(scope.ownerId, scope.requestId);
     const live = () => {
       const current = session.captureRequest();
       return (
@@ -76,7 +88,11 @@ export class RecommendationGenerationWorkflow {
       );
     };
     const emit = (kind: WorkflowState["kind"], message: string, resetAt?: string | null) => {
-      if (live()) options.onState({ scope, kind, message, resetAt });
+      if (live()) {
+        const state = { scope, kind, message, resetAt };
+        this.states.set(key, state);
+        options.onState(state);
+      }
     };
     const accept = (proof: OwnedRecommendationStatus) => {
       if (!live()) return false;
@@ -106,6 +122,7 @@ export class RecommendationGenerationWorkflow {
     const complete = async (proof: OwnedRecommendationStatus) => {
       if (proof.resolution.kind !== "ready" || !live()) return;
       session.workOutcome(scope, proof.resolution, proof);
+      this.states.delete(key);
       options.onState(null);
       await options.onComplete();
     };
@@ -115,16 +132,37 @@ export class RecommendationGenerationWorkflow {
         "Recommendations did not finish. Your trip preferences are still saved. You can retry generation.",
       );
     const follow = async (workId: string) => {
+      const observationKey = `${key}:${workId}`;
+      let budget = this.observations.get(observationKey);
+      // Only an explicit user check/retry starts a fresh observation budget.
+      if (!budget || options.intent === "check" || options.intent === "retry") {
+        budget = { count: 0, deadline: Date.now() + this.io.waitLimitMs, paused: false };
+        this.observations.set(observationKey, budget);
+      }
+      const paused = () =>
+        emit(
+          "pending",
+          "Recommendations are still in progress. Automatic status checks have paused; check again when you’re ready.",
+        );
+      if (
+        budget.paused ||
+        budget.count >= this.io.maxObservations ||
+        Date.now() >= budget.deadline
+      ) {
+        paused();
+        return;
+      }
       emit(
         "following",
         "Recommendations for your saved trip preferences are in progress. Checking the existing work…",
       );
-      const deadline = AbortSignal.timeout(this.io.waitLimitMs);
+      const deadline = AbortSignal.timeout(Math.max(1, budget.deadline - Date.now()));
       const polling = AbortSignal.any([signal, deadline]);
       try {
-        for (let index = 0; index < this.io.maxObservations && live(); index++) {
+        while (budget.count < this.io.maxObservations && Date.now() < budget.deadline && live()) {
           await this.io.wait(this.io.intervalMs, polling);
           if (!live()) return;
+          budget.count++;
           const proof = await this.io.status(polling);
           if (!accept(proof)) return;
           const status = proof.resolution;
@@ -143,17 +181,18 @@ export class RecommendationGenerationWorkflow {
         // page still needs that error to finish its explicit identity recovery.
         if (error instanceof IdentityChanged && !signal.aborted) throw error;
         if (!live()) return;
+        budget.paused = true;
         if (error instanceof SessionLost) throw error;
         if (!deadline.aborted) throw error;
       }
-      emit(
-        "pending",
-        "Recommendations are still in progress. Automatic status checks have paused; check again when you’re ready.",
-      );
+      budget.paused = true;
+      paused();
     };
 
     const initial = options.proof.resolution;
     if (initial.kind === "ready") {
+      this.states.delete(key);
+      options.onState(null);
       if (options.refreshReady) await complete(options.proof);
       return;
     }
@@ -162,8 +201,16 @@ export class RecommendationGenerationWorkflow {
       return;
     }
     if (initial.kind !== "generation-required") return;
-    const key = `${scope.ownerId}:${scope.requestId}`;
     let post = this.posts.get(key);
+    // Returning to the page rechecks state; it is not permission to retry failed work.
+    if (options.intent === "reconcile" && !newRequest && !post) {
+      const previous = this.states.get(key);
+      // Fresh generation-required metadata means an old busy/pending notice is no longer true.
+      if (previous && ["failure", "quota", "check", "retry"].includes(previous.kind))
+        options.onState({ ...previous, scope });
+      else stopped();
+      return;
+    }
     // A read retry may observe an issued POST, but must never start new work.
     if (options.intent === "check" && !post) {
       emit(
@@ -174,7 +221,7 @@ export class RecommendationGenerationWorkflow {
     }
     if (!options.hasProfile && !post) return;
     if (!post) {
-      if (options.intent === "automatic" && this.attempted.has(key)) {
+      if (options.intent !== "retry" && this.attempted.has(key)) {
         emit(
           "check",
           "A generation attempt was already made. Check its status before trying again.",
