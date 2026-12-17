@@ -441,7 +441,9 @@ Display actual results across the eight categories, including personalised reaso
 
 ### 2.6.3: Refresh, multiple tabs and eviction recovery
 
-**Issue #56 implemented:** Returning through focus/visibility, restored history or route reactivation rechecks the existing profile, current request and newest saved content. The shared session operation combines return events and queues a follow-up when an update arrives during a read. Same-owner results remain readable during checking/failure, and the provider retains generation attempts, outstanding POSTs and pending-check budgets across navigation. See [return behaviour](automatic-generation-ui.md#returning-to-the-page-issue-56). Cross-tab signals (#57), eviction recovery (#58) and final verification (#59) remain separate.
+**Issue #56 implemented:** Returning through focus/visibility, restored history or route reactivation rechecks the existing profile, current request and newest saved content. The shared session operation combines return events and queues a follow-up when an update arrives during a read. Same-owner results remain readable during checking/failure, and the provider retains generation attempts, outstanding POSTs and pending-check budgets across navigation. See [return behaviour](automatic-generation-ui.md#returning-to-the-page-issue-56). Eviction recovery (#58) and final verification (#59) remain separate.
+
+**Issue #57 implemented:** Confirmed saves and accepted work completions notify other tabs through a dedicated storage key. The provider validates/deduplicates hints through the shared browser helper and calls #56's reconciliation operation; ordinary cache writes do not echo. Removal/clear events recheck server state, and unavailable notifications fall back to return checks. Identity, draft, attempt and quota safeguards remain unchanged. See [cross-tab notifications](automatic-generation-ui.md#notifications-between-tabs-issue-57).
 
 **Dependencies:** Stages 2.6.1 and 2.6.2, together with the Stage 2.4.2 access/eviction behavior. Exercise the integrated endpoint and browser state so cross-tab updates, late responses and evicted results can be recovered safely.
 

@@ -9,6 +9,7 @@ import {
   storeRecommendationRequest,
   type RecommendationRequestState,
 } from "./request-state";
+import { sendRecommendationChange, type RecommendationChange } from "./cross-tab";
 
 type Inspection = Readonly<{ epoch: number; serial: number }>;
 export type OwnedInspection = Inspection & { ownerId: string };
@@ -36,6 +37,7 @@ export class RecommendationRequestSession {
   private serial = 0;
   private lastIdentityHint: string | null | undefined;
   private records = new Map<string, RecommendationRequestState>();
+  private announcedCompletions = new Set<string>();
   private listeners = new Set<() => void>();
   private activeRead: Inspection | null = null;
   private recheckQueued = false;
@@ -52,6 +54,7 @@ export class RecommendationRequestSession {
       read: readRecommendationRequest,
       write: storeRecommendationRequest,
     },
+    private notify: (change: RecommendationChange) => void = sendRecommendationChange,
   ) {}
   getSnapshot = () => this.snapshot;
   subscribe = (listener: () => void) => {
@@ -163,12 +166,14 @@ export class RecommendationRequestSession {
           this.put(checkingRecommendationRequest(ownerId, this.previous(ownerId)));
         this.refresh("save");
       }
+      this.notify({ kind: "saved", ownerId });
       return false;
     }
     this.epoch++;
     this.serial++;
     this.put(checkingRecommendationRequest(ownerId, this.previous(ownerId)));
     this.refresh("save");
+    this.notify({ kind: "saved", ownerId });
     return true;
   }
   start(): Inspection {
@@ -215,7 +220,7 @@ export class RecommendationRequestSession {
       ? { ownerId, requestId: request.currentRequestId, epoch: this.epoch }
       : null;
   }
-  /** State contract for future generation integration; it does not start or retry work. */
+  /** Apply workflow outcomes only for the current verified owner and saved request. */
   workOutcome(scope: RequestScope, outcome: WorkOutcome, confirmation?: OwnedRecommendationStatus) {
     const active = this.snapshot.request;
     if (
@@ -234,6 +239,12 @@ export class RecommendationRequestSession {
       )
         return false;
       this.put(applyRecommendationResolution(scope.ownerId, confirmation.resolution, active));
+      // Notify once when the workflow accepts a completion, not on start()/confirm() reads.
+      const completion = `${scope.ownerId}:${outcome.recommendation.id}`;
+      if (!this.announcedCompletions.has(completion)) {
+        this.announcedCompletions.add(completion);
+        this.notify({ kind: "completed", ownerId: scope.ownerId });
+      }
     } else if (outcome.kind === "generation-failed" || outcome.kind === "allowance-exhausted") {
       this.put({ ...active, kind: outcome.kind });
     } else this.put(applyRecommendationResolution(scope.ownerId, outcome, active));

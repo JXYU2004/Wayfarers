@@ -4,6 +4,8 @@ import type { RecommendationResolution } from "../../src/modules/recommendations
 import { createSavedOwner } from "../support/owners";
 import { validProfile } from "../fixtures";
 import { unavailableGeneration } from "../support/recommendations";
+import { recommendationChangeKey } from "../../src/lib/recommendations/cross-tab";
+import { latestDraft } from "../support/drafts";
 
 // Full Chromium supports native window-focus changes; headless shell keeps every page focused.
 test.use({ channel: "chromium" });
@@ -509,4 +511,384 @@ test("a newly verified saved request discovered on return can generate once", as
   await returnEvents(page);
   await expect(status(page)).toContainText("Completed recommendations were found");
   expect(posts).toBe(1);
+});
+
+// Writes in another real document exercise native storage delivery, not synthetic StorageEvents.
+async function notifyFrom(page: Page, ownerId: string, sequences = [1], kind = "saved") {
+  await page.evaluate(
+    ({ key, ownerId, sequences, kind }) => {
+      for (const sequence of sequences)
+        localStorage.setItem(
+          key,
+          JSON.stringify({
+            version: 1,
+            senderId: "90000000-0000-4000-8000-000000000001",
+            sequence,
+            kind,
+            ownerId,
+          }),
+        );
+    },
+    { key: recommendationChangeKey, ownerId, sequences, kind },
+  );
+}
+function countContentReads(page: Page) {
+  let reads = 0;
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/recommendations/latest/content") reads++;
+  });
+  return () => reads;
+}
+async function otherTab(page: Page) {
+  const other = await page.context().newPage();
+  await unavailableGeneration(other);
+  await other.goto("/?edit=preferences");
+  await expect(other.getByRole("heading", { name: "Review your trip", exact: true })).toBeVisible();
+  return other;
+}
+
+test.describe("cross-tab invalidation", () => {
+  test("completed hints cannot retry quota-blocked work or clear its unresolved state", async ({
+    page,
+  }) => {
+    const owner = await createSavedOwner(page);
+    await resolution(page, owner.id, ready);
+    await resolution(page, owner.id, { kind: "generation-required", requestId: b });
+    let posts = 0;
+    await page.route("**/api/recommendations/generate", (route) => {
+      posts++;
+      return route.fulfill({
+        status: 429,
+        json: {
+          kind: "allowance-exhausted",
+          ownerId: owner.id,
+          requestId: b,
+          resetAt: null,
+        },
+      });
+    });
+    await page.goto("/recommendations");
+    await expect(status(page)).toContainText("allowance is currently insufficient");
+    const sender = await otherTab(page);
+    const reads = countContentReads(page);
+    try {
+      await notifyFrom(sender, owner.id, [1, 2, 2], "completed");
+      await expect.poll(reads).toBe(1);
+      await expect(status(page)).toContainText("allowance is currently insufficient");
+      expect(await stored(page, owner.id)).toMatchObject({
+        kind: "generation-required",
+        currentRequestId: b,
+      });
+      expect(posts).toBe(1);
+    } finally {
+      await sender.close();
+    }
+  });
+
+  test("remote changes do not overwrite unfinished preferences or redirect their editor", async ({
+    page,
+  }) => {
+    const owner = await createSavedOwner(page);
+    await resolution(page, owner.id, ready);
+    await page.goto("/?edit=preferences");
+    await page.getByRole("button", { name: "Edit Practical preferences", exact: true }).click();
+    await page.getByText("Premium", { exact: true }).click();
+    await page.getByRole("button", { name: "Save & return to review", exact: true }).click();
+    await expect.poll(async () => (await latestDraft(page))?.profile.budget).toBe("premium");
+    const draft = await latestDraft(page);
+    const sender = await page.context().newPage();
+    try {
+      await sender.goto("/recommendations");
+      await expect(collectionRegion(sender)).toContainText("Earlier saved trip");
+      const before = await fixture(page);
+      await notifyFrom(sender, owner.id);
+      // Let reconciliation run; only the editor's existing draft may remain in browser storage.
+      await page.waitForTimeout(350);
+      await expect(page).toHaveURL(/edit=preferences/);
+      await expect(
+        page.getByRole("heading", { name: "Review your trip", exact: true }),
+      ).toBeVisible();
+      expect(await latestDraft(page)).toEqual(draft);
+      const after = await fixture(page);
+      expect(after.forms).toEqual(before.forms);
+      expect(after.attempts).toBe(before.attempts);
+    } finally {
+      await sender.close();
+    }
+  });
+
+  test("a remote cache invalidation after session loss hides old content without creating an identity", async ({
+    page,
+  }) => {
+    const owner = await createSavedOwner(page);
+    await resolution(page, owner.id, ready);
+    await page.goto("/recommendations");
+    await expect(collectionRegion(page)).toContainText("Earlier saved trip");
+    const sender = await otherTab(page);
+    try {
+      await page.context().clearCookies();
+      await notifyFrom(sender, owner.id);
+      await expect(page.getByRole("status")).toContainText("browser session could not be verified");
+      await expect(page.getByText("Earlier saved trip", { exact: true })).toHaveCount(0);
+      await expect(page.getByText("Your trip: Japan · Italy", { exact: true })).toHaveCount(0);
+      expect((await fixture(page)).attempts).toBe(1);
+      expect(generationCalls()).toBe(0);
+    } finally {
+      await sender.close();
+    }
+  });
+
+  test("a confirmed UI save notifies the other tab without a return, reload or second save", async ({
+    page,
+  }) => {
+    const owner = await createSavedOwner(page);
+    await resolution(page, owner.id, ready);
+    await page.goto("/recommendations");
+    await expect(collectionRegion(page)).toContainText("Earlier saved trip");
+    const sender = await otherTab(page);
+    const reads = countContentReads(page);
+    try {
+      await sender.getByRole("button", { name: "Edit Practical preferences", exact: true }).click();
+      await sender.getByText("Premium", { exact: true }).click();
+      await sender.getByRole("button", { name: "Save & return to review", exact: true }).click();
+      await resolution(page, owner.id, { kind: "generation-required", requestId: b });
+      const before = await fixture(page);
+      await sender.getByRole("button", { name: "Save travel profile", exact: true }).click();
+      await expect(sender).toHaveURL(/\/recommendations$/);
+      await expect(status(page)).toContainText("couldn’t confirm generation");
+      expect(await stored(page, owner.id)).toMatchObject({
+        currentRequestId: b,
+        kind: "generation-required",
+      });
+      expect(reads()).toBe(1);
+      expect(generationCalls()).toBe(1);
+      await expect(collectionRegion(page)).toContainText("Earlier saved trip");
+      const after = await fixture(page);
+      expect(after.forms[0].json.budget).toBe("premium");
+      expect(after.attempts).toBe(before.attempts);
+      expect(
+        after.rpcCalls.filter(({ name }: { name: string }) => name === "insert_or_update_form"),
+      ).toHaveLength(
+        before.rpcCalls.filter(({ name }: { name: string }) => name === "insert_or_update_form")
+          .length + 1,
+      );
+    } finally {
+      await sender.close();
+    }
+  });
+
+  test("a completed generation notifies a pending tab and refreshes its retained collection", async ({
+    page,
+  }) => {
+    const owner = await createSavedOwner(page);
+    await resolution(page, owner.id, ready);
+    await resolution(page, owner.id, { kind: "generation-required", requestId: b });
+    const sender = await page.context().newPage();
+    let release!: () => void;
+    let arrived!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const started = new Promise<void>((resolve) => {
+      arrived = resolve;
+    });
+    let posts = 0;
+    await sender.route("**/api/recommendations/generate", async (route) => {
+      posts++;
+      arrived();
+      await gate;
+      await route.fulfill({ json: { ...updated, ownerId: owner.id } });
+    });
+    try {
+      await sender.goto("/recommendations");
+      await started;
+      await resolution(page, owner.id, { kind: "in-progress", requestId: b, workId: a });
+      await page.goto("/recommendations");
+      await expect(status(page)).toContainText("in progress");
+      const reads = countContentReads(page);
+      // Freeze the pending-observation interval so completion must arrive through the notification.
+      await page.clock.install();
+      await page.clock.pauseAt(new Date());
+      await resolution(page, owner.id, updated);
+      const notified = page.evaluate(
+        (key) =>
+          new Promise<void>((resolve) => {
+            window.addEventListener("storage", function received(event) {
+              if (event.key !== key) return;
+              window.removeEventListener("storage", received);
+              resolve();
+            });
+          }),
+        recommendationChangeKey,
+      );
+      release();
+      await notified;
+      await page.clock.runFor(200);
+      await expect(collectionRegion(page)).toContainText("Updated saved trip");
+      expect(reads()).toBe(1);
+      expect(posts).toBe(1);
+      expect(generationCalls()).toBe(0);
+    } finally {
+      release();
+      await sender.close();
+    }
+  });
+
+  test("duplicate, reordered, malformed and foreign hints cannot forge completion or cause echoes", async ({
+    page,
+  }) => {
+    const owner = await createSavedOwner(page);
+    await resolution(page, owner.id, ready);
+    await resolution(page, owner.id, { kind: "generation-required", requestId: b });
+    await page.goto("/recommendations");
+    await expect(status(page)).toContainText("couldn’t confirm generation");
+    const sender = await otherTab(page);
+    const reads = countContentReads(page);
+    try {
+      await notifyFrom(sender, owner.id, [3, 3, 2, 4], "completed");
+      await expect.poll(reads).toBe(1);
+      await expect(status(page)).toContainText("couldn’t confirm generation");
+      await notifyFrom(sender, "99999999-9999-4999-8999-999999999999", [5]);
+      await sender.evaluate((key) => {
+        localStorage.setItem(key, "broken");
+        localStorage.setItem(key, JSON.stringify({ kind: "ready", ownerId: "forged" }));
+        localStorage.setItem("wayfarers:travel-profile:irrelevant", "{}");
+        localStorage.removeItem("wayfarers:travel-profile:irrelevant");
+      }, recommendationChangeKey);
+      // Wait past the known 150 ms grouping period to detect an unwanted echo/retry.
+      await page.waitForTimeout(350);
+      expect(reads()).toBe(1);
+      expect(generationCalls()).toBe(1);
+      expect(await stored(page, owner.id)).toMatchObject({
+        kind: "generation-required",
+        currentRequestId: b,
+      });
+      expect((await fixture(page)).attempts).toBe(1);
+    } finally {
+      await sender.close();
+    }
+  });
+
+  for (const removal of ["remove", "clear"] as const) {
+    test(`${removal} in another tab rechecks without creating work or an identity`, async ({
+      page,
+    }) => {
+      const owner = await createSavedOwner(page);
+      await resolution(page, owner.id, ready);
+      await page.goto("/recommendations");
+      await expect(collectionRegion(page)).toContainText("Earlier saved trip");
+      const sender = await otherTab(page);
+      const before = await fixture(page);
+      const reads = countContentReads(page);
+      try {
+        await sender.evaluate(
+          ({ key, removal }) => {
+            if (removal === "clear") localStorage.clear();
+            else localStorage.removeItem(key);
+          },
+          { key: prefix + owner.id, removal },
+        );
+        await expect.poll(reads).toBe(1);
+        await expect(status(page)).toContainText("Completed recommendations were found");
+        expect(generationCalls()).toBe(0);
+        const after = await fixture(page);
+        expect(after.attempts).toBe(before.attempts);
+        expect(after.forms).toEqual(before.forms);
+      } finally {
+        await sender.close();
+      }
+    });
+  }
+
+  test("a hint during an old content read queues one fresh read and rejects the old result", async ({
+    page,
+  }) => {
+    const owner = await createSavedOwner(page);
+    await resolution(page, owner.id, ready);
+    await page.goto("/recommendations");
+    await expect(collectionRegion(page)).toContainText("Earlier saved trip");
+    const sender = await otherTab(page);
+    const reads = countContentReads(page);
+    const old = await delayedCompletion(page);
+    try {
+      await notifyFrom(sender, owner.id);
+      await old.captured;
+      await resolution(page, owner.id, updated);
+      await notifyFrom(sender, owner.id, [2, 3]);
+      old.release();
+      await expect(collectionRegion(page)).toContainText("Updated saved trip");
+      expect(reads()).toBe(2);
+      expect(generationCalls()).toBe(0);
+    } finally {
+      old.release();
+      await sender.close();
+    }
+  });
+
+  test("a hint during an outstanding generation keeps the same POST and accepts its completion", async ({
+    page,
+  }) => {
+    const owner = await createSavedOwner(page);
+    await resolution(page, owner.id, ready);
+    const sender = await otherTab(page);
+    await resolution(page, owner.id, { kind: "generation-required", requestId: b });
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let posts = 0;
+    await page.route("**/api/recommendations/generate", async (route) => {
+      posts++;
+      await gate;
+      await route.fulfill({ json: { ...updated, ownerId: owner.id } });
+    });
+    try {
+      await page.goto("/recommendations");
+      await expect(status(page)).toContainText("Creating recommendations");
+      const checked = page.waitForResponse("**/api/recommendations/resolve");
+      await notifyFrom(sender, owner.id, [1, 2, 3]);
+      await checked;
+      await expect(status(page)).toContainText("Creating recommendations");
+      await resolution(page, owner.id, updated);
+      release();
+      await expect(collectionRegion(page)).toContainText("Updated saved trip");
+      expect(posts).toBe(1);
+    } finally {
+      release();
+      await sender.close();
+    }
+  });
+
+  test("blocked notification writes preserve saving; return reconciliation remains the fallback", async ({
+    page,
+  }) => {
+    const owner = await createSavedOwner(page);
+    await resolution(page, owner.id, ready);
+    await page.goto("/recommendations");
+    await expect(collectionRegion(page)).toContainText("Earlier saved trip");
+    const sender = await otherTab(page);
+    try {
+      await sender.evaluate((key) => {
+        const set = Storage.prototype.setItem;
+        Storage.prototype.setItem = function (name, value) {
+          if (name === key) throw new Error("blocked notification");
+          return set.call(this, name, value);
+        };
+      }, recommendationChangeKey);
+      await sender.getByRole("button", { name: "Edit Practical preferences", exact: true }).click();
+      await sender.getByText("Premium", { exact: true }).click();
+      await sender.getByRole("button", { name: "Save & return to review", exact: true }).click();
+      await sender.getByRole("button", { name: "Save travel profile", exact: true }).click();
+      await expect(sender.getByText("Your trip has been saved as Spring holiday.")).toBeVisible();
+      await resolution(page, owner.id, updated);
+      const reads = countContentReads(page);
+      await returnEvents(page);
+      await expect(collectionRegion(page)).toContainText("Updated saved trip");
+      expect(reads()).toBe(1);
+      expect((await fixture(page)).forms[0].json.budget).toBe("premium");
+      expect((await fixture(page)).attempts).toBe(1);
+    } finally {
+      await sender.close();
+    }
+  });
 });

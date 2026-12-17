@@ -25,23 +25,57 @@ const proof = (resolution: RecommendationStatus, ownerId = owner): OwnedRecommen
 });
 function setup(blocked = false) {
   const records = new Map<string, RecommendationRequestState>();
-  const session = new RecommendationRequestSession({
-    read: (id) => {
-      if (blocked) throw new Error("blocked");
-      return records.get(id) ?? null;
+  const notify = vi.fn();
+  const session = new RecommendationRequestSession(
+    {
+      read: (id) => {
+        if (blocked) throw new Error("blocked");
+        return records.get(id) ?? null;
+      },
+      write: (state) => {
+        if (blocked) throw new Error("blocked");
+        records.set(state.ownerId, state);
+      },
     },
-    write: (state) => {
-      if (blocked) throw new Error("blocked");
-      records.set(state.ownerId, state);
-    },
-  });
+    notify,
+  );
   function inspect(ownerId = owner) {
     return session.identify(session.start(), ownerId)!;
   }
-  return { session, records, inspect };
+  return { session, records, inspect, notify };
 }
 
 afterEach(() => vi.useRealTimers());
+
+describe("cross-tab sending", () => {
+  it("notifies a confirmed save even when its local identity receipt was invalidated", () => {
+    const { session, inspect, notify } = setup(true);
+    session.confirm(inspect(), proof(ready()));
+    const receipt = session.captureIdentity(owner);
+    session.saved(owner, receipt);
+    session.saved(owner, null);
+    expect(notify.mock.calls).toEqual([
+      [{ kind: "saved", ownerId: owner }],
+      [{ kind: "saved", ownerId: owner }],
+    ]);
+  });
+
+  it("sends a verified work completion once, but never sends on ordinary reads or failures", () => {
+    const { session, inspect, notify } = setup();
+    session.confirm(inspect(), proof(ready()));
+    const ticket = inspect();
+    session.failed(ticket);
+    session.confirm(inspect(), proof({ kind: "generation-required", requestId: b }));
+    const scope = session.captureRequest()!;
+    session.workOutcome(scope, { kind: "generation-failed", requestId: b });
+    expect(session.workOutcome(scope, ready(b))).toBe(false);
+    expect(notify).not.toHaveBeenCalled();
+    session.workOutcome(scope, ready(b), proof(ready(b)));
+    session.workOutcome(scope, ready(b), proof(ready(b)));
+    session.confirm(inspect(), proof(ready(b)));
+    expect(notify.mock.calls).toEqual([[{ kind: "completed", ownerId: owner }]]);
+  });
+});
 
 describe("return reconciliation", () => {
   it("invalidates old replies immediately and combines a return event burst", async () => {
