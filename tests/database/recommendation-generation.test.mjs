@@ -2,7 +2,14 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
-import { bootstrap, migrations, owner, stranger, questionnaire } from "./support/form-database.mjs";
+import {
+  bootstrap,
+  migrations,
+  owner,
+  stranger,
+  questionnaire,
+  detailTables,
+} from "./support/form-database.mjs";
 
 const additions = await Promise.all(
   [
@@ -10,8 +17,11 @@ const additions = await Promise.all(
     "20261209010000_recommendation_storage.sql",
     "20261209020000_recommendation_reads.sql",
     "20261209030000_recommendation_requests.sql",
+    "20261210000000_trip_name_uniqueness.sql",
     "20261211000000_form_preparation_loader.sql",
     "20261213000000_recommendation_generation.sql",
+    "20261214000000_saved_form_request_identity.sql",
+    "20261218000000_recommendation_save_blocking.sql",
   ].map((name) => readFile(new URL(`../../supabase/migrations/${name}`, import.meta.url), "utf8")),
 );
 const output = JSON.parse(
@@ -39,7 +49,11 @@ async function save(db, answers = questionnaire(), user = owner) {
   await db.query("select * from public.insert_or_update_form($1::jsonb)", [
     JSON.stringify(answers),
   ]);
-  return (await db.query("select recommendation_request_id as id from public.form")).rows[0].id;
+  return (
+    await db.query("select recommendation_request_id as id from public.form where user_id=$1", [
+      user,
+    ])
+  ).rows[0].id;
 }
 async function admit(db, id, tokens = 900, user = owner, prompt = 1) {
   await role(db, "service_role", user);
@@ -56,8 +70,13 @@ async function finish(
   db,
   id,
   attempt,
-  { response = output, used = 1500, answers = questionnaire(), user = owner, refund = true } = {},
+  { response = output, used = 1500, answers, user = owner, refund = true } = {},
 ) {
+  // Mirror generation's validated saved Form, including a trip name resolved by the factory.
+  await db.exec("reset role");
+  answers ??=
+    (await db.query("select json from public.form where user_id=$1", [user])).rows[0]?.json ??
+    questionnaire();
   await role(db, "service_role", user);
   const result = (
     await db.query(
@@ -97,6 +116,17 @@ async function state(db, user = owner) {
       ])
     ).rows,
   };
+}
+
+async function cancel(db, id, attempt, user = owner) {
+  await role(db);
+  return (
+    await db.query("select public.cancel_recommendation_generation($1,$2,$3) as cancelled", [
+      user,
+      id,
+      attempt.workId,
+    ])
+  ).rows[0].cancelled;
 }
 
 test("admission reserves once; winning completion permits one explicit TypeScript-calculated refund", async (t) => {
@@ -144,6 +174,14 @@ test("stale/foreign pointers and browser callers cannot reserve or finalize", as
     );
     await assert.rejects(
       db.query("select public.refund_recommendation_tokens($1,now(),100)", [owner]),
+      /permission denied/i,
+    );
+    await assert.rejects(
+      db.query("select public.cancel_recommendation_generation($1,$2,$3)", [
+        owner,
+        current,
+        current,
+      ]),
       /permission denied/i,
     );
     await assert.rejects(
@@ -225,7 +263,7 @@ test("invalid saves roll back result insertion, eviction, status and refund; fai
   for (let i = 0; i < 3; i++)
     await db.query("select public.save_recommendation($1,$2::jsonb,$3::jsonb)", [
       owner,
-      JSON.stringify(snapshot()),
+      JSON.stringify(snapshot(questionnaire({ tripName: `Retained ${i}` }))),
       JSON.stringify(output),
     ]);
   const attempt = await admit(db, id);
@@ -241,14 +279,14 @@ test("invalid saves roll back result insertion, eviction, status and refund; fai
   assert.deepEqual(after.results, before.results);
 });
 
-test("saving a newer Form does not relabel older work; A to B to A admits three distinct generations", async (t) => {
+test("completed A to B to A admits three distinct generations and keeps the LRU cap", async (t) => {
   const db = await database(t);
   const a = await save(db);
   const attemptA = await admit(db, a);
+  await finish(db, a, attemptA);
   const b = await save(db, questionnaire({ budget: "premium" }));
   const attemptB = await admit(db, b);
-  await finish(db, a, attemptA);
-  await finish(db, b, attemptB, { answers: questionnaire({ budget: "premium" }) });
+  await finish(db, b, attemptB);
   const c = await save(db);
   assert.equal(new Set([a, b, c]).size, 3);
   const attemptC = await admit(db, c);
@@ -261,6 +299,89 @@ test("saving a newer Form does not relabel older work; A to B to A admits three 
   const d = await save(db, questionnaire({ styleNotes: "A different pace" }));
   await finish(db, d, await admit(db, d));
   assert.equal((await state(db)).results.length, 3);
+});
+
+test("in-progress work blocks full, component and unchanged saves without changing saved data", async (t) => {
+  const db = await database(t);
+  const id = await save(db);
+  const attempt = await admit(db, id);
+  const before = await state(db);
+  async function savedData() {
+    await db.exec("reset role");
+    return Promise.all(
+      ["form", ...detailTables].map(
+        async (table) => (await db.query(`select * from public.${table} order by form_id`)).rows,
+      ),
+    );
+  }
+  const original = await savedData();
+  for (const answers of [questionnaire(), questionnaire({ budget: "premium" })])
+    await assert.rejects(save(db, answers), { code: "WF001" });
+  for (const budget of ["midrange", "premium"]) {
+    await role(db, "authenticated");
+    await assert.rejects(
+      db.query("select * from public.update_form_component('budget',$1::jsonb)", [
+        JSON.stringify(budget),
+      ]),
+      { code: "WF001" },
+    );
+  }
+  assert.deepEqual(await savedData(), original);
+  assert.deepEqual(await state(db), before);
+  await finish(db, id, attempt, { response: null, used: null });
+  assert.notEqual(await save(db, questionnaire({ budget: "premium" })), id);
+});
+
+test("an older in-progress request blocks its owner even when the Form points elsewhere", async (t) => {
+  const db = await database(t);
+  const id = await save(db);
+  const attempt = await admit(db, id);
+  // Emulate overlapping work retained from before save blocking was introduced.
+  await db.exec("reset role");
+  const newer = (
+    await db.query("insert into public.recommendation_request(user_id) values ($1) returning id", [
+      owner,
+    ])
+  ).rows[0].id;
+  await db.query("update public.form set recommendation_request_id=$1 where user_id=$2", [
+    newer,
+    owner,
+  ]);
+  await assert.rejects(save(db), { code: "WF001" });
+  assert.ok(await save(db, questionnaire(), stranger));
+  assert.equal(await cancel(db, id, attempt), true);
+  assert.equal(await save(db), newer);
+});
+
+test("cancellation keeps charges and retained results, rejects stale IDs and releases saving", async (t) => {
+  const db = await database(t);
+  const first = await save(db);
+  await finish(db, first, await admit(db, first));
+  const id = await save(db, questionnaire({ tripName: "Trip to cancel" }));
+  const attempt = await admit(db, id);
+  const before = await state(db);
+  assert.equal(await cancel(db, id, attempt, stranger), false);
+  assert.equal(await cancel(db, first, attempt), false);
+  assert.equal(await cancel(db, id, { workId: first }), false);
+  assert.deepEqual(await state(db), before);
+  assert.equal(await cancel(db, id, attempt), true);
+  const cancelled = await state(db);
+  assert.equal(cancelled.requests[1].status, "failed");
+  assert.deepEqual(cancelled.quota, before.quota);
+  assert.deepEqual(cancelled.results, before.results);
+  assert.equal(await cancel(db, id, attempt), false);
+  assert.equal((await finish(db, id, attempt)).kind, "already-finalized");
+  assert.deepEqual(await state(db), cancelled);
+
+  const retry = await admit(db, id);
+  assert.notEqual(retry.workId, attempt.workId);
+  assert.equal(await cancel(db, id, attempt), false);
+  assert.equal((await state(db)).requests[1].work_id, retry.workId);
+  assert.equal(await cancel(db, id, retry), true);
+  const next = await save(db, questionnaire({ budget: "premium" }));
+  const completed = await admit(db, next);
+  await finish(db, next, completed);
+  assert.equal(await cancel(db, next, completed), false);
 });
 
 test("late settlement cannot refund a newer period, and old versions cannot claim", async (t) => {

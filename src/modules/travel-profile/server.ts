@@ -61,6 +61,7 @@ export function loadTravelProfileForPreparation(expectedRequestId: string) {
 export type SubmissionResult =
   | { kind: "rate-limited"; retryAfter: number }
   | { kind: "limiter-unavailable" }
+  | { kind: "generation-in-progress" }
   | { kind: "saved"; profile: SavedProfile }
   | { kind: "invalid"; errors: FieldErrors }
   | { kind: "unavailable" }
@@ -95,7 +96,11 @@ export async function submitTravelProfile(body: unknown): Promise<SubmissionResu
   try {
     const profile = await saveTripProfile(client, result.data.profile, userId);
     return { kind: "saved", profile };
-  } catch {
+  } catch (error) {
+    // Storage preserves the DB error as its cause; distinguish a busy save from a failed write.
+    const cause = error instanceof Error ? error.cause : null;
+    if (cause && typeof cause === "object" && "code" in cause && cause.code === "WF001")
+      return { kind: "generation-in-progress" };
     return { kind: "storage-failed" };
   }
 }

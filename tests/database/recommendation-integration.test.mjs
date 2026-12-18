@@ -231,14 +231,20 @@ test("Stage 2 naming and Stage 2.5 generation with the complete migration chain"
   );
 
   await scenario(
-    "pending name collisions roll back results and allow charged failure settlement",
+    "recommendation rename collisions roll back results and allow charged failure settlement",
     async () => {
       const first = await save();
       const attemptA = await admit(first);
+      const resultA = await finish(first, attemptA);
+      await refund(attemptA);
       const second = await save(questionnaire({ budget: "premium" }));
       const attemptB = await admit(second);
-      await finish(first, attemptA);
-      await refund(attemptA);
+      // Another Form save is blocked, but an existing result can still be renamed.
+      await role();
+      await db.query("select public.update_recommendation_component($1,'trip_name',$2::jsonb)", [
+        resultA.recommendation.id,
+        JSON.stringify(second.answers.tripName),
+      ]);
       await rejected(() => finish(second, attemptB), "23505");
       await role();
       assert.equal(await value("select count(*)::int as result from public.recommendation"), 1);

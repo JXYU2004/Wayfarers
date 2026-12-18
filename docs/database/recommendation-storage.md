@@ -319,8 +319,9 @@ unused tokens charged, and a lost response must not be replayed. Database-enforc
 idempotency through persisted refund state is a possible future improvement, not
 a current Stage 2.5 requirement. See the [quota tradeoff](../stage-2/token-allowance.md#accepted-refund-tradeoff-and-possible-improvement).
 Historical context is retained as legacy infrastructure and is not sent to Gemini.
-The coordinator is server code; this branch does not expose a generation HTTP route
-or wire generation into the sample dashboard. The resolve route only resolves state.
+The [protected generation API](../stage-2/generation-http-api.md) calls the server
+coordinator, and the [automatic dashboard workflow](../stage-2/automatic-generation-ui.md)
+uses it for verified saved requests. The resolve route only resolves state.
 
 The additive integration fix
 [`20261214000000_saved_form_request_identity.sql`](../../supabase/migrations/20261214000000_saved_form_request_identity.sql)
@@ -332,15 +333,34 @@ Apply the entire migration chain in timestamp order. A database already ahead of
 missing older migrations needs its migration history reviewed before applying them;
 starting the app does not apply schema migrations. The name-uniqueness migration
 can reject existing duplicate owner/name pairs rather than silently rewriting data.
-Names are still not reserved for pending work. Two pending snapshots with the same
-name, a rename during generation, or regeneration after a version change can collide
-at finalization. The insert then rolls back atomically; the coordinator marks failure
+Names are still not reserved for pending work. Save blocking prevents overlapping
+saved changes, but a recommendation rename during generation or regeneration after
+a version change can still cause a name collision at finalization. The insert then rolls back atomically; the coordinator marks failure
 and refunds only known unused tokens. No completed payload is overwritten or evicted
 by that failed save. This merge keeps that existing naming policy.
 
 Startup cleanup assumes a single backend instance, with the previous process stopped
 before a new one accepts traffic. Do not use overlapping instances with this cleanup.
 It marks unfinished work failed and keeps charges; it is not a durable job queue.
+
+### Save blocking and cancellation (Stage 2.6.3.2)
+
+[`20261218000000_recommendation_save_blocking.sql`](../../supabase/migrations/20261218000000_recommendation_save_blocking.sql)
+replaces only the shared `request_for_saved_answers()` helper and adds a trusted
+cancellation function. Existing migrations remain unchanged. Full saves and
+component updates already call that helper under the Form owner lock; it now
+raises `WF001` if any request for the owner is `in-progress`, including for
+unchanged answers. The transaction rolls back the Form, dependent rows and pointer.
+The application maps this refusal to HTTP 409 `GENERATION_IN_PROGRESS`.
+
+`cancel_recommendation_generation(p_user_id uuid, p_request_id uuid, p_work_id uuid)`
+returns boolean and is executable only by `service_role`. The trusted server must
+verify the owner before calling it. It uses the same Form lock and updates only an
+exact matching in-progress attempt to `failed`. True confirms cancellation; false
+means no matching attempt was changed. Work identity, quota and retained results
+stay intact. The existing finalizer returns `already-finalized` for the cancelled
+attempt, preventing its late response from saving a result or triggering a refund.
+No new table/status is introduced. Cancellation HTTP/UI wiring remains Stage 2.6.3.3.
 
 ## Verification
 

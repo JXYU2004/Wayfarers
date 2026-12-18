@@ -609,6 +609,47 @@ test("a changed database baseline warns and blocks Save until the older draft is
   expect((await state(page)).forms[0].json.additionalInstructions).toBe("Older local edits");
 });
 
+test("generation blocks saving without replacing the saved Form or clearing the draft", async ({
+  page,
+}) => {
+  await saveFirst(page);
+  await page.getByRole("button", { name: "Edit Practical preferences", exact: true }).click();
+  await page.locator("#additionalInstructions").fill("Keep these edits while generation finishes");
+  await page.getByRole("button", { name: "Save & return to review", exact: true }).click();
+  const before = await state(page);
+  await page.route("**/api/trips", (route) =>
+    route.request().method() === "POST"
+      ? route.fulfill({
+          status: 409,
+          json: {
+            code: "GENERATION_IN_PROGRESS",
+            message:
+              "Recommendations are still being generated. Please wait for them to finish before saving. Your draft is still here.",
+          },
+        })
+      : route.continue(),
+  );
+  await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
+  await expect(page.getByRole("main").getByRole("alert")).toContainText(
+    "Recommendations are still being generated",
+  );
+  await expect(page).toHaveURL(/\/\?edit=preferences$/);
+  expect((await latestDraft(page))?.profile.additionalInstructions).toBe(
+    "Keep these edits while generation finishes",
+  );
+  expect((await state(page)).forms).toEqual(before.forms);
+  await expect(
+    page.getByRole("status").filter({ hasText: "Your trip has been saved as" }),
+  ).toHaveCount(0);
+
+  await page.unroute("**/api/trips");
+  await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
+  await expectSaved(page);
+  expect((await state(page)).forms[0].json.additionalInstructions).toBe(
+    "Keep these edits while generation finishes",
+  );
+});
+
 test("a failed first write leaves a draft attached to the verified identity for refresh and retry", async ({
   page,
 }) => {
