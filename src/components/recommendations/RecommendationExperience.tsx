@@ -113,15 +113,26 @@ export function RecommendationExperience() {
     if (!previous) reason = workflow.hasVisited() ? "return" : snapshot.refreshReason;
     else if (refreshed) reason = snapshot.refreshReason;
     else if (previous.revision !== attempt.revision) reason = "retry";
-    const rechecking = reason === "return";
-    const mode = rechecking || refreshed ? "all" : attempt.mode;
+    let rechecking = reason === "return";
+    let mode: ReadMode = rechecking || refreshed ? "all" : attempt.mode;
     let intent: WorkflowIntent = "check";
     if (mode === "generate") intent = "retry";
     else if (rechecking) intent = "reconcile";
     else if (refreshed || attempt.revision === 0) intent = "automatic";
     const previousCompletion = session.getSnapshot().request?.completedRequestId;
     const inspection = session.startRead();
+    let readTicket = inspection;
     const signal = () => controller.signal;
+    let reReadsRemaining = 1;
+    const noReReadsRemaining = new Error(
+      "We couldn’t confirm the latest saved trip while loading. Please retry loading recommendations.",
+    );
+    // Share one extra read across loading and completion refreshes.
+    async function readAgain() {
+      if (reReadsRemaining === 0) throw noReReadsRemaining;
+      reReadsRemaining--;
+      await load();
+    }
     function displayFailed(text: string) {
       setDisplay((current) =>
         rechecking && current.kind === "loaded" && current.ownerId === session.getSnapshot().ownerId
@@ -131,7 +142,9 @@ export function RecommendationExperience() {
     }
     async function load() {
       await Promise.resolve();
-      if (controller.signal.aborted) return;
+      // Check before fetching to avoid starting requests for an outdated operation.
+      if (controller.signal.aborted || !session.current(readTicket)) return;
+      const loadsContent = mode === "all";
       lastRead.current = { revision: attempt.revision, refresh: snapshot.refresh };
       if (mode === "all" && !rechecking) {
         setDisplay({ kind: "loading" });
@@ -139,13 +152,17 @@ export function RecommendationExperience() {
       }
       setRequestError(null);
       if (!rechecking) setWork(null);
+      // Read the request BEFORE the Form/content, so the final status can detect a save in between.
+      const [status] = await Promise.allSettled([readStatus(signal())]);
+      // Recheck after waiting: a newer refresh or identity change may have invalidated this read.
+      if (controller.signal.aborted || !session.current(readTicket)) return;
       // Display does not require a current Form or quota. Each response remains independent.
-      const [status, saved, content] = await Promise.allSettled([
-        readStatus(signal()),
+      const [saved, content] = await Promise.allSettled([
         mode !== "status" ? readProfile(signal()) : Promise.resolve(undefined),
-        mode === "all" ? readContent(signal()) : Promise.resolve(undefined),
+        loadsContent ? readContent(signal()) : Promise.resolve(undefined),
       ]);
-      if (controller.signal.aborted || !session.current(inspection)) return;
+      // Check again before using the responses; this operation may have become outdated while waiting.
+      if (controller.signal.aborted || !session.current(readTicket)) return;
       const lost = [status, saved, content].some(
         (result) => result.status === "rejected" && result.reason instanceof SessionLost,
       );
@@ -157,8 +174,13 @@ export function RecommendationExperience() {
       }
       const savedProfile = saved.status === "fulfilled" ? saved.value : undefined;
       const ownerId = status.status === "fulfilled" ? status.value.ownerId : savedProfile?.id;
-      const owned = ownerId ? session.identify(inspection, ownerId) : null;
-      if (mode !== "status") {
+      const owned = ownerId ? session.identify(readTicket, ownerId) : null;
+      // Initial owner verification changes the ticket; carry that verified ticket into a re-read.
+      if (owned) readTicket = owned;
+      // Apply the Form only after the request comparison below. Read failures may still
+      // show independently verified preferences, but cannot resolve or generate a request.
+      function updateProfile() {
+        if (mode === "status") return;
         if (saved.status === "rejected") {
           const text = message(
             saved.reason,
@@ -182,15 +204,16 @@ export function RecommendationExperience() {
         else setProfile({ kind: "missing" });
       }
       if (!owned) {
+        updateProfile();
         const previousOwner = session.getSnapshot().ownerId;
-        if (previousOwner) session.failed({ ...inspection, ownerId: previousOwner });
+        if (previousOwner) session.failed({ ...readTicket, ownerId: previousOwner });
         const error = status.status === "rejected" ? status.reason : null;
         const text = message(
           error,
           "We couldn’t check your saved recommendations. Please try again.",
         );
         setRequestError(text);
-        if (mode === "all") displayFailed(text);
+        if (loadsContent) displayFailed(text);
         return;
       }
       if (savedProfile && savedProfile.id !== owned.ownerId) {
@@ -198,12 +221,12 @@ export function RecommendationExperience() {
         setDisplay({ kind: "error", message: changedMessage });
         return;
       }
-      let displayReadSettled = mode !== "all";
+      let displayReadSettled = !loadsContent;
       try {
         // Reuse #52's observation fence and fresh owner/request proof after a content read.
         // Status/profile-only retries never load content or touch a saved result's LRU.
         const proof =
-          mode === "all" || status.status === "rejected"
+          mode !== "status" || status.status === "rejected"
             ? await readStatus(signal())
             : status.value;
         if (controller.signal.aborted || !session.current(owned)) return;
@@ -213,8 +236,22 @@ export function RecommendationExperience() {
           setDisplay({ kind: "error", message: changedMessage });
           return;
         }
+        const beforeRequest =
+          status.status === "fulfilled" && status.value.resolution.kind !== "missing-profile"
+            ? status.value.resolution.requestId
+            : null;
+        const afterRequest =
+          proof.resolution.kind === "missing-profile" ? null : proof.resolution.requestId;
+        // A missing first status cannot prove which request the Form belonged to either.
+        if (status.status === "rejected" || beforeRequest !== afterRequest) {
+          // Keep the newly verified status even if the following re-read fails.
+          session.confirm(owned, proof);
+          return await readAgain();
+        }
+
+        updateProfile();
         session.confirm(owned, proof);
-        if (mode === "all") {
+        if (loadsContent) {
           if (content.status === "rejected")
             displayFailed(
               message(
@@ -229,10 +266,11 @@ export function RecommendationExperience() {
         // Opening/saved-change refresh may start work. Every explicit read retry
         // stays non-generating; generation retry first obtains fresh proof/profile.
         const completedDuringRead =
-          mode === "all" &&
+          loadsContent &&
           proof.resolution.kind === "ready" &&
           status.status === "fulfilled" &&
-          status.value.resolution.kind !== "ready" &&
+          (status.value.resolution.kind !== "ready" ||
+            status.value.resolution.recommendation.id !== proof.resolution.recommendation.id) &&
           (content.status !== "fulfilled" ||
             content.value?.id !== proof.resolution.recommendation.id);
         session.finishRead(inspection);
@@ -244,7 +282,7 @@ export function RecommendationExperience() {
           intent,
           refreshReady:
             completedDuringRead ||
-            (mode !== "all" &&
+            (!loadsContent &&
               proof.resolution.kind === "ready" &&
               previousCompletion !== proof.resolution.requestId),
           signal: controller.signal,
@@ -252,6 +290,7 @@ export function RecommendationExperience() {
           onMissingProfile: () => setProfile({ kind: "missing" }),
           onComplete: async () => {
             // Always reselect newest-created content; never render a POST payload directly.
+            const completion = session.getSnapshot().request;
             try {
               const result = await readContent(signal());
               const current = await readStatus(signal());
@@ -259,6 +298,20 @@ export function RecommendationExperience() {
               if (current.ownerId !== owned.ownerId) {
                 session.verifyIdentity(current.ownerId);
                 throw new IdentityChanged(changedMessage);
+              }
+              // The owner may be unchanged while a different save or completion superseded this one.
+              // Reuse return rechecking: keep visible content and follow the newer saved request.
+              if (
+                current.resolution.kind !== "ready" ||
+                current.resolution.requestId !== completion?.currentRequestId ||
+                current.resolution.recommendation.id !== completion.resolvedGenerationId
+              ) {
+                session.confirm(owned, current);
+                rechecking = true;
+                mode = "all";
+                intent = "reconcile";
+                await readAgain();
+                return;
               }
               session.confirm(owned, current);
               setDisplay({ kind: "loaded", ownerId: current.ownerId, result });
@@ -290,6 +343,13 @@ export function RecommendationExperience() {
           setDisplay({ kind: "error", message: lostMessage });
           return;
         }
+        if (error === noReReadsRemaining && mode !== "status")
+          setProfile((current) =>
+            current.kind === "loaded" && current.ownerId === owned.ownerId
+              ? { ...current, error: noReReadsRemaining.message }
+              : { kind: "error", message: noReReadsRemaining.message },
+          );
+        else updateProfile();
         session.failed(owned);
         setWork(null);
         const text = message(

@@ -71,6 +71,210 @@ async function delayedCompletion(page: Page) {
   });
   return { captured, release };
 }
+
+test.describe("retrieval consistency", () => {
+  test("a save during Form retrieval without a tab notification re-reads before displaying it", async ({
+    page,
+  }) => {
+    const owner = await createSavedOwner(page);
+    await resolution(page, owner.id, ready);
+    let profileReads = 0;
+    let release!: () => void;
+    let captured!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const oldRead = new Promise<void>((resolve) => {
+      captured = resolve;
+    });
+    await page.route("**/api/trips", async (route) => {
+      if (route.request().method() !== "GET" || ++profileReads !== 1) return route.continue();
+      const old = await route.fetch();
+      captured();
+      await gate;
+      await route.fulfill({ response: old });
+    });
+    const reads = countContentReads(page);
+    try {
+      await page.goto("/recommendations");
+      await oldRead;
+      // A server-side save models an update without #57's browser notification.
+      await page.request.post("/api/trips", {
+        data: { profile: { ...owner.answers, destinations: ["France"] } },
+      });
+      await resolution(page, owner.id, updated);
+      release();
+      await expect(page.getByText("Your trip: France", { exact: true })).toBeVisible();
+      await expect(collectionRegion(page)).toContainText("Updated saved trip");
+      expect(profileReads).toBe(2);
+      expect(reads()).toBe(2);
+      expect(generationCalls()).toBe(0);
+    } finally {
+      release();
+    }
+  });
+
+  test("a second change stops automatic re-reading and offers explicit retry", async ({ page }) => {
+    const owner = await createSavedOwner(page);
+    await resolution(page, owner.id, ready);
+    let reads = 0;
+    const ids = [a, b, generation];
+    await page.route("**/api/recommendations/latest/content", async (route) => {
+      const old = await route.fetch();
+      reads++;
+      if (reads <= 2) await resolution(page, owner.id, { ...updated, requestId: ids[reads] });
+      await route.fulfill({ response: old });
+    });
+    await page.goto("/recommendations");
+    await expect(status(page)).toContainText("couldn’t confirm the latest saved trip");
+    expect(reads).toBe(2);
+    expect(generationCalls()).toBe(0);
+    await status(page)
+      .getByRole("button", { name: "Retry checking recommendations", exact: true })
+      .click();
+    await expect(collectionRegion(page)).toContainText("Updated saved trip");
+    await expect(status(page)).toContainText("Completed recommendations were found");
+    expect(reads).toBe(3);
+    expect(generationCalls()).toBe(0);
+  });
+
+  test("completion refresh re-reads a newer save instead of applying its earlier content", async ({
+    page,
+  }) => {
+    const owner = await createSavedOwner(page);
+    await resolution(page, owner.id, ready);
+    await resolution(page, owner.id, { kind: "generation-required", requestId: b });
+    let posts = 0;
+    let release!: () => void;
+    let captured!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const held = new Promise<void>((resolve) => {
+      captured = resolve;
+    });
+    await page.route("**/api/recommendations/generate", async (route) => {
+      posts++;
+      await resolution(page, owner.id, updated);
+      await route.fulfill({ json: { ...updated, ownerId: owner.id } });
+    });
+    let reads = 0;
+    await page.route("**/api/recommendations/latest/content", async (route) => {
+      if (++reads !== 2) return route.continue();
+      const old = await route.fetch();
+      captured();
+      await gate;
+      await route.fulfill({ response: old });
+    });
+    try {
+      await page.goto("/recommendations");
+      await held;
+      await page.request.post("/api/trips", {
+        data: { profile: { ...owner.answers, destinations: ["France"] } },
+      });
+      await resolution(page, owner.id, {
+        ...updated,
+        requestId: generation,
+        recommendation: { ...updated.recommendation, id: a, tripName: "Newest saved trip" },
+      });
+      release();
+      await expect(page.getByText("Your trip: France", { exact: true })).toBeVisible();
+      await expect(collectionRegion(page)).toContainText("Newest saved trip");
+      expect(reads).toBe(3);
+      expect(posts).toBe(1);
+      expect(await stored(page, owner.id)).toMatchObject({
+        currentRequestId: generation,
+        kind: "ready",
+      });
+    } finally {
+      release();
+    }
+  });
+
+  test("completion rechecking generates for a newly discovered saved request", async ({ page }) => {
+    const owner = await createSavedOwner(page);
+    await resolution(page, owner.id, ready);
+    await resolution(page, owner.id, { kind: "generation-required", requestId: b });
+    const newest: RecommendationResolution = {
+      ...updated,
+      requestId: generation,
+      recommendation: { ...updated.recommendation, id: a, tripName: "Newest saved trip" },
+    };
+    let posts = 0;
+    await page.route("**/api/recommendations/generate", async (route) => {
+      const completed = ++posts === 1 ? updated : newest;
+      await resolution(page, owner.id, completed);
+      await route.fulfill({ json: { ...completed, ownerId: owner.id } });
+    });
+    let reads = 0;
+    await page.route("**/api/recommendations/latest/content", async (route) => {
+      const previous = await route.fetch();
+      if (++reads === 2) {
+        // Save while the first generation's completion content is being retrieved.
+        await page.request.post("/api/trips", {
+          data: { profile: { ...owner.answers, destinations: ["France"] } },
+        });
+        await resolution(page, owner.id, { kind: "generation-required", requestId: generation });
+      }
+      await route.fulfill({ response: previous });
+    });
+
+    await page.goto("/recommendations");
+    await expect(page.getByText("Your trip: France", { exact: true })).toBeVisible();
+    await expect(collectionRegion(page)).toContainText("Newest saved trip");
+    expect(reads).toBe(4);
+    expect(posts).toBe(2);
+    expect(await stored(page, owner.id)).toMatchObject({
+      currentRequestId: generation,
+      kind: "ready",
+    });
+  });
+
+  test("an invalidated completion refresh cannot restore old content after a newer read", async ({
+    page,
+  }) => {
+    const owner = await createSavedOwner(page);
+    await resolution(page, owner.id, ready);
+    await resolution(page, owner.id, { kind: "generation-required", requestId: b });
+    let release!: () => void;
+    let captured!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const held = new Promise<void>((resolve) => {
+      captured = resolve;
+    });
+    await page.route("**/api/recommendations/generate", async (route) => {
+      await resolution(page, owner.id, updated);
+      await route.fulfill({ json: { ...updated, ownerId: owner.id } });
+    });
+    let reads = 0;
+    await page.route("**/api/recommendations/latest/content", async (route) => {
+      if (++reads !== 2) return route.continue();
+      const old = await route.fetch();
+      captured();
+      await gate;
+      await route.fulfill({ response: old });
+    });
+    try {
+      await page.goto("/recommendations");
+      await held;
+      await resolution(page, owner.id, {
+        ...updated,
+        requestId: generation,
+        recommendation: { ...updated.recommendation, id: a, tripName: "Newer accepted trip" },
+      });
+      await returnEvents(page);
+      await expect(collectionRegion(page)).toContainText("Newer accepted trip");
+      release();
+      await expect(status(page)).toContainText("Completed recommendations were found");
+      await expect(collectionRegion(page)).toContainText("Newer accepted trip");
+      expect(reads).toBe(3);
+    } finally {
+      release();
+    }
+  });
+});
 let generationCalls: () => number;
 test.beforeEach(async ({ page }) => {
   await page.request.post(`${SERVICE}/__test/reset`);
