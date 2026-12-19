@@ -17,6 +17,59 @@ const additions = await Promise.all(
   ].map((name) => readFile(new URL(`../../supabase/migrations/${name}`, import.meta.url), "utf8")),
 );
 
+test("cancelled work rejects automatic admission and concurrent explicit retries reserve once", async () => {
+  const pg = await postgresCluster();
+  try {
+    await pg.query(bootstrap + [...migrations, ...additions].join("\n"));
+    const answers = JSON.stringify(questionnaire()).replaceAll("'", "''");
+    await pg.query(`set role authenticated; set request.jwt.claim.sub='${owner}';
+      select form_id from public.insert_or_update_form('${answers}'::jsonb);`);
+    const requestId = await pg.query("select recommendation_request_id from public.form;");
+    const admit = `set role service_role;
+      select public.admit_recommendation_generation('${owner}','${requestId}',4996,1,1);`;
+    const original = JSON.parse(await pg.query(admit));
+    await pg.query(`set role service_role;
+      select public.cancel_recommendation_generation('${owner}','${requestId}','${original.workId}');`);
+    assert.equal(JSON.parse(await pg.query(admit)).kind, "cancelled");
+    const retry = `set role service_role;
+      select public.admit_recommendation_generation('${owner}','${requestId}',4996,1,1,'${original.workId}');\n`;
+    const winner = pg.session(
+      "begin;\n" + retry + "\\echo RETRYING\n",
+      "cancel-retry-winner",
+      true,
+    );
+    await waitFor(() => winner.output().includes("RETRYING"), "explicit retry admission");
+    const duplicate = pg.session(retry, "cancel-retry-duplicate");
+    await waitFor(
+      async () =>
+        (await pg.query(
+          "select count(*) from pg_stat_activity where application_name='cancel-retry-duplicate' and wait_event='advisory';",
+        )) === "1",
+      "duplicate retry to wait",
+    );
+    const admitted = JSON.parse(winner.output().split(/\r?\n/)[0]);
+    winner.child.stdin.end("commit;\n\\q\n");
+    await winner.done;
+    assert.equal(admitted.kind, "admitted");
+    assert.notEqual(admitted.workId, original.workId);
+    assert.equal(JSON.parse(await duplicate.done).kind, "existing-work");
+    assert.equal(await pg.query("select tokens_left from public.ai_token_quota;"), "20008");
+    assert.equal(
+      JSON.parse(
+        await pg.query(`set role service_role;
+      select public.finalize_recommendation_generation('${owner}','${requestId}','${original.workId}',null,null);`),
+      ).kind,
+      "already-finalized",
+    );
+    assert.equal(
+      await pg.query("select work_id from public.recommendation_request;"),
+      admitted.workId,
+    );
+  } finally {
+    await pg.close();
+  }
+});
+
 test("concurrent callers claim/reserve once, and duplicate finalizations refund once", async () => {
   const pg = await postgresCluster();
   try {

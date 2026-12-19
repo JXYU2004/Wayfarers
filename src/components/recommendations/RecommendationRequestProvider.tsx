@@ -19,7 +19,8 @@ export function RecommendationRequestProvider({ children }: { children: ReactNod
   // Route returns must retain outstanding POSTs, failed attempts and paused observation budgets.
   const [workflow] = useState(() => new RecommendationGenerationWorkflow());
   useEffect(() => watchBrowserIdentity((ownerId) => session.identityHint(ownerId)), [session]);
-  // On another tab's save/completion or cache removal, recheck the backend without trusting its hint.
+  // On another tab's save/completion/cancellation, request-cache or notification removal,
+  // or localStorage clearing, recheck the backend without trusting the hint.
   useEffect(
     () =>
       listenForRecommendationChanges((ownerId) => {

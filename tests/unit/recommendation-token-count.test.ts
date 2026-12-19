@@ -169,6 +169,43 @@ describe("recommendation input-token counting", () => {
 });
 
 describe("fresh generation coordinator", () => {
+  it("returns cancellation without loading, counting, reserving or calling Gemini", async () => {
+    const resolution = { kind: "cancelled", requestId, workId: sessionId };
+    mocks.resolve.mockResolvedValue({ kind: "resolved", resolution });
+    expect(await prepareRecommendationGeneration()).toEqual({ kind: "resolved", resolution });
+    expect(mocks.load).not.toHaveBeenCalled();
+    expect(mocks.fetch).not.toHaveBeenCalled();
+    expect(mocks.admit).not.toHaveBeenCalled();
+    expect(mocks.generate).not.toHaveBeenCalled();
+  });
+
+  it("forwards an exact explicit cancelled retry and rejects stale targets before counting", async () => {
+    const resolution = { kind: "cancelled", requestId, workId: sessionId };
+    mocks.resolve.mockResolvedValue({ kind: "resolved", resolution });
+    expect(await prepareRecommendationGeneration({ requestId, workId: userId })).toEqual({
+      kind: "request-changed",
+    });
+    expect(await prepareRecommendationGeneration({ requestId: userId, workId: sessionId })).toEqual(
+      { kind: "request-changed" },
+    );
+    expect(mocks.fetch).not.toHaveBeenCalled();
+    await prepareRecommendationGeneration({ requestId, workId: sessionId });
+    expect(mocks.admit).toHaveBeenCalledExactlyOnceWith(requestId, 4996, sessionId);
+    expect(mocks.generate).toHaveBeenCalledTimes(1);
+  });
+
+  it("a cancellation during counting prevents provider execution at admission", async () => {
+    const cancelled = { kind: "cancelled", requestId, workId: sessionId };
+    mocks.admit.mockResolvedValue(cancelled);
+    expect(await prepareRecommendationGeneration()).toEqual({
+      kind: "resolved",
+      resolution: cancelled,
+    });
+    expect(mocks.fetch).toHaveBeenCalledTimes(1);
+    expect(mocks.generate).not.toHaveBeenCalled();
+    expect(mocks.refund).not.toHaveBeenCalled();
+  });
+
   it("admits the measured budget, then generates and settles the matched current Form", async () => {
     expect(await prepareRecommendationGeneration()).toEqual({
       kind: "resolved",

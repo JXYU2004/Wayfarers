@@ -11,6 +11,7 @@ export const recommendationRequestStateSchema = z
       "missing-profile",
       "generation-required",
       "in-progress",
+      "cancelled",
       "ready",
       "lookup-failed",
       "generation-failed",

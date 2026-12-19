@@ -55,14 +55,15 @@ async function save(db, answers = questionnaire(), user = owner) {
     ])
   ).rows[0].id;
 }
-async function admit(db, id, tokens = 900, user = owner, prompt = 1) {
+async function admit(db, id, tokens = 900, user = owner, prompt = 1, retryWork = null) {
   await role(db, "service_role", user);
   return (
-    await db.query("select public.admit_recommendation_generation($1,$2,$3, $4,1) as result", [
+    await db.query("select public.admit_recommendation_generation($1,$2,$3,$4,1,$5) as result", [
       user,
       id,
       tokens + 4096,
       prompt,
+      retryWork,
     ])
   ).rows[0].result;
 }
@@ -366,14 +367,19 @@ test("cancellation keeps charges and retained results, rejects stale IDs and rel
   assert.deepEqual(await state(db), before);
   assert.equal(await cancel(db, id, attempt), true);
   const cancelled = await state(db);
-  assert.equal(cancelled.requests[1].status, "failed");
+  assert.equal(cancelled.requests[1].status, "cancelled");
   assert.deepEqual(cancelled.quota, before.quota);
   assert.deepEqual(cancelled.results, before.results);
   assert.equal(await cancel(db, id, attempt), false);
   assert.equal((await finish(db, id, attempt)).kind, "already-finalized");
   assert.deepEqual(await state(db), cancelled);
 
-  const retry = await admit(db, id);
+  assert.deepEqual(await admit(db, id), {
+    kind: "cancelled",
+    requestId: id,
+    workId: attempt.workId,
+  });
+  const retry = await admit(db, id, 900, owner, 1, attempt.workId);
   assert.notEqual(retry.workId, attempt.workId);
   assert.equal(await cancel(db, id, attempt), false);
   assert.equal((await state(db)).requests[1].work_id, retry.workId);
@@ -394,6 +400,77 @@ test("late settlement cannot refund a newer period, and old versions cannot clai
   await finish(db, id, attempt);
   assert.equal((await state(db)).quota.tokens_left, 24000);
   assert.equal((await admit(db, id, 900, owner, 1)).kind, "request-changed");
+});
+
+test("cancellation survives resolution, version changes, unchanged saves and startup cleanup", async (t) => {
+  const db = await database(t);
+  const answers = questionnaire();
+  const id = await save(db, answers);
+  const attempt = await admit(db, id);
+  await cancel(db, id, attempt);
+  const before = await state(db);
+  for (const loadContent of [false, true]) {
+    await role(db, "authenticated");
+    const { rows } = await db.query("select public.resolve_my_recommendation(2,2,$1) as result", [
+      loadContent,
+    ]);
+    assert.deepEqual(rows[0].result, {
+      ownerId: owner,
+      resolution: { kind: "cancelled", requestId: id, workId: attempt.workId },
+    });
+  }
+  assert.deepEqual(await admit(db, id, 900, owner, 2), {
+    kind: "cancelled",
+    requestId: id,
+    workId: attempt.workId,
+  });
+  await role(db);
+  assert.equal(
+    Number(
+      (await db.query("select public.clear_interrupted_recommendation_work() as n")).rows[0].n,
+    ),
+    0,
+  );
+  assert.equal(await save(db, answers), id);
+  await role(db, "authenticated");
+  await db.query("select * from public.update_form_component('budget',$1::jsonb)", [
+    JSON.stringify(answers.budget),
+  ]);
+  assert.deepEqual(await state(db), before);
+
+  const next = await save(db, questionnaire({ budget: "premium" }));
+  assert.notEqual(next, id);
+  assert.equal((await admit(db, id, 900, owner, 1, attempt.workId)).kind, "request-changed");
+  assert.equal((await admit(db, next, 900, owner, 1, attempt.workId)).kind, "request-changed");
+  assert.equal((await admit(db, next)).kind, "admitted");
+});
+
+test("only the exact explicit retry can reserve again; quota refusal keeps cancellation", async (t) => {
+  const db = await database(t);
+  const id = await save(db);
+  const attempt = await admit(db, id);
+  await cancel(db, id, attempt);
+  const before = await state(db);
+  assert.equal((await admit(db, id, 900, owner, 1, id)).kind, "cancelled");
+  const denied = await admit(db, id, 30000, owner, 1, attempt.workId);
+  assert.equal(denied.kind, "allowance-exhausted");
+  assert.deepEqual(await state(db), before);
+  const retry = await admit(db, id, 900, owner, 2, attempt.workId);
+  assert.equal(retry.kind, "admitted");
+  assert.notEqual(retry.workId, attempt.workId);
+  assert.equal((await admit(db, id, 900, owner, 2, attempt.workId)).kind, "existing-work");
+  assert.equal(
+    (await state(db)).quota.tokens_left,
+    before.quota.tokens_left - retry.reservedTokens,
+  );
+  assert.equal((await finish(db, id, attempt)).kind, "already-finalized");
+  await finish(db, id, retry, { response: null, used: null });
+  assert.equal((await admit(db, id, 900, owner, 2, attempt.workId)).kind, "request-changed");
+  // Genuine failure retains the existing automatic-generation policy.
+  await role(db, "authenticated");
+  const { rows } = await db.query("select public.resolve_my_recommendation(2,1) as result");
+  assert.equal(rows[0].result.resolution.kind, "generation-required");
+  assert.equal((await admit(db, id, 900, owner, 2)).kind, "admitted");
 });
 
 test("startup cleanup retains charges, permits retry and rejects late/repeated finalization", async (t) => {

@@ -3,22 +3,30 @@ import { z } from "zod";
 export const recommendationChangeKey = "wayfarers:recommendation-change:v1";
 
 // Browser-only notification contract. These identifiers are hints, never server proof.
-export const recommendationChangeSchema = z.strictObject({
+const notification = {
   version: z.literal(1),
   senderId: z.uuid(),
   sequence: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
-  kind: z.enum(["saved", "completed"]),
   ownerId: z.uuid(),
-});
-export type RecommendationChange = Pick<
-  z.infer<typeof recommendationChangeSchema>,
-  "kind" | "ownerId"
->;
+};
+export const recommendationChangeSchema = z.union([
+  z.strictObject({ ...notification, kind: z.enum(["saved", "completed"]) }),
+  z.strictObject({
+    ...notification,
+    kind: z.literal("cancelled"),
+    requestId: z.uuid(),
+    workId: z.uuid(),
+  }),
+]);
+export type RecommendationChange =
+  | { kind: "saved" | "completed"; ownerId: string }
+  | { kind: "cancelled"; ownerId: string; requestId: string; workId: string };
+export type CancellationHint = Extract<RecommendationChange, { kind: "cancelled" }>;
 
 let senderId: string | undefined;
 let sequence = 0;
 
-// Sender helper: only confirmed saves/completions call this, never ordinary cache writes.
+// Sender helper: only confirmed changes call this, never ordinary cache writes.
 export function sendRecommendationChange(change: RecommendationChange) {
   try {
     senderId ??= window.crypto.randomUUID();
@@ -35,7 +43,9 @@ export function sendRecommendationChange(change: RecommendationChange) {
 }
 
 // Receiver helper: subscribe once per provider; the returned function removes the listener.
-export function listenForRecommendationChanges(onChange: (ownerId: string | null) => void) {
+export function listenForRecommendationChanges(
+  onChange: (ownerId: string | null, cancellation?: CancellationHint) => void,
+) {
   const received = new Map<string, number>();
   const receive = (event: StorageEvent) => {
     try {
@@ -69,7 +79,8 @@ export function listenForRecommendationChanges(onChange: (ownerId: string | null
         return;
       // Sequence numbers order messages from one document only; UUIDs/timestamps do not order saves.
       received.set(message.senderId, message.sequence);
-      onChange(message.ownerId);
+      if (message.kind === "cancelled") onChange(message.ownerId, message);
+      else onChange(message.ownerId);
     } catch {
       // Malformed messages and blocked storage leave the current visit's memory untouched.
     }

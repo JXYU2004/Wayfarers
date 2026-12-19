@@ -7,10 +7,11 @@ Issue #55 connects the [automatic browser workflow](automatic-generation-ui.md).
 
 ## Input and ownership
 
-Send an authenticated same-origin POST with no input. Like `POST /resolve`, this
-route ignores the request body and query parameters. Submitted owner IDs, profile
-answers, request/work/result IDs, versions, statuses, token counts and refund
-instructions never control work. It does not create an Auth identity.
+Ordinary generation uses an authenticated same-origin POST with no input.
+Explicit Retry for a cancelled request sends `{ retry: { requestId, workId } }`.
+That target is validated, then checked against the verified owner's current request
+in SQL. Other submitted owner IDs, answers, versions, statuses, token counts and
+refund instructions are ignored. The route does not create an Auth identity.
 
 The existing `findCurrentRecommendationState()` helper verifies the session and
 obtains current owner/request metadata before the coordinator runs. A missing
@@ -22,7 +23,8 @@ After a scoped coordinator outcome, the route obtains fresh owned metadata throu
 the same helper. It accepts ready content only when owner, current request and
 generation ID match; in-progress replies also require the matching work ID.
 Generation/counting/quota failures are associated only with the same verified
-request while it remains generation-required. Changed scope or superseded work
+request while it remains generation-required, or with the exact cancelled work
+targeted by an explicit retry whose counting/admission failed. Changed scope or superseded work
 returns `request-changed`, without publishing the old result or assigning its
 failure to the newer request. A now-missing profile returns missing-profile.
 
@@ -46,6 +48,7 @@ response. Fresh and reused completions both use `kind: "ready"`.
 | ---- | ---------------------------------------------------- | ------------------------------------------------------------------------------ |
 | 200  | `{ kind: "ready", ...scope, recommendation }`        | Matching current completion; generation may have been reused.                  |
 | 202  | `{ kind: "in-progress", ...scope, workId }`          | Existing matching work; observe status instead of starting another attempt.    |
+| 409  | `{ kind: "cancelled", ...scope, workId }`            | Cancellation remains recorded; automatic generation is refused.               |
 | 200  | `{ kind: "missing-profile", ownerId }`               | Verified owner has no current Form; no new generation starts.                  |
 | 429  | `{ kind: "allowance-exhausted", ...scope, resetAt }` | Admission refused; `resetAt` is an ISO timestamp with offset or null.          |
 | 502  | `{ kind: "generation-failed", ...scope }`            | No accepted result for this attempt; existing completed sets remain intact.    |
@@ -64,6 +67,7 @@ recommendation APIs' `{ code, message }` format, without owner/request fields:
 | ---- | ----------------------------- | ------------------------------------------------------------- |
 | 401  | `AUTH_REQUIRED`               | Missing/lost verified session.                                |
 | 403  | `ORIGIN_REJECTED`             | Invalid or cross-origin Origin header.                        |
+| 400  | `INVALID_GENERATION_RETRY`    | Invalid explicit retry request/work target.                    |
 | 503  | `DATABASE_NOT_CONFIGURED`     | Required configuration is unavailable.                        |
 | 503  | `AUTH_UNAVAILABLE`            | Temporary Auth verification failure.                          |
 | 502  | `RECOMMENDATIONS_UNAVAILABLE` | Storage, malformed backend output or an unexpected exception. |
@@ -88,11 +92,52 @@ replayed, and unknown consumption stays charged. For example, a storage/refund
 failure may be reported after a result was saved; re-resolve status before another
 attempt. A transport timeout is not proof that server work failed.
 
-The existing `GET /api/recommendations/latest`, `GET /latest/content`, and
-GET/POST `/resolve` contracts are unchanged. Reads remain independent of allowance;
+The existing `GET /api/recommendations/latest` and `GET /latest/content` contracts
+are unchanged. GET/POST `/resolve` now also expose `cancelled` with request/work IDs.
+Reads remain independent of allowance;
 newest-created display remains separate from this request's completion. Entry
 inspection remains non-generating; the active dashboard may call generation after
 verifying a saved profile and authoritative generation-required request.
+
+## Cancellation (2.6.3.3)
+
+`POST /api/recommendations/cancel` accepts only `{ requestId, workId }`, validated
+through `cancellation-contract.ts`. The same-origin guard is reused; the server
+derives the owner from the verified session JWT and calls the existing
+service-role-only cancellation RPC without automatic retries. Caller-supplied
+ownership, status and token fields are rejected.
+
+The uncached response contains `{ kind, ownerId, requestId, workId }`: HTTP 200
+with `cancelled` means SQL changed that exact in-progress attempt to `cancelled`;
+HTTP 409 with `not-cancelled` means no matching active attempt was changed. A
+completion may have won the race. Invalid input returns 400; existing
+authentication/origin/storage failures retain their status codes. A lost or
+malformed response is not confirmation: the browser must recheck status.
+
+After confirmed cancellation, the browser reuses the existing generation-failure
+screen and retry controls, preserving saved preferences and any older
+recommendation cards. A `not-cancelled` response triggers a backend status recheck
+to determine what happened to that saved request:
+
+- **Completed:** load the newest retained recommendations.
+- **Still in progress:** continue following the active attempt.
+- **Cancelled:** reuse the failure/retry screen without automatic generation.
+- **Generation required:** retain the existing generation/retry rules for that request.
+
+This prevents a rejected cancellation from being displayed as successful cancellation.
+
+The recorded cancellation survives refreshes, browser-storage loss and new browser
+sessions. Only an explicit retry targeting the current cancelled request/work, or
+a changed profile save creating a new request, permits generation again. An
+unchanged save preserves cancellation. Counting/quota refusal does not clear it;
+simultaneous retries share the admitted winner. Genuine failures retain their
+existing automatic-on-opening policy.
+
+Cancellation releases save blocking and retains the entire token reservation.
+It preserves the saved Form and completed collections and does not guarantee
+Gemini stops. If Gemini returns later, the existing finalizer rejects that work
+before inserting a result or refunding tokens. A newer attempt has a different
+work ID and is unaffected. See [browser cancellation](automatic-generation-ui.md#cancellation-workflow-and-ui-2633).
 
 ## Duration and deployment prerequisites
 
@@ -117,8 +162,8 @@ the existing public Supabase settings and private generation credentials, and
 honor the backend's single-instance startup cleanup assumption. This route does
 not make multi-instance startup cleanup safe. Host termination or process loss
 can leave a charged interrupted attempt for the existing startup recovery path;
-the adapter adds no retry/refund/background mechanism. No new tables, RPCs,
-environment variables or quota policy are introduced.
+the adapter adds no retry/refund/background mechanism. No new tables,
+environment variables or quota policy are introduced; cancellation uses the RPC above.
 
 ## Verification
 

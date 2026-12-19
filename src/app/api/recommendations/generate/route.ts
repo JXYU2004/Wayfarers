@@ -9,6 +9,7 @@ import {
   recommendationGenerationOutcomeSchema,
   recommendationGenerationHttpStatus,
   type RecommendationGenerationOutcome,
+  recommendationRetryTargetSchema,
 } from "@/modules/recommendations/generation-http-contract";
 import { recommendationFailureResponse, rejectRecommendationOrigin } from "../read-response";
 
@@ -29,10 +30,27 @@ function changed() {
   return outcome({ kind: "request-changed" });
 }
 
-// Input-free, like POST /resolve: submitted answers, identities and accounting are ignored.
+// Ordinary generation remains input-free and must respect cancellation.
+// Explicit Retry supplies requestId/workId so the backend can verify and restart
+// the exact cancelled attempt the user chose.
+// Submitted owners, answers and accounting are never authoritative.
 export async function POST(request: NextRequest) {
   const rejected = rejectRecommendationOrigin(request);
   if (rejected) return rejected;
+  const body: unknown = await request.json().catch(() => null);
+  const retryInput =
+    body && typeof body === "object" && "retry" in body
+      ? recommendationRetryTargetSchema.safeParse(body.retry)
+      : null;
+  if (retryInput && !retryInput.success)
+    return NextResponse.json(
+      {
+        code: "INVALID_GENERATION_RETRY",
+        message: "A valid retry request and work ID are required.",
+      },
+      { status: 400, headers: { "Cache-Control": "no-store" } },
+    );
+  const retry = retryInput?.success ? retryInput.data : undefined;
   try {
     const before = await findCurrentRecommendationState();
     if (before.kind !== "resolved") return recommendationFailureResponse(before.kind);
@@ -45,7 +63,9 @@ export async function POST(request: NextRequest) {
 
     const scope = { ownerId: initial.ownerId, requestId: initial.resolution.requestId };
     // Reuse admission, generation, persistence and settlement. Never retry this call here.
-    const generated = await prepareRecommendationGeneration();
+    const generated = retry
+      ? await prepareRecommendationGeneration(retry)
+      : await prepareRecommendationGeneration();
     switch (generated.kind) {
       case "unavailable":
       case "unauthenticated":
@@ -68,6 +88,12 @@ export async function POST(request: NextRequest) {
     if (status.kind === "missing-profile")
       return outcome({ kind: "missing-profile", ownerId: current.ownerId });
     if (status.requestId !== scope.requestId) return changed();
+    // Counting/quota failure during an explicit retry leaves the cancellation recorded.
+    const retryingCancellation =
+      retry &&
+      status.kind === "cancelled" &&
+      status.requestId === retry.requestId &&
+      status.workId === retry.workId;
 
     switch (generated.kind) {
       case "resolved": {
@@ -82,6 +108,13 @@ export async function POST(request: NextRequest) {
         )
           return outcome({ ...scope, kind: "ready", recommendation: resolution.recommendation });
         if (
+          resolution.kind === "cancelled" &&
+          status.kind === "cancelled" &&
+          resolution.requestId === scope.requestId &&
+          resolution.workId === status.workId
+        )
+          return outcome({ ...scope, kind: "cancelled", workId: resolution.workId });
+        if (
           resolution.kind === "in-progress" &&
           status.kind === "in-progress" &&
           resolution.requestId === scope.requestId &&
@@ -92,12 +125,12 @@ export async function POST(request: NextRequest) {
         return changed();
       }
       case "allowance-exhausted":
-        return status.kind === "generation-required"
+        return status.kind === "generation-required" || retryingCancellation
           ? outcome({ ...scope, kind: generated.kind, resetAt: generated.resetAt })
           : changed();
       case "generation-failed":
       case "token-count-failed":
-        return status.kind === "generation-required"
+        return status.kind === "generation-required" || retryingCancellation
           ? outcome({ ...scope, kind: generated.kind })
           : changed();
       default:

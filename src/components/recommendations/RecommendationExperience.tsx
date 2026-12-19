@@ -13,7 +13,7 @@ import {
   changedMessage,
 } from "@/lib/recommendations/client-api";
 import type { WorkflowIntent, WorkflowState } from "@/lib/recommendations/generation-workflow";
-import type { RefreshReason } from "@/lib/recommendations/request-session";
+import type { RefreshReason, RequestScope } from "@/lib/recommendations/request-session";
 import {
   preferencesFromSavedProfile,
   unavailablePreferences,
@@ -46,6 +46,7 @@ const requestMessages: Record<RecommendationRequestState["kind"], string> = {
     "Your saved trip preferences are unavailable. Open Trip preferences to check your profile.",
   "generation-required": "Your trip preferences are saved. Recommendations are not ready yet.",
   "in-progress": "Recommendations for your saved trip preferences are in progress.",
+  cancelled: "We couldn’t generate recommendations. Your trip preferences are still saved.",
   ready: "Completed recommendations were found for your saved trip preferences.",
   "lookup-failed": "We couldn’t check your saved recommendations. Please try again.",
   "generation-failed": "Recommendations for your latest saved trip preferences are still pending.",
@@ -64,6 +65,10 @@ export function RecommendationExperience() {
   const [display, setDisplay] = useState<DisplayState>({ kind: "loading" });
   const [requestError, setRequestError] = useState<string | null>(null);
   const [work, setWork] = useState<WorkflowState | null>(null);
+  const [cancelling, setCancelling] = useState<RequestScope | null>(null);
+  // A ref updates immediately and survives renders; a local boolean would reset.
+  // This blocks duplicate submissions while cancelling state updates the controls.
+  const cancellationPending = useRef(false);
   const workflow = useRecommendationWorkflow();
   const [attempt, setAttempt] = useState({ revision: 0, mode: "all" as ReadMode });
   const lastRead = useRef<{ revision: number; refresh: number } | null>(null);
@@ -367,6 +372,54 @@ export function RecommendationExperience() {
   function retry(mode: ReadMode) {
     setAttempt((current) => ({ revision: current.revision + 1, mode }));
   }
+  async function cancelGeneration() {
+    const scope = session.captureRequest();
+    // Ignore missing requests, duplicate submissions or work that cannot be cancelled.
+    if (!scope || cancellationPending.current || !workflow.canCancel(scope)) return;
+    cancellationPending.current = true;
+    setCancelling(scope);
+    setRequestError(null);
+    try {
+      // Confirmed cancellation: the workflow sets failure/retry state and notifies other tabs.
+      const cancelled = await workflow.cancel(session, scope);
+      const current = session.captureRequest();
+      // Discard the response if the owner, request or session changed while waiting.
+      if (
+        current?.ownerId !== scope.ownerId ||
+        current.requestId !== scope.requestId ||
+        current.epoch !== scope.epoch
+      )
+        return;
+      if (!cancelled) {
+        // Not confirmed: warn and recheck the backend for the current work status.
+        setRequestError(
+          "Cancellation was not confirmed. Check recommendation status before trying again.",
+        );
+        session.reconcile();
+      }
+    } catch (error) {
+      const current = session.captureRequest();
+      // Discard errors from an outdated owner, request or session too.
+      if (
+        current?.ownerId !== scope.ownerId ||
+        current.requestId !== scope.requestId ||
+        current.epoch !== scope.epoch
+      )
+        return;
+      // Current-request error: invalidate a lost identity and show the error message.
+      if (error instanceof SessionLost) session.verifyIdentity(null);
+      setRequestError(
+        message(
+          error,
+          "We couldn’t confirm cancellation. Check recommendation status before trying again.",
+        ),
+      );
+    } finally {
+      // Every case releases the submission guard and clears the pending UI state.
+      cancellationPending.current = false;
+      setCancelling(null);
+    }
+  }
   if (display.kind === "loading")
     return (
       <main className={styles.loading} aria-busy="true">
@@ -385,6 +438,8 @@ export function RecommendationExperience() {
       ? work
       : null;
   const busy = ownedWork?.kind === "generating" || ownedWork?.kind === "following";
+  const scope = session.captureRequest();
+  const canCancel = scope && workflow.canCancel(scope);
   const recommendations = collection ? recommendationsFromResult(collection) : [];
   const pending =
     snapshot.request && !["checking", "missing-profile", "ready"].includes(snapshot.request.kind);
@@ -433,6 +488,11 @@ export function RecommendationExperience() {
                   ? " The collection shown does not include your latest saved changes."
                   : ""),
               busy,
+              onCancel: canCancel ? cancelGeneration : undefined,
+              cancelling:
+                cancelling?.ownerId === scope?.ownerId &&
+                cancelling?.requestId === scope?.requestId &&
+                Boolean(cancelling),
               onRetry: requestError
                 ? () => retry(ownedDisplay ? "status" : "all")
                 : ownedWork && !busy

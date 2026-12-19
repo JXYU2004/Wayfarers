@@ -22,6 +22,17 @@ const ready = (requestId = a) => ({
 });
 
 describe("owner-scoped recommendation handoff state", () => {
+  it("retains cancellation as unresolved backend state without inventing a completion", () => {
+    const state = applyRecommendationResolution(
+      owner,
+      { kind: "cancelled", requestId: a, workId: b },
+      null,
+    );
+    expect(state.kind).toBe("cancelled");
+    expect(state.currentRequestId).toBe(a);
+    expect(recommendationDirty(state)).toBe(true);
+  });
+
   it("does not classify a confirmed save as changed or reuse an old clean classification before resolution", () => {
     const complete = applyRecommendationResolution(owner, ready(), null);
     const checking = checkingRecommendationRequest(owner, complete);

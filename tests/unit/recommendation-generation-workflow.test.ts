@@ -4,6 +4,7 @@ import { RecommendationRequestSession } from "@/lib/recommendations/request-sess
 import { IdentityChanged, SessionLost, requestGeneration } from "@/lib/recommendations/client-api";
 import type { OwnedRecommendationStatus } from "@/modules/recommendations/resolution-contract";
 import type { RecommendationGenerationHttpResponse } from "@/modules/recommendations/generation-http-contract";
+import type { RecommendationCancellationOutcome } from "@/modules/recommendations/cancellation-contract";
 import { collection, currentRequestId, summary } from "../support/recommendations";
 import { userId } from "../fixtures";
 
@@ -16,6 +17,10 @@ const required: OwnedRecommendationStatus = {
 const pending: OwnedRecommendationStatus = {
   ownerId: userId,
   resolution: { kind: "in-progress", requestId: currentRequestId, workId },
+};
+const cancelled: OwnedRecommendationStatus = {
+  ownerId: userId,
+  resolution: { kind: "cancelled", requestId: currentRequestId, workId },
 };
 const ready: OwnedRecommendationStatus = {
   ownerId: userId,
@@ -55,8 +60,14 @@ function setup(proof = required) {
     onMissingProfile: vi.fn(),
     onComplete: vi.fn().mockResolvedValue(undefined),
   };
-  const workflow = new RecommendationGenerationWorkflow(io);
-  return { session, io, options, workflow, abort, run: () => workflow.run(options) };
+  const cancel = vi.fn<() => Promise<RecommendationCancellationOutcome>>().mockResolvedValue({
+    kind: "cancelled",
+    ownerId: userId,
+    requestId: currentRequestId,
+    workId,
+  });
+  const workflow = new RecommendationGenerationWorkflow(io, cancel);
+  return { session, io, options, workflow, abort, cancel, run: () => workflow.run(options) };
 }
 afterEach(() => {
   vi.useRealTimers();
@@ -65,6 +76,206 @@ afterEach(() => {
 });
 
 describe("active recommendation workflow", () => {
+  it.each(["automatic", "check", "reconcile"] as const)(
+    "a fresh workflow respects backend cancellation during %s without local history",
+    async (intent) => {
+      const { workflow, options, io } = setup(cancelled);
+      await workflow.run({ ...options, intent });
+      expect(io.generate).not.toHaveBeenCalled();
+      expect(options.onState).toHaveBeenLastCalledWith(
+        expect.objectContaining({ kind: "failure" }),
+      );
+    },
+  );
+
+  it.each(["allowance-exhausted", "token-count-failed"] as const)(
+    "explicit cancelled retry retains %s feedback without another automatic POST",
+    async (kind) => {
+      const { workflow, options, io, session } = setup(cancelled);
+      io.generate.mockResolvedValue({
+        kind,
+        ownerId: userId,
+        requestId: currentRequestId,
+        resetAt: null,
+      });
+      io.status.mockResolvedValue(cancelled);
+      await workflow.run({ ...options, intent: "retry" });
+      expect(io.generate).toHaveBeenCalledExactlyOnceWith({ requestId: currentRequestId, workId });
+      expect(options.onState).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          kind: kind === "allowance-exhausted" ? "quota" : "failure",
+        }),
+      );
+      const ticket = session.identify(session.start(), userId)!;
+      session.confirm(ticket, cancelled);
+      await workflow.run({ ...options, ticket, intent: "automatic" });
+      expect(io.generate).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("cancels paused work, preserves retry guards and uses the existing failure screen", async () => {
+    const { run, io, workflow, session, options, cancel } = setup(pending);
+    io.status.mockResolvedValue(pending);
+    await run();
+    const scope = session.captureRequest()!;
+    expect(workflow.canCancel(scope)).toBe(true);
+    expect(await workflow.cancel(session, scope)).toBe(true);
+    expect(cancel).toHaveBeenCalledExactlyOnceWith({ requestId: currentRequestId, workId });
+    expect(workflow.canCancel(scope)).toBe(false);
+    expect(session.getSnapshot().request?.kind).toBe("cancelled");
+    const ticket = session.identify(session.start(), userId)!;
+    session.confirm(ticket, cancelled);
+    await workflow.run({ ...options, ticket, proof: cancelled, intent: "reconcile" });
+    expect(options.onState).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        kind: "failure",
+        message: "We couldn’t generate recommendations. Your trip preferences are still saved.",
+      }),
+    );
+    expect(io.generate).not.toHaveBeenCalled();
+  });
+
+  it("discovers an initial POST's work ID, ignores its late reply, and keeps a newer POST shared", async () => {
+    const { run, io, workflow, session, options } = setup();
+    let releaseOld!: (value: RecommendationGenerationHttpResponse) => void;
+    let releaseNew!: (value: RecommendationGenerationHttpResponse) => void;
+    io.generate
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            releaseOld = resolve;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            releaseNew = resolve;
+          }),
+      );
+    const old = run();
+    io.status.mockResolvedValue(pending);
+    expect(await workflow.cancel(session, session.captureRequest()!)).toBe(true);
+    const ticket = session.identify(session.start(), userId)!;
+    session.confirm(ticket, cancelled);
+    const retry = workflow.run({ ...options, ticket, proof: cancelled, intent: "retry" });
+    releaseOld(completed);
+    await old;
+    expect(options.onComplete).not.toHaveBeenCalled();
+    // Old finally() must not remove the newer retry's promise.
+    const shared = workflow.run({ ...options, ticket, proof: cancelled, intent: "check" });
+    expect(io.generate).toHaveBeenCalledTimes(2);
+    io.status.mockResolvedValue(ready);
+    releaseNew(completed);
+    await Promise.all([retry, shared]);
+  });
+
+  it.each(["not-cancelled", "transport"])(
+    "keeps work cancellable after %s, without declaring failure",
+    async (kind) => {
+      const { run, io, workflow, session, cancel } = setup(pending);
+      io.status.mockResolvedValue(pending);
+      await run();
+      const scope = session.captureRequest()!;
+      if (kind === "transport") {
+        cancel.mockRejectedValue(new Error("network"));
+        await expect(workflow.cancel(session, scope)).rejects.toThrow("network");
+      } else {
+        cancel.mockResolvedValue({
+          kind: "not-cancelled",
+          ownerId: userId,
+          requestId: currentRequestId,
+          workId,
+        });
+        expect(await workflow.cancel(session, scope)).toBe(false);
+      }
+      expect(workflow.canCancel(scope)).toBe(true);
+      expect(session.getSnapshot().request?.kind).toBe("in-progress");
+    },
+  );
+
+  it("ignores cancellation after an owner/request change", async () => {
+    const { run, io, workflow, session, cancel } = setup(pending);
+    io.status.mockResolvedValue(pending);
+    await run();
+    let release!: (value: RecommendationCancellationOutcome) => void;
+    cancel.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+    );
+    const cancellation = workflow.cancel(session, session.captureRequest()!);
+    session.verifyIdentity(otherRequest);
+    release({ kind: "cancelled", ownerId: userId, requestId: currentRequestId, workId });
+    expect(await cancellation).toBe(false);
+    expect(session.getSnapshot().ownerId).toBe(otherRequest);
+  });
+
+  it("a delayed cancellation confirmation cannot replace a ready result", async () => {
+    const { run, io, workflow, session, cancel } = setup(pending);
+    io.status.mockResolvedValue(pending);
+    await run();
+    let release!: (value: RecommendationCancellationOutcome) => void;
+    cancel.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+    );
+    const cancellation = workflow.cancel(session, session.captureRequest()!);
+    const ticket = session.identify(session.start(), userId)!;
+    session.confirm(ticket, ready);
+    release({ kind: "cancelled", ownerId: userId, requestId: currentRequestId, workId });
+    expect(await cancellation).toBe(false);
+    expect(session.getSnapshot().request?.kind).toBe("ready");
+  });
+
+  it("a status check after a lost cancellation reply releases the old POST without generating", async () => {
+    const { run, io, workflow, session, cancel, options } = setup();
+    let release!: (value: RecommendationGenerationHttpResponse) => void;
+    io.generate.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+    );
+    const original = run();
+    io.status.mockResolvedValue(pending);
+    cancel.mockRejectedValue(new Error("response lost"));
+    await expect(workflow.cancel(session, session.captureRequest()!)).rejects.toThrow(
+      "response lost",
+    );
+    const ticket = session.identify(session.start(), userId)!;
+    session.confirm(ticket, cancelled);
+    await workflow.run({ ...options, ticket, proof: cancelled, intent: "check" });
+    expect(options.onState).toHaveBeenLastCalledWith(expect.objectContaining({ kind: "failure" }));
+    expect(workflow.canCancel(session.captureRequest()!)).toBe(false);
+    expect(io.generate).toHaveBeenCalledTimes(1);
+    release(completed);
+    await original;
+    expect(options.onComplete).not.toHaveBeenCalled();
+  });
+
+  it("follows a newer backend attempt rather than treating it as cancelled", async () => {
+    const { run, io, workflow, session, options } = setup(pending);
+    io.status.mockResolvedValue(pending);
+    await run();
+    const newer = {
+      ...pending,
+      resolution: {
+        kind: "in-progress" as const,
+        requestId: currentRequestId,
+        workId: otherRequest,
+      },
+    };
+    const ticket = session.identify(session.start(), userId)!;
+    session.confirm(ticket, newer);
+    io.status.mockResolvedValue(newer);
+    await workflow.run({ ...options, ticket, proof: newer, intent: "reconcile" });
+    expect(workflow.canCancel(session.captureRequest()!)).toBe(true);
+    expect(options.onState).toHaveBeenLastCalledWith(expect.objectContaining({ kind: "pending" }));
+    expect(io.generate).not.toHaveBeenCalled();
+  });
   it.each(["generation-failed", "allowance-exhausted"] as const)(
     "returning preserves %s guidance without another automatic attempt",
     async (kind) => {

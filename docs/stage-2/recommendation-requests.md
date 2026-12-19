@@ -53,6 +53,7 @@ checks and safe errors match the newest-result read APIs; every response has
 | `{ kind: "missing-profile" }`                  | Verified owner has no Form; no request is created.                         |
 | `{ kind: "generation-required", requestId }`   | New, failed, incompatible or missing/evicted-result work needs generation. |
 | `{ kind: "in-progress", requestId, workId }`   | Compatible work is already associated with this request.                   |
+| `{ kind: "cancelled", requestId, workId }`     | User cancellation persists until explicit Retry or a changed profile save. |
 | `{ kind: "ready", requestId, recommendation }` | This request has a compatible retained result, loaded for display.         |
 
 The ready recommendation uses #44's `{ id, createdAt, tripName, response }`
@@ -145,12 +146,19 @@ The transition guard permits:
 - Generation-required/failed → in-progress with a new work UUID, for the current
   Form request only. A completed request can restart after payload eviction or
   an incompatible version change. An existing in-progress attempt cannot be replaced.
-- In-progress → completed or failed for the same work UUID and versions. A result
+- In-progress → completed, failed or cancelled for the same work UUID and versions. A result
   must belong to the request's owner, have been created at or after the request began,
   and cannot also be linked to another request. Work UUIDs are unique too.
 - Identical repeated updates, and result unlinking on eviction. Identity, owner
   and creation time stay immutable. Late completion of an older request belongs
   to that request and never changes the current Form pointer.
+
+Stage 2.6.3 extends the latest save-blocking migration with durable cancellation.
+Resolution returns `cancelled` before checking generation versions. Admission
+requires an explicit retry targeting that cancelled work ID, verifies the current
+Form request and assigns new work only after quota permits it. Unchanged saves and
+startup cleanup preserve cancellation. Genuine failed work still resolves as
+`generation-required`; its existing retry policy is unchanged.
 
 These grants record already admitted work; they do not claim generation or reserve
 tokens. Stage 2.5.3 must recheck/claim work and reserve tokens atomically, using the

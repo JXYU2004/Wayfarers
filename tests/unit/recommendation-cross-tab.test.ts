@@ -24,6 +24,21 @@ function setup() {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("recommendation cross-tab notifications", () => {
+  it("includes exact cancellation IDs as hints and rejects incomplete cancellation notices", () => {
+    const { event, changed, storage } = setup();
+    const cancellation = {
+      kind: "cancelled" as const,
+      ownerId,
+      requestId: ownerId,
+      workId: senderId,
+    };
+    sendRecommendationChange(cancellation);
+    expect(JSON.parse(storage.setItem.mock.calls[0][1])).toMatchObject(cancellation);
+    event(recommendationChangeKey, JSON.stringify({ ...message(), ...cancellation }));
+    expect(changed).toHaveBeenCalledExactlyOnceWith(ownerId, expect.objectContaining(cancellation));
+    event(recommendationChangeKey, JSON.stringify({ ...message(2), kind: "cancelled" }));
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
   it("sends only the notification contract and does not notify its own document", () => {
     const { storage, changed, event } = setup();
     sendRecommendationChange({ kind: "saved", ownerId });

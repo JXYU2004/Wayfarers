@@ -220,6 +220,15 @@ export class RecommendationRequestSession {
       ? { ownerId, requestId: request.currentRequestId, epoch: this.epoch }
       : null;
   }
+  /** Only a confirmed cancellation updates this tab and notifies the others. */
+  cancelled(scope: RequestScope, workId: string) {
+    if (!this.workOutcome(scope, { kind: "cancelled", requestId: scope.requestId, workId }))
+      return false;
+    this.serial++; // Reject callbacks that were waiting for the cancelled attempt.
+    this.notify({ kind: "cancelled", ownerId: scope.ownerId, requestId: scope.requestId, workId });
+    this.refresh("return");
+    return true;
+  }
   /** Apply workflow outcomes only for the current verified owner and saved request. */
   workOutcome(scope: RequestScope, outcome: WorkOutcome, confirmation?: OwnedRecommendationStatus) {
     const active = this.snapshot.request;

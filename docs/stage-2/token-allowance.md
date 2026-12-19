@@ -38,6 +38,12 @@ Reservation amount and period remain in backend memory. The existing 60-second p
 
 ## Accepted refund tradeoff and possible improvement
 
+**Manual cancellation (2.6.3.3):** Confirmed cancellation keeps the full reservation,
+even if Gemini later reports known usage. Its work is already `cancelled`, so the
+existing finalization guard returns `already-finalized` before the coordinator's
+refund step. Retrying is a new attempt with its own reservation. See the
+[cancellation API](generation-http-api.md#cancellation-2633).
+
 The current stage accepts application safeguards instead of durable refund tracking. Only the winning finalization attempts a refund, and the backend explicitly disables automatic retries for that refund RPC. No refund ledger or processed-refund marker is stored. These safeguards prevent duplicate finalizations from issuing another refund through the coordinator; they do not make a directly repeated refund RPC safe.
 
 For example, after reserving 5,000 tokens from a 30,000-token allowance, refunding 2,000 unused tokens raises the balance from 25,000 to 27,000. Repeating that same RPC can raise it to 29,000. Both credits fit within the weekly limit, so the balance cap does not detect the duplicate. Only trusted server code can call the RPC.

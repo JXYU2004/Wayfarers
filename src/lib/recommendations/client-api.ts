@@ -1,4 +1,8 @@
 import { z } from "zod";
+import {
+  recommendationCancellationOutcomeSchema,
+  type RecommendationCancellationRequest,
+} from "@/modules/recommendations/cancellation-contract";
 import { savedProfileSchema } from "@/modules/travel-profile/contract";
 import { completedRecommendationSchema } from "@/modules/recommendations/read-contract";
 import { ownedRecommendationStatusSchema } from "@/modules/recommendations/resolution-contract";
@@ -6,6 +10,7 @@ import {
   recommendationGenerationHttpResponseSchema,
   recommendationGenerationHttpStatus,
   recommendationGenerationRequestTimeoutMs,
+  type RecommendationRetryTarget,
 } from "@/modules/recommendations/generation-http-contract";
 
 const profileSchema = z.object({ profile: savedProfileSchema.nullable() });
@@ -63,12 +68,15 @@ export async function readContent(signal: AbortSignal) {
 
 // An admitted server operation cannot be undone by leaving the page. Keep one POST
 // promise per active request across effect restarts; only its long deadline aborts it.
-export async function requestGeneration() {
+export async function requestGeneration(retry?: RecommendationRetryTarget) {
   const signal = AbortSignal.timeout(recommendationGenerationRequestTimeoutMs);
   const response = await fetch("/api/recommendations/generate", {
     method: "POST",
     cache: "no-store",
     signal,
+    ...(retry
+      ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ retry }) }
+      : {}),
   });
   const data: unknown = await response.json().catch(() => null);
   signal.throwIfAborted();
@@ -82,6 +90,25 @@ export async function requestGeneration() {
   )
     throw new Error(
       "We couldn’t confirm the generation response. Check its status before trying again.",
+    );
+  return parsed.data;
+}
+
+export async function requestCancellation(target: RecommendationCancellationRequest) {
+  const response = await fetch("/api/recommendations/cancel", {
+    method: "POST",
+    cache: "no-store",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(target),
+    signal: AbortSignal.timeout(20_000),
+  });
+  if (response.status === 401) throw new SessionLost(lostMessage);
+  const parsed = recommendationCancellationOutcomeSchema.safeParse(
+    await response.json().catch(() => null),
+  );
+  if (!parsed.success || response.status !== (parsed.data.kind === "cancelled" ? 200 : 409))
+    throw new Error(
+      "We couldn’t confirm cancellation. Check recommendation status before trying again.",
     );
   return parsed.data;
 }

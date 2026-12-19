@@ -9,6 +9,7 @@ import {
 } from "./server";
 import type { GenerationDiagnostics } from "./server";
 import type { RecommendationResponse } from "./contract";
+import type { RecommendationRetryTarget } from "./generation-http-contract";
 import {
   admitRecommendationGeneration,
   finalizeRecommendationGeneration,
@@ -19,15 +20,21 @@ import {
  * Coordinate resolution, matched Form loading, reservation, generation, saving and refunding.
  * Reservation/period details stay in this process; unknown consumption receives no refund.
  */
-export async function prepareRecommendationGeneration() {
+export async function prepareRecommendationGeneration(retry?: RecommendationRetryTarget) {
   // 1. Reuse the current request's completed/pending work, or load its matching Form.
   const resolutionAttempt = await resolveRecommendation();
   if (resolutionAttempt.kind !== "resolved") return resolutionAttempt;
-  if (resolutionAttempt.resolution.kind !== "generation-required") {
-    return { kind: "resolved", resolution: resolutionAttempt.resolution } as const;
+  const resolution = resolutionAttempt.resolution;
+  // Cancellation stays stopped unless explicit Retry targets that request/work.
+  if (retry && (resolution.kind === "missing-profile" || retry.requestId !== resolution.requestId))
+    return { kind: "request-changed" } as const;
+  if (resolution.kind === "cancelled" && retry && retry.workId !== resolution.workId)
+    return { kind: "request-changed" } as const;
+  if (resolution.kind !== "generation-required" && !(resolution.kind === "cancelled" && retry)) {
+    return { kind: "resolved", resolution } as const;
   }
 
-  const { requestId } = resolutionAttempt.resolution;
+  const { requestId } = resolution;
   const loadAttempt = await loadTravelProfileForPreparation(requestId);
   if (loadAttempt.kind !== "loaded") return loadAttempt;
   if (!loadAttempt.profile) {
@@ -46,8 +53,13 @@ export async function prepareRecommendationGeneration() {
 
   // 3. Calculate the reservation here; SQL deducts this amount and claims work atomically.
   const reservedTokens = inputTokens + MAX_OUTPUT_TOKENS;
-  const admissionAttempt = await admitRecommendationGeneration(requestId, reservedTokens);
+  const admissionAttempt = retry
+    ? await admitRecommendationGeneration(requestId, reservedTokens, retry.workId)
+    : await admitRecommendationGeneration(requestId, reservedTokens);
   if (admissionAttempt.kind === "existing-work") return resolveRecommendation();
+  if (admissionAttempt.kind === "cancelled") {
+    return { kind: "resolved", resolution: admissionAttempt } as const;
+  }
   if (admissionAttempt.kind === "missing-profile") {
     return { kind: "resolved", resolution: { kind: "missing-profile" } } as const;
   }

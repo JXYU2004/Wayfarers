@@ -346,8 +346,8 @@ It marks unfinished work failed and keeps charges; it is not a durable job queue
 ### Save blocking and cancellation (Stage 2.6.3.2)
 
 [`20261218000000_recommendation_save_blocking.sql`](../../supabase/migrations/20261218000000_recommendation_save_blocking.sql)
-replaces only the shared `request_for_saved_answers()` helper and adds a trusted
-cancellation function. Existing migrations remain unchanged. Full saves and
+updates the shared `request_for_saved_answers()` helper and adds a trusted
+cancellation function. Older migrations remain unchanged. Full saves and
 component updates already call that helper under the Form owner lock; it now
 raises `WF001` if any request for the owner is `in-progress`, including for
 unchanged answers. The transaction rolls back the Form, dependent rows and pointer.
@@ -356,11 +356,17 @@ The application maps this refusal to HTTP 409 `GENERATION_IN_PROGRESS`.
 `cancel_recommendation_generation(p_user_id uuid, p_request_id uuid, p_work_id uuid)`
 returns boolean and is executable only by `service_role`. The trusted server must
 verify the owner before calling it. It uses the same Form lock and updates only an
-exact matching in-progress attempt to `failed`. True confirms cancellation; false
+exact matching in-progress attempt to `cancelled`. True confirms cancellation; false
 means no matching attempt was changed. Work identity, quota and retained results
 stay intact. The existing finalizer returns `already-finalized` for the cancelled
 attempt, preventing its late response from saving a result or triggering a refund.
-No new table/status is introduced. Cancellation HTTP/UI wiring remains Stage 2.6.3.3.
+The same latest migration extends the lifecycle constraint/guard with `cancelled`,
+returns it from `resolve_my_recommendation()` with request/work IDs, and adds
+optional `p_retry_work_id uuid default null` to trusted admission. Ordinary calls
+cannot restart cancelled work. Explicit retries must target the current cancelled
+attempt before reserving; competing retries reuse the winner. Quota refusal,
+unchanged saves, version changes and startup cleanup preserve cancellation. No
+new table or migration file is added. See the [cancellation workflow](../stage-2/automatic-generation-ui.md#cancellation-workflow-and-ui-2633).
 
 ## Verification
 

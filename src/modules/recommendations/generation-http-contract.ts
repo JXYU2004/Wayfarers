@@ -3,6 +3,13 @@ import { completedRecommendationSchema } from "./read-contract";
 
 const scope = { ownerId: z.uuid(), requestId: z.uuid() };
 
+// Only the Retry action supplies this target; the server still derives the owner/current Form.
+export const recommendationRetryTargetSchema = z.strictObject({
+  requestId: z.uuid(),
+  workId: z.uuid(),
+});
+export type RecommendationRetryTarget = z.infer<typeof recommendationRetryTargetSchema>;
+
 export const recommendationGenerationOutcomeSchema = z.discriminatedUnion("kind", [
   z.strictObject({
     ...scope,
@@ -10,6 +17,7 @@ export const recommendationGenerationOutcomeSchema = z.discriminatedUnion("kind"
     recommendation: completedRecommendationSchema,
   }),
   z.strictObject({ ...scope, kind: z.literal("in-progress"), workId: z.uuid() }),
+  z.strictObject({ ...scope, kind: z.literal("cancelled"), workId: z.uuid() }),
   z.strictObject({ ownerId: z.uuid(), kind: z.literal("missing-profile") }),
   z.strictObject({
     ...scope,
@@ -30,6 +38,7 @@ const errorSchema = z.strictObject({
     "AUTH_UNAVAILABLE",
     "RECOMMENDATIONS_UNAVAILABLE",
     "ORIGIN_REJECTED",
+    "INVALID_GENERATION_RETRY",
   ]),
   message: z.string().min(1),
 });
@@ -47,6 +56,7 @@ export type RecommendationGenerationHttpResponse = z.infer<
 export const recommendationGenerationHttpStatus = {
   ready: 200,
   "in-progress": 202,
+  cancelled: 409,
   "missing-profile": 200,
   "allowance-exhausted": 429,
   "generation-failed": 502,

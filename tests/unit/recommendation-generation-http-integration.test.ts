@@ -46,7 +46,7 @@ const providerResponse = (text = JSON.stringify(example), used = 1500) => ({
   text,
   usageMetadata: { totalTokenCount: used },
 });
-let state: "generation-required" | "in-progress" | "ready";
+let state: "generation-required" | "in-progress" | "ready" | "cancelled";
 let tokens: number;
 let snapshots: (typeof recommendation)[];
 let admissionUnavailable: boolean;
@@ -95,7 +95,8 @@ beforeEach(() => {
     expect(name).toBe("resolve_my_recommendation");
     expect(params).toMatchObject({ p_prompt_version: 1, p_response_version: 1 });
     let resolution: unknown = { kind: state, requestId };
-    if (state === "in-progress") resolution = { kind: state, requestId, workId };
+    if (state === "in-progress" || state === "cancelled")
+      resolution = { kind: state, requestId, workId };
     if (state === "ready") {
       const { response, ...summary } = recommendation;
       resolution = {
@@ -113,7 +114,9 @@ beforeEach(() => {
         return Promise.resolve({ data: null, error: { message: "private SQL details" } });
       expect(params.p_request_id).toBe(requestId);
       expect(params.p_reserved_tokens).toBe(4996);
-      if (state !== "generation-required")
+      if (state === "cancelled" && params.p_retry_work_id !== workId)
+        return Promise.resolve({ data: { kind: "cancelled", requestId, workId }, error: null });
+      if (state !== "generation-required" && state !== "cancelled")
         return Promise.resolve({ data: { kind: "existing-work" }, error: null });
       if (tokens < params.p_reserved_tokens)
         return Promise.resolve({
@@ -162,6 +165,53 @@ afterEach(() => {
 });
 
 describe("generation HTTP integration with the existing backend", () => {
+  it("returns durable cancellation without counting, reserving or generating", async () => {
+    state = "cancelled";
+    const response = await POST(request());
+    expect(response.status).toBe(409);
+    expect(await body(response)).toEqual({ kind: "cancelled", ownerId: userId, requestId, workId });
+    expect(mocks.load).not.toHaveBeenCalled();
+    expect(mocks.fetch).not.toHaveBeenCalled();
+    expect(mocks.adminRpc).not.toHaveBeenCalled();
+    expect(mocks.generate).not.toHaveBeenCalled();
+    expect(tokens).toBe(30000);
+  });
+
+  it("explicit retry passes its cancelled target through the route/coordinator/storage path", async () => {
+    state = "cancelled";
+    const response = await POST(request(JSON.stringify({ retry: { requestId, workId } })));
+    expect(response.status).toBe(200);
+    expect(await body(response)).toMatchObject({ kind: "ready", ownerId: userId, requestId });
+    expect(mocks.adminRpc).toHaveBeenNthCalledWith(
+      1,
+      "admit_recommendation_generation",
+      expect.objectContaining({
+        p_request_id: requestId,
+        p_retry_work_id: workId,
+        p_user_id: userId,
+      }),
+    );
+    expect(mocks.generate).toHaveBeenCalledTimes(1);
+    expect(tokens).toBe(28500);
+  });
+
+  it.each(["counting", "quota"])("a refused %s retry preserves cancellation", async (failure) => {
+    state = "cancelled";
+    if (failure === "counting") mocks.fetch.mockRejectedValue(new TypeError("offline"));
+    else tokens = 1000;
+    const before = tokens;
+    const response = await POST(request(JSON.stringify({ retry: { requestId, workId } })));
+    expect(response.status).toBe(failure === "counting" ? 503 : 429);
+    expect(await body(response)).toMatchObject({
+      kind: failure === "counting" ? "token-count-failed" : "allowance-exhausted",
+      ownerId: userId,
+      requestId,
+    });
+    expect(state).toBe("cancelled");
+    expect(tokens).toBe(before);
+    expect(mocks.generate).not.toHaveBeenCalled();
+  });
+
   it("generates only from the saved Form, persists its snapshot and awaits one settlement", async () => {
     const response = await POST(
       request(

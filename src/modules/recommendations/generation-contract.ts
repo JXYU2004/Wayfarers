@@ -14,6 +14,7 @@ export const admissionSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("existing-work") }),
   z.strictObject({ kind: z.literal("missing-profile") }),
   z.strictObject({ kind: z.literal("request-changed") }),
+  z.strictObject({ kind: z.literal("cancelled"), requestId: z.uuid(), workId: z.uuid() }),
   z.strictObject({
     kind: z.literal("allowance-exhausted"),
     resetAt: z.iso.datetime({ offset: true }).nullable(),

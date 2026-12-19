@@ -67,6 +67,32 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("protected recommendation generation HTTP contract", () => {
+  it("returns backend cancellation and forwards only the explicit retry target", async () => {
+    const cancelled = { kind: "cancelled", requestId, workId };
+    mocks.inspect.mockResolvedValue(metadata(cancelled));
+    mocks.generate.mockResolvedValue({ kind: "resolved", resolution: cancelled });
+    expect(await reply()).toEqual({ status: 409, body: { ...cancelled, ownerId } });
+    expect(mocks.generate).toHaveBeenCalledExactlyOnceWith();
+    mocks.generate.mockClear();
+    mocks.generate.mockResolvedValue({ kind: "token-count-failed" });
+    expect(await reply(request(JSON.stringify({ retry: { requestId, workId } })))).toEqual({
+      status: 503,
+      body: { kind: "token-count-failed", ownerId, requestId },
+    });
+    expect(mocks.generate).toHaveBeenCalledExactlyOnceWith({ requestId, workId });
+  });
+
+  it.each([null, {}, { requestId, workId: "bad" }, { requestId, workId, ownerId }])(
+    "rejects an invalid explicit retry target (%j)",
+    async (retry) => {
+      expect(await reply(request(JSON.stringify({ retry })))).toMatchObject({
+        status: 400,
+        body: { code: "INVALID_GENERATION_RETRY" },
+      });
+      expect(mocks.generate).not.toHaveBeenCalled();
+    },
+  );
+
   it.each(["https://untrusted.invalid", "null", "not a URL", "https://localhost:3000"])(
     "rejects origin %s before any owner lookup or generation",
     async (origin) => {
@@ -175,15 +201,12 @@ describe("protected recommendation generation HTTP contract", () => {
     "{invalid json",
     "null",
     "",
-  ])("never reads client answers, identities or accounting input (%s)", async (body) => {
+  ])("ignores client answers, identities and accounting input (%s)", async (body) => {
     const input = request(body, { "x-owner-id": other });
-    const json = vi.spyOn(input, "json");
     expect(await reply(input)).toEqual({
       status: 503,
       body: { kind: "token-count-failed", ownerId, requestId },
     });
-    expect(json).not.toHaveBeenCalled();
-    expect(input.bodyUsed).toBe(false);
     expect(mocks.inspect).toHaveBeenNthCalledWith(1);
     expect(mocks.generate).toHaveBeenCalledExactlyOnceWith();
   });

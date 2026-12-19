@@ -48,6 +48,28 @@ function setup(blocked = false) {
 afterEach(() => vi.useRealTimers());
 
 describe("cross-tab sending", () => {
+  it("confirmed cancellation invalidates callbacks, preserves dirty state and notifies once", () => {
+    const { session, inspect, notify } = setup(true);
+    const ticket = inspect();
+    session.confirm(ticket, proof({ kind: "in-progress", requestId: a, workId: b }));
+    const scope = session.captureRequest()!;
+    expect(session.cancelled(scope, b)).toBe(true);
+    expect(session.current(ticket)).toBe(false);
+    expect(session.getSnapshot().request).toMatchObject({
+      kind: "cancelled",
+      currentRequestId: a,
+    });
+    expect(recommendationDirty(session.getSnapshot().request!)).toBe(true);
+    expect(notify).toHaveBeenCalledExactlyOnceWith({
+      kind: "cancelled",
+      ownerId: owner,
+      requestId: a,
+      workId: b,
+    });
+    session.verifyIdentity(other);
+    expect(session.cancelled(scope, b)).toBe(false);
+    expect(notify).toHaveBeenCalledTimes(1);
+  });
   it("notifies a confirmed save even when its local identity receipt was invalidated", () => {
     const { session, inspect, notify } = setup(true);
     session.confirm(inspect(), proof(ready()));

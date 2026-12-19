@@ -84,6 +84,7 @@ it.each([
   { kind: "missing-profile" },
   { kind: "generation-required", requestId },
   { kind: "in-progress", requestId, workId },
+  { kind: "cancelled", requestId, workId },
   { kind: "ready", requestId, recommendation },
 ])(
   "returns validated $kind state and never accepts browser lifecycle/owner claims",

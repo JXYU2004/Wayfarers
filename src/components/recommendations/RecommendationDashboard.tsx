@@ -27,7 +27,14 @@ export function RecommendationDashboard({
   recommendations: PlaceRecommendation[];
   preferences: RecommendationPreferences;
   profileNotice?: { message: string; onRetry?: () => void };
-  requestNotice?: { message: string; onRetry?: () => void; retryLabel?: string; busy?: boolean };
+  requestNotice?: {
+    message: string;
+    onRetry?: () => void;
+    retryLabel?: string;
+    busy?: boolean;
+    onCancel?: () => void;
+    cancelling?: boolean;
+  };
   collection: RecommendationSummary | null;
   collectionNotice?: { message: string; onRetry?: () => void };
 }) {
@@ -41,6 +48,8 @@ export function RecommendationDashboard({
   const [active, setActive] = useState(categories[0].id);
   const sidebarRef = useRef<HTMLElement>(null);
   const navigationTarget = useRef<RecommendationCategory | null>(null);
+  const cancelDialog = useRef<HTMLDialogElement>(null);
+  const keepGeneratingButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     let frame = 0;
@@ -268,22 +277,81 @@ export function RecommendationDashboard({
           <div
             role="region"
             aria-label="Saved recommendation status"
-            aria-busy={requestNotice.busy || undefined}
+            aria-busy={requestNotice.busy || requestNotice.cancelling || undefined}
             className={`${styles.previewNote} ${styles.profileNotice}`}
           >
             <Icon name="info" size={17} />
-            <div>
+            <div className={requestNotice.onCancel ? styles.requestDetails : undefined}>
               <p role="status">{requestNotice.message}</p>
-              <div className={styles.noticeActions}>
-                <Link href={tripPreferencesHref}>Trip preferences</Link>
+              <div className={requestNotice.onCancel ? styles.cancelActions : styles.noticeActions}>
+                {requestNotice.onCancel ? (
+                  <button
+                    type="button"
+                    className={styles.cancelLink}
+                    disabled={requestNotice.cancelling}
+                    onClick={() => {
+                      cancelDialog.current?.showModal();
+                      keepGeneratingButton.current?.focus();
+                    }}
+                  >
+                    {requestNotice.cancelling ? "Cancelling…" : "Cancel generation"}
+                  </button>
+                ) : (
+                  <Link href={tripPreferencesHref}>Trip preferences</Link>
+                )}
                 {requestNotice.onRetry && (
-                  <button type="button" onClick={requestNotice.onRetry}>
+                  <button
+                    type="button"
+                    className={requestNotice.onCancel ? styles.cancelLink : undefined}
+                    disabled={requestNotice.cancelling}
+                    onClick={requestNotice.onRetry}
+                  >
                     {requestNotice.retryLabel ?? "Retry checking recommendations"}
                   </button>
+                )}
+                {requestNotice.onCancel && (
+                  <Link
+                    href={tripPreferencesHref}
+                    className={`${styles.cancelButton} ${styles.primaryButton}`}
+                  >
+                    See trip preferences
+                  </Link>
                 )}
               </div>
             </div>
           </div>
+        )}
+
+        {requestNotice?.onCancel && (
+          <dialog
+            ref={cancelDialog}
+            className={styles.cancelDialog}
+            aria-labelledby="cancel-generation-title"
+            aria-describedby="cancel-generation-warning"
+          >
+            <h2 id="cancel-generation-title">Cancel recommendation generation?</h2>
+            <p id="cancel-generation-warning">
+              The full token amount reserved for this attempt will <strong>not be refunded</strong>.
+            </p>
+            <p>Your saved trip preferences and previous recommendations will remain available.</p>
+            <form method="dialog" className={styles.dialogActions}>
+              <button
+                type="submit"
+                className={`${styles.cancelButton} ${styles.cancelDanger}`}
+                disabled={requestNotice.cancelling}
+                onClick={requestNotice.onCancel}
+              >
+                Cancel generation
+              </button>
+              <button
+                ref={keepGeneratingButton}
+                type="submit"
+                className={`${styles.cancelButton} ${styles.primaryButton}`}
+              >
+                Keep generating
+              </button>
+            </form>
+          </dialog>
         )}
 
         {collection && (

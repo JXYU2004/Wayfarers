@@ -245,7 +245,8 @@
 }
 
 .noticeActions a,
-.noticeActions button {
+.noticeActions button,
+.cancelLink {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
@@ -257,6 +258,104 @@
   font: inherit;
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+.requestDetails {
+  flex: 1;
+  min-width: 0;
+}
+
+.cancelActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px 16px;
+  margin-top: 12px;
+  color: var(--forest);
+}
+
+.cancelButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 7px 13px;
+  border: 1px solid #c5cdbc;
+  border-radius: 6px;
+  color: var(--forest);
+  background: var(--paper);
+  font: inherit;
+  text-decoration: none;
+}
+
+.cancelButton:hover {
+  border-color: var(--forest);
+  background: var(--cream);
+}
+
+.cancelDanger {
+  border-color: #9a3f33;
+  color: #9a3f33;
+  background: #fff;
+}
+
+.cancelDanger:hover {
+  border-color: #7e3027;
+  color: #7e3027;
+  background: #fff;
+}
+
+.primaryButton {
+  border-color: var(--forest);
+  color: #fff;
+  background: var(--forest);
+}
+
+.primaryButton:hover {
+  border-color: var(--forest-dark);
+  background: var(--forest-dark);
+}
+
+.cancelDialog {
+  width: min(440px, calc(100vw - 32px));
+  margin: auto;
+  padding: 28px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--forest-dark);
+  background: var(--paper);
+  box-shadow: 0 20px 70px rgb(32 60 48 / 18%);
+}
+
+.cancelDialog::backdrop {
+  background: rgb(32 60 48 / 30%);
+}
+
+.cancelDialog h2 {
+  font-size: 21px;
+  line-height: 1.35;
+}
+
+.cancelDialog p {
+  margin-top: 14px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.8;
+}
+
+.dialogActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 24px;
+}
+
+.dialogActions button {
+  min-height: 40px;
+  padding: 9px 14px;
+  font-size: 12px;
 }
 
 .collectionHeading {

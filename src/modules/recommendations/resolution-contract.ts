@@ -9,6 +9,7 @@ const unresolved = [
   z.strictObject({ kind: z.literal("missing-profile") }),
   z.strictObject({ kind: z.literal("generation-required"), requestId: z.uuid() }),
   z.strictObject({ kind: z.literal("in-progress"), requestId: z.uuid(), workId: z.uuid() }),
+  z.strictObject({ kind: z.literal("cancelled"), requestId: z.uuid(), workId: z.uuid() }),
 ] as const;
 
 export const recommendationStatusSchema = z.discriminatedUnion("kind", [
