@@ -1,3 +1,6 @@
+// Used by npm run test:integration to start a local Next.js server against real local Supabase.
+// webServer.env applies only to that test server, including the blank Gemini key below.
+// Normal Vercel builds/deployments do not apply these overrides; Vercel's configured keys are unaffected.
 import { defineConfig, devices } from "@playwright/test";
 import nextEnv from "@next/env";
 
@@ -27,6 +30,11 @@ export default defineConfig({
     url: "http://127.0.0.1:3002",
     reuseExistingServer: false,
     timeout: 120_000,
-    env: { NEXT_PUBLIC_SUPABASE_URL: url, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: key },
+    env: {
+      NEXT_PUBLIC_SUPABASE_URL: url,
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: key,
+      // Real Auth/SQL integration uses stored response fixtures, never paid generation.
+      GEMINI_API_KEY: "",
+    },
   },
 });

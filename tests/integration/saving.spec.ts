@@ -140,6 +140,7 @@ test("real survey -> Next.js -> Supabase Auth -> factory -> PostgreSQL", async (
       expect(old.error).toBeNull();
       expect(old.count).toBe(0);
     }
+    await expectSaved(page);
     await page.getByRole("button", { name: "Reset answers", exact: true }).click();
     expect(await currentForm(db)).toEqual(second);
 

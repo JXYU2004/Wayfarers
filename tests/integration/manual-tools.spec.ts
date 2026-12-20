@@ -101,7 +101,8 @@ test("manual SQL tools inspect data and delete only the selected local account",
     const byTable = new Map(info.map((row) => [row.TABLE, row]));
     expect(byTable.get("Form")).toMatchObject({
       "PRIMARY KEY": "form_id",
-      "FOREIGN KEYS": "user_id REFERENCES auth.users(id)",
+      "FOREIGN KEYS":
+        "(user_id, recommendation_request_id) REFERENCES recommendation_request(user_id, id), user_id REFERENCES auth.users(id)",
     });
     expect(byTable.get("Interest")?.["PRIMARY KEY"]).toBe("type, form_id");
     expect(byTable.get("Destination")).toMatchObject({
