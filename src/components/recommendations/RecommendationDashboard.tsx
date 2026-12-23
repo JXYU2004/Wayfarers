@@ -9,6 +9,9 @@ import type {
   RecommendationCategory,
   RecommendationPreferences,
 } from "@/types/recommendations";
+import { BookmarksPanel } from "./BookmarksPanel";
+import { CollectionToolbar } from "./CollectionToolbar";
+import { useRecommendationCollections } from "./RecommendationCollectionProvider";
 import { RecommendationSection } from "./RecommendationSection";
 import styles from "./recommendations.module.css";
 
@@ -38,6 +41,11 @@ export function RecommendationDashboard({
   collection: RecommendationSummary | null;
   collectionNotice?: { message: string; onRetry?: () => void };
 }) {
+  const generations = useMemo(() => sampleGenerationHistory(recommendations), [recommendations]);
+  const { view, setView, selectedId, setSelectedId, bookmarks, toggleBookmark } =
+    useRecommendationCollections();
+  const selectedGeneration = generations.find(({ id }) => id === selectedId) ?? generations[0];
+  const isLatest = selectedGeneration.id === generations[0].id;
   const categories = useMemo(
     () => orderCategories(preferences.favourites, preferences.scores),
     [preferences.favourites, preferences.scores],
@@ -56,7 +64,7 @@ export function RecommendationDashboard({
     let settleTimer = 0;
     function updateActive() {
       frame = 0;
-      if (navigationTarget.current) return;
+      if (navigationTarget.current || view !== "recommendations") return;
       const firstSection = document.getElementById(sectionId(categories[0].id));
       // Use the same offset as anchor navigation, including the compact sticky bar.
       const offset = firstSection ? parseFloat(getComputedStyle(firstSection).scrollMarginTop) : 24;
@@ -87,7 +95,7 @@ export function RecommendationDashboard({
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onScroll);
     };
-  }, [categories]);
+  }, [categories, view]);
 
   // Keep the active mobile tab visible without moving the document vertically.
   useEffect(() => {
@@ -103,6 +111,7 @@ export function RecommendationDashboard({
   }, [active]);
 
   function navigateTo(category: RecommendationCategory) {
+    setView("recommendations");
     navigationTarget.current = category;
     setActive(category);
     setExpanded((current) => new Set(current).add(category));
@@ -130,6 +139,17 @@ export function RecommendationDashboard({
     });
   }
 
+  function selectGeneration(id: string) {
+    if (!generations.some((generation) => generation.id === id)) return;
+    setSelectedId(id);
+    setView("recommendations");
+  }
+
+  function returnToRecommendations() {
+    setView("recommendations");
+    document.getElementById("recommendations-tab")?.focus();
+  }
+
   return (
     <div className={styles.dashboard}>
       <a className="skip-link" href="#discoveries">
@@ -155,8 +175,10 @@ export function RecommendationDashboard({
               key={category.id}
               href={`#${sectionId(category.id)}`}
               data-category={category.id}
-              className={`${styles.navItem} ${active === category.id ? styles.navActive : ""}`}
-              aria-current={active === category.id ? "location" : undefined}
+              className={`${styles.navItem} ${view === "recommendations" && active === category.id ? styles.navActive : ""}`}
+              aria-current={
+                view === "recommendations" && active === category.id ? "location" : undefined
+              }
               onClick={(event) => {
                 event.preventDefault();
                 navigateTo(category.id);

@@ -25,6 +25,17 @@ export interface PlaceRecommendation {
   imageUrl?: string;
 }
 
+// Presentation data only: sample history is not a persisted generation record.
+export interface RecommendationGeneration {
+  id: string;
+  tripName: string;
+  createdAt: string;
+  destinations: string[];
+  recommendations: PlaceRecommendation[];
+}
+
+export type RecommendationView = "recommendations" | "bookmarks";
+
 export interface RecommendationPreferences {
   favourites: RecommendationCategory[];
   scores: Partial<Record<RecommendationCategory, number>>;

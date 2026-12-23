@@ -11,6 +11,8 @@ export function RecommendationSection({
   favourite,
   expanded,
   onToggle,
+  bookmarks,
+  onToggleBookmark,
 }: {
   id: string;
   category: CategoryConfiguration;
@@ -18,6 +20,8 @@ export function RecommendationSection({
   favourite: boolean;
   expanded: boolean;
   onToggle: () => void;
+  bookmarks: ReadonlyMap<string, PlaceRecommendation>;
+  onToggleBookmark: (place: PlaceRecommendation) => void;
 }) {
   const railRef = useRef<HTMLUListElement>(null);
   const [canScroll, setCanScroll] = useState({ left: false, right: false });
@@ -133,7 +137,11 @@ export function RecommendationSection({
         >
           {places.map((place) => (
             <li key={place.id}>
-              <PlaceCard place={place} />
+              <PlaceCard
+                place={place}
+                bookmarked={bookmarks.has(place.id)}
+                onToggleBookmark={onToggleBookmark}
+              />
             </li>
           ))}
         </ul>
