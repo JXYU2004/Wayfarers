@@ -27,6 +27,7 @@ import {
   useRecommendationWorkflow,
 } from "./RecommendationRequestProvider";
 import { RecommendationDashboard } from "./RecommendationDashboard";
+import { useRecommendationCollections } from "./RecommendationCollectionProvider";
 import styles from "./recommendations.module.css";
 
 type ProfileState =
@@ -75,6 +76,7 @@ export function RecommendationExperience() {
   const pathname = usePathname();
   const session = useRecommendationSession();
   const snapshot = useRecommendationSnapshot();
+  const { sessionError } = useRecommendationCollections();
 
   // On returning to an already-open recommendations page, request a backend recheck for changes made while away.
   useEffect(() => {
@@ -420,6 +422,15 @@ export function RecommendationExperience() {
       setCancelling(null);
     }
   }
+  if (sessionError)
+    return (
+      <RecommendationDashboard
+        recommendations={[]}
+        collection={null}
+        preferences={unavailablePreferences}
+        profileNotice={{ message: sessionError, onRetry: () => retry("all") }}
+      />
+    );
   if (display.kind === "loading")
     return (
       <main className={styles.loading} aria-busy="true">

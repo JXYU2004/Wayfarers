@@ -606,7 +606,9 @@
 }
 
 .personalisedReason {
-  margin-top: 12px;
+  margin-top: 13px;
+  padding-top: 12px;
+  border-top: 1px solid #e8eadf;
   color: var(--muted);
   font-size: 11px;
   line-height: 1.75;
@@ -709,6 +711,43 @@
   transform: scale(0.94);
 }
 
+.bookmarkButton:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+.bookmarkDialog {
+  width: min(92vw, 480px);
+  padding: 28px;
+  margin: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--ink);
+  background: var(--paper);
+}
+.bookmarkDialog::backdrop {
+  background: #14291fcc;
+}
+.bookmarkDialog h2 {
+  font-size: 21px;
+  overflow-wrap: anywhere;
+}
+.bookmarkDialog p {
+  margin: 14px 0;
+  line-height: 1.6;
+}
+.bookmarkDialog label {
+  display: block;
+  margin: 20px 0 8px;
+}
+.bookmarkDialog select {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
 .bookmarkButton[aria-pressed="true"] {
   background: var(--sage);
   border-color: #fffefab3;
@@ -724,23 +763,6 @@
   color: var(--forest);
   font-size: 10px;
   font-weight: 500;
-}
-
-.personalisedReason {
-  margin-top: 13px;
-  padding-top: 12px;
-  border-top: 1px solid #e8eadf;
-  color: var(--muted);
-  font-size: 11px;
-  line-height: 1.75;
-}
-
-.personalisedReason > span {
-  display: block;
-  margin-bottom: 4px;
-  color: var(--forest);
-  font-size: 10px;
-  font-weight: 600;
 }
 
 .collectionTools {

@@ -18,6 +18,7 @@ export function recommendationsFromResult(result: CompletedRecommendation): Plac
   return Object.entries(responseCategoryMap).flatMap(([key, category]) =>
     result.response.categories[key as keyof typeof responseCategoryMap].map((place, index) => ({
       id: `${result.id}:${category}:${index}`,
+      source: { generationId: result.id, category: key as keyof typeof responseCategoryMap, index },
       category,
       name: place.place_name,
       tags: [...place.tags],

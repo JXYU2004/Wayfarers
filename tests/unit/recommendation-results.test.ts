@@ -25,6 +25,7 @@ describe("saved AI response to dashboard adapter", () => {
     expect(places).toEqual(
       result.response.categories[key].map((place, index) => ({
         id: `${result.id}:${category}:${index}`,
+        source: { generationId: result.id, category: key, index },
         category,
         name: place.place_name,
         tags: place.tags,

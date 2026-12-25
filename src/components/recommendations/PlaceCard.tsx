@@ -9,11 +9,13 @@ export function PlaceCard({
   bookmarked,
   onToggleBookmark,
   categoryName,
+  pending = false,
 }: {
   place: PlaceRecommendation;
   bookmarked: boolean;
   onToggleBookmark: (place: PlaceRecommendation) => void;
   categoryName?: string;
+  pending?: boolean;
 }) {
   const [failedImage, setFailedImage] = useState<string | null>(null);
   const bookmarkLabel = bookmarked
@@ -44,6 +46,8 @@ export function PlaceCard({
           title={bookmarkLabel}
           aria-pressed={bookmarked}
           data-bookmark-control
+          disabled={pending}
+          aria-busy={pending || undefined}
           onClick={(event) => {
             event.stopPropagation();
             onToggleBookmark(place);

@@ -13,6 +13,7 @@ export function RecommendationSection({
   onToggle,
   bookmarks,
   onToggleBookmark,
+  bookmarkPending,
 }: {
   id: string;
   category: CategoryConfiguration;
@@ -22,6 +23,7 @@ export function RecommendationSection({
   onToggle: () => void;
   bookmarks: ReadonlyMap<string, PlaceRecommendation>;
   onToggleBookmark: (place: PlaceRecommendation) => void;
+  bookmarkPending?: boolean;
 }) {
   const railRef = useRef<HTMLUListElement>(null);
   const [canScroll, setCanScroll] = useState({ left: false, right: false });
@@ -141,6 +143,7 @@ export function RecommendationSection({
                 place={place}
                 bookmarked={bookmarks.has(place.id)}
                 onToggleBookmark={onToggleBookmark}
+                pending={bookmarkPending}
               />
             </li>
           ))}

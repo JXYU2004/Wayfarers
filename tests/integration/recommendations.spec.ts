@@ -584,3 +584,166 @@ test.describe("real browser eviction recovery", () => {
     });
   });
 });
+
+test("real history loads touch only the selected set and occurrence bookmarks survive reload and eviction", async ({
+  page,
+}) => {
+  await withLocalTestData(page, async (data) => {
+    const user = await owner(page, data);
+    const admin = trustedClient();
+    const firstForm = await save(page, { ...answersFor(data), tripName: data.marker + " first" });
+    const first = await finish(
+      admin,
+      await admit(admin, user, firstForm.requestId),
+      firstForm.answers,
+    );
+    const id: string = first.recommendation.id;
+    const before = await user.client
+      .from("recommendation")
+      .select("last_accessed_at")
+      .eq("id", id)
+      .single();
+    expect(before.error?.code ?? null).toBeNull();
+    const metadata = await page.request.get("/api/recommendations/history");
+    expect(metadata.status()).toBe(200);
+    expect(metadata.headers()["cache-control"]).toContain("no-store");
+    const history = (await metadata.json()).history;
+    expect(history).toHaveLength(1);
+    expect(history[0]).toMatchObject({
+      id,
+      tripName: firstForm.answers.tripName,
+      destinations: firstForm.answers.destinations,
+    });
+    const untouched = await user.client
+      .from("recommendation")
+      .select("last_accessed_at")
+      .eq("id", id)
+      .single();
+    expect(untouched.data).toEqual(before.data);
+    const selected = await page.request.get("/api/recommendations/history?id=" + id);
+    expect(selected.status()).toBe(200);
+    expect((await selected.json()).recommendation.response).toEqual(example);
+    const touched = await user.client
+      .from("recommendation")
+      .select("last_accessed_at")
+      .eq("id", id)
+      .single();
+    expect(touched.data?.last_accessed_at).not.toBe(before.data?.last_accessed_at);
+
+    const input = {
+      country: "Japan",
+      place: example.categories.food_and_drinks[0],
+      source: { generationId: id, category: "food_and_drinks", index: 0 },
+    };
+    const responses = await Promise.all([
+      page.request.post("/api/recommendations/bookmarks", { data: input }),
+      page.request.post("/api/recommendations/bookmarks", { data: input }),
+    ]);
+    expect(responses.map((response) => response.status())).toEqual([200, 200]);
+    const copies = await Promise.all(
+      responses.map(async (response) => (await response.json()).bookmark),
+    );
+    expect(copies[0].id).toBe(copies[1].id);
+    for (let index = 1; index <= 3; index++) {
+      const form = await save(page, {
+        ...firstForm.answers,
+        tripName: data.marker + " next " + index,
+      });
+      const finished = await finish(admin, await admit(admin, user, form.requestId), form.answers);
+      expect(finished.kind).toBe("completed");
+    }
+    expect((await page.request.get("/api/recommendations/history?id=" + id)).status()).toBe(200);
+    expect(
+      (await (await page.request.get("/api/recommendations/history?id=" + id)).json())
+        .recommendation,
+    ).toBeNull();
+    const retry = await page.request.post("/api/recommendations/bookmarks", { data: input });
+    expect(retry.status()).toBe(200);
+    expect((await retry.json()).bookmark.id).toBe(copies[0].id);
+    expect(
+      (await (await page.request.get("/api/recommendations/history")).json()).history,
+    ).toHaveLength(3);
+    await page.goto("/recommendations");
+    await page.getByRole("tab", { name: "Bookmarks 1", exact: true }).click();
+    await expect(page.getByRole("list", { name: "Bookmarked places", exact: true })).toContainText(
+      input.place.place_name,
+    );
+    await page.reload();
+    await page.getByRole("tab", { name: "Bookmarks 1", exact: true }).click();
+    await expect(page.getByRole("list", { name: "Bookmarked places", exact: true })).toContainText(
+      input.place.personalised_reason,
+    );
+    const removed = await page.request.delete("/api/recommendations/bookmarks", {
+      data: { id: copies[0].id },
+    });
+    expect(removed.status()).toBe(200);
+    expect(
+      (await (await page.request.get("/api/recommendations/bookmarks")).json()).bookmarks,
+    ).toEqual([]);
+  });
+});
+
+test("real collection operations isolate owners and retain unclassified legacy saved copies", async ({
+  page,
+  browser,
+}) => {
+  await withLocalTestData(page, async (data) => {
+    const user = await owner(page, data);
+    const admin = trustedClient();
+    const form = await save(page, { ...answersFor(data), tripName: data.marker + " owner" });
+    const completed = await finish(admin, await admit(admin, user, form.requestId), form.answers);
+    const legacy = await rpc(user.client, "save_my_place", {
+      p_country: "Japan",
+      p_place: example.categories.food_and_drinks[0],
+    });
+    const own = await page.request.get("/api/recommendations/bookmarks");
+    expect((await own.json()).bookmarks).toContainEqual({
+      id: legacy.id,
+      country: "Japan",
+      place: example.categories.food_and_drinks[0],
+      source: null,
+    });
+    const context = await browser.newContext({ baseURL: "http://127.0.0.1:3002" });
+    try {
+      const otherPage = await context.newPage();
+      expect((await otherPage.request.get("/api/recommendations/bookmarks")).status()).toBe(401);
+      await owner(otherPage, data);
+      expect(
+        (await (await otherPage.request.get("/api/recommendations/history")).json()).history,
+      ).toEqual([]);
+      expect(
+        (await (await otherPage.request.get("/api/recommendations/bookmarks")).json()).bookmarks,
+      ).toEqual([]);
+      expect(
+        (
+          await (
+            await otherPage.request.get(
+              "/api/recommendations/history?id=" + completed.recommendation.id,
+            )
+          ).json()
+        ).recommendation,
+      ).toBeNull();
+      const forged = await otherPage.request.post("/api/recommendations/bookmarks", {
+        data: {
+          country: "Japan",
+          place: example.categories.food_and_drinks[0],
+          source: {
+            generationId: completed.recommendation.id,
+            category: "food_and_drinks",
+            index: 0,
+          },
+        },
+      });
+      expect(forged.status()).toBe(409);
+      const deletion = await otherPage.request.delete("/api/recommendations/bookmarks", {
+        data: { id: legacy.id },
+      });
+      expect((await deletion.json()).removed).toBe(false);
+      expect(
+        (await (await page.request.get("/api/recommendations/bookmarks")).json()).bookmarks,
+      ).toHaveLength(1);
+    } finally {
+      await context.close();
+    }
+  });
+});

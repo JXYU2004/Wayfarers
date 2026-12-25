@@ -10,6 +10,8 @@ import type {
   RecommendationPreferences,
 } from "@/types/recommendations";
 import { BookmarksPanel } from "./BookmarksPanel";
+import { BookmarkCountryDialog } from "./BookmarkCountryDialog";
+import { recommendationsFromResult } from "@/lib/recommendations/results";
 import { CollectionToolbar } from "./CollectionToolbar";
 import { useRecommendationCollections } from "./RecommendationCollectionProvider";
 import { RecommendationSection } from "./RecommendationSection";
@@ -20,11 +22,11 @@ function sectionId(category: RecommendationCategory) {
 }
 
 export function RecommendationDashboard({
-  recommendations,
+  recommendations: latestRecommendations,
   preferences,
   profileNotice,
   requestNotice,
-  collection,
+  collection: latestCollection,
   collectionNotice,
 }: {
   recommendations: PlaceRecommendation[];
@@ -41,11 +43,17 @@ export function RecommendationDashboard({
   collection: RecommendationSummary | null;
   collectionNotice?: { message: string; onRetry?: () => void };
 }) {
-  const generations = useMemo(() => sampleGenerationHistory(recommendations), [recommendations]);
-  const { view, setView, selectedId, setSelectedId, bookmarks, toggleBookmark } =
-    useRecommendationCollections();
-  const selectedGeneration = generations.find(({ id }) => id === selectedId) ?? generations[0];
-  const isLatest = selectedGeneration.id === generations[0].id;
+  const library = useRecommendationCollections();
+  const { view, setView, bookmarks, toggleBookmark } = library;
+  const collection =
+    library.selected ??
+    (latestCollection && !library.missing.includes(latestCollection.id) ? latestCollection : null);
+  const recommendations = library.selected
+    ? recommendationsFromResult(library.selected)
+    : collection
+      ? latestRecommendations
+      : [];
+  const bookmarkPending = Boolean(library.busy) || !library.bookmarksLoaded;
   const categories = useMemo(
     () => orderCategories(preferences.favourites, preferences.scores),
     [preferences.favourites, preferences.scores],
@@ -137,12 +145,6 @@ export function RecommendationDashboard({
       else next.add(category);
       return next;
     });
-  }
-
-  function selectGeneration(id: string) {
-    if (!generations.some((generation) => generation.id === id)) return;
-    setSelectedId(id);
-    setView("recommendations");
   }
 
   function returnToRecommendations() {
@@ -376,27 +378,144 @@ export function RecommendationDashboard({
           </dialog>
         )}
 
-        {collection && (
+        {library.ownerId && (
           <>
-            <div className={styles.collectionHeading}>
-              <p>Explore by interest</p>
-              <span>
-                {categories.length} categories <span aria-hidden="true">·</span>{" "}
-                {recommendations.length} places
-              </span>
+            <CollectionToolbar
+              view={view}
+              bookmarkCount={library.bookmarksLoaded ? bookmarks.size : null}
+              history={library.history}
+              selectedId={library.selecting ?? collection?.id ?? ""}
+              loading={!library.historyLoaded}
+              onGenerationChange={library.selectGeneration}
+              onViewChange={setView}
+            />
+            <div
+              role="region"
+              aria-label="Recommendation history"
+              aria-live="polite"
+              className={styles.previewNote}
+              aria-busy={Boolean(library.selecting) || undefined}
+            >
+              <div>
+                <p>
+                  {library.selectionError ??
+                    library.historyError ??
+                    (library.selecting
+                      ? "Loading the selected collection…"
+                      : !library.historyLoaded
+                        ? "Loading your recommendation history…"
+                        : library.history.length === 0
+                          ? "No retained recommendation collections."
+                          : library.selected && library.selected.id !== latestCollection?.id
+                            ? "You’re viewing a retained collection. Your current saved-trip request is tracked separately above."
+                            : "Your retained recommendation collections are available in History.")}
+                </p>
+                <div className={styles.noticeActions}>
+                  <button type="button" onClick={library.refreshLibrary}>
+                    {library.historyError ? "Retry loading history" : "Refresh history"}
+                  </button>
+                  {library.history[0] && collection?.id !== library.history[0].id && (
+                    <button
+                      type="button"
+                      onClick={() => library.selectGeneration(library.history[0].id)}
+                    >
+                      Back to latest
+                    </button>
+                  )}
+                </div>
+              </div>
             </div>
-            <div className={styles.sections}>
-              {categories.map((category) => (
-                <RecommendationSection
-                  key={category.id}
-                  id={sectionId(category.id)}
-                  category={category}
-                  places={recommendations.filter((place) => place.category === category.id)}
-                  favourite={preferences.favourites.includes(category.id)}
-                  expanded={expanded.has(category.id)}
-                  onToggle={() => toggle(category.id)}
-                />
-              ))}
+            {(!library.bookmarksLoaded ||
+              library.bookmarkError ||
+              library.busy ||
+              library.mutationError) && (
+              <div
+                role="region"
+                aria-label="Saved bookmarks"
+                aria-live="polite"
+                className={styles.previewNote}
+                aria-busy={Boolean(library.busy) || undefined}
+              >
+                <div>
+                  <p>
+                    {library.mutationError ??
+                      library.bookmarkError ??
+                      (library.busy === "save"
+                        ? "Saving bookmark…"
+                        : library.busy === "delete"
+                          ? "Removing bookmark…"
+                          : "Loading your bookmarks…")}
+                  </p>
+                  <div className={styles.noticeActions}>
+                    {library.bookmarkError && (
+                      <button type="button" onClick={library.refreshLibrary}>
+                        Retry loading bookmarks
+                      </button>
+                    )}
+                    {library.retryDelete && (
+                      <button
+                        type="button"
+                        disabled={Boolean(library.busy)}
+                        onClick={library.retryRemoval}
+                      >
+                        Retry removing bookmark
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+            <BookmarkCountryDialog />
+
+            <div
+              id="recommendations-panel"
+              role="tabpanel"
+              aria-labelledby="recommendations-tab"
+              hidden={view !== "recommendations"}
+              tabIndex={0}
+            >
+              {collection && (
+                <>
+                  <div className={styles.collectionHeading}>
+                    <p>Explore by interest</p>
+                    <span>
+                      {categories.length} categories <span aria-hidden="true">·</span>{" "}
+                      {recommendations.length} places
+                    </span>
+                  </div>
+                  <div className={styles.sections}>
+                    {categories.map((category) => (
+                      <RecommendationSection
+                        key={category.id}
+                        id={sectionId(category.id)}
+                        category={category}
+                        places={recommendations.filter((place) => place.category === category.id)}
+                        favourite={preferences.favourites.includes(category.id)}
+                        expanded={expanded.has(category.id)}
+                        onToggle={() => toggle(category.id)}
+                        bookmarks={bookmarks}
+                        onToggleBookmark={toggleBookmark}
+                        bookmarkPending={bookmarkPending}
+                      />
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
+            <div
+              id="bookmarks-panel"
+              role="tabpanel"
+              aria-labelledby="bookmarks-tab"
+              hidden={view !== "bookmarks"}
+              tabIndex={0}
+            >
+              <BookmarksPanel
+                places={[...bookmarks.values()]}
+                onToggleBookmark={toggleBookmark}
+                onReturn={returnToRecommendations}
+                pending={bookmarkPending}
+                loaded={library.bookmarksLoaded}
+              />
             </div>
           </>
         )}

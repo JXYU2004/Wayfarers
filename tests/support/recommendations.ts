@@ -40,6 +40,14 @@ export function summary(result = collection) {
   return { id: result.id, createdAt: result.createdAt, tripName: result.tripName };
 }
 export async function mockRecommendationReads(page: Page) {
+  await page.route("**/api/recommendations/history*", (route) =>
+    route.fulfill({
+      json: { ownerId: userId, history: [{ ...summary(), destinations: ["France"] }] },
+    }),
+  );
+  await page.route("**/api/recommendations/bookmarks", (route) =>
+    route.fulfill({ json: { ownerId: userId, bookmarks: [] } }),
+  );
   await page.route("**/api/trips", (route) =>
     route.request().method() === "GET"
       ? route.fulfill({ json: { profile: savedPreferences } })

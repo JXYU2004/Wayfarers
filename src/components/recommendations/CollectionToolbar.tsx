@@ -1,23 +1,25 @@
 import type { KeyboardEvent } from "react";
 import { Icon } from "@/components/ui/Icon";
-import { formatGenerationDate } from "@/lib/recommendations/sample-history";
-import type { RecommendationGeneration, RecommendationView } from "@/types/recommendations";
+import type { HistorySummary } from "@/modules/recommendations/library-contract";
+import type { RecommendationView } from "@/types/recommendations";
 import styles from "./recommendations.module.css";
 
 export function CollectionToolbar({
   view,
   bookmarkCount,
-  generations,
+  history,
   selectedId,
-  onViewChange,
+  loading,
   onGenerationChange,
+  onViewChange,
 }: {
   view: RecommendationView;
-  bookmarkCount: number;
-  generations: RecommendationGeneration[];
+  bookmarkCount: number | null;
+  history: HistorySummary[];
   selectedId: string;
-  onViewChange: (view: RecommendationView) => void;
+  loading: boolean;
   onGenerationChange: (id: string) => void;
+  onViewChange: (view: RecommendationView) => void;
 }) {
   function handleTabKeys(event: KeyboardEvent<HTMLButtonElement>) {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
@@ -64,7 +66,7 @@ export function CollectionToolbar({
             <Icon name="heart" size={17} />
             Bookmarks{" "}
             <span className={styles.bookmarkCount} aria-live="polite" aria-atomic="true">
-              {bookmarkCount}
+              {bookmarkCount ?? "…"}
             </span>
           </button>
         </div>
@@ -74,22 +76,28 @@ export function CollectionToolbar({
           </label>
           <select
             id="recommendation-history"
-            value={selectedId}
+            value={history.some(({ id }) => id === selectedId) ? selectedId : ""}
+            disabled={loading || history.length === 0}
+            aria-busy={loading || undefined}
             onChange={(event) => onGenerationChange(event.target.value)}
           >
-            {generations.map((generation, index) => (
-              <option key={generation.id} value={generation.id}>
-                {generation.tripName} · {formatGenerationDate(generation.createdAt)} ·{" "}
-                {generation.destinations.join(", ")}
+            <option value="" disabled>
+              {loading ? "Loading history…" : "Choose a retained collection"}
+            </option>
+            {history.map((collection, index) => (
+              <option key={collection.id} value={collection.id}>
+                {collection.tripName} ·{" "}
+                {new Date(collection.createdAt).toLocaleString(undefined, {
+                  dateStyle: "medium",
+                  timeStyle: "short",
+                })}{" "}
+                · {collection.destinations.join(", ")}
                 {index === 0 ? " · Latest" : ""}
               </option>
             ))}
           </select>
         </div>
       </div>
-      <p className={styles.sessionNote}>
-        Illustrative history. Bookmarks stay with you until you reload or leave this page.
-      </p>
     </div>
   );
 }

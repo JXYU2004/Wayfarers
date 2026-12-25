@@ -8,6 +8,8 @@ const placeSchema = z.strictObject({
   personalised_reason: text,
 });
 
+export { placeSchema as recommendationPlaceSchema };
+
 export const recommendationResponseSchema = z.strictObject({
   categories: z.strictObject({
     nature_and_scenery: z.array(placeSchema),

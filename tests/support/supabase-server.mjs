@@ -177,6 +177,31 @@ const server = http.createServer(async (request, response) => {
     const user = users.find((u) => u.id === identity(request));
     return user ? send(200, user) : send(401, { code: "bad_jwt", msg: "Invalid token" });
   }
+  // Non-touching owner reads for the collection library. Legacy protocol scenarios
+  // omit snapshot countries, so their synthetic rows have a fixed fixture value.
+  if (url.pathname === "/rest/v1/recommendation" && request.method === "GET") {
+    const userId = identity(request);
+    if (!userId) return send(401, { code: "42501" });
+    if (recommendationFailure) return send(503, { message: "Simulated recommendation failure" });
+    return send(
+      200,
+      recommendations
+        .filter((row) => row.user_id === userId)
+        .sort((a, b) => b.created_at.localeCompare(a.created_at) || a.id.localeCompare(b.id))
+        .slice(0, 3)
+        .map((row) => ({
+          user_id: row.user_id,
+          id: row.id,
+          created_at: row.created_at,
+          trip_name: row.trip_name,
+          destinations: row.destinations ?? ["Japan"],
+        })),
+    );
+  }
+  if (url.pathname === "/rest/v1/saved_places" && request.method === "GET") {
+    if (!identity(request)) return send(401, { code: "42501" });
+    return send(200, []);
+  }
   if (url.pathname.startsWith("/rest/v1/rpc/"))
     rpcCalls.push({ name: url.pathname.split("/").at(-1), params: body });
   if (url.pathname === "/rest/v1/rpc/resolve_my_recommendation") {

@@ -18,11 +18,14 @@ export interface CategoryConfiguration {
 export interface PlaceRecommendation {
   id: string;
   name: string;
-  category: RecommendationCategory;
+  category: RecommendationCategory | null;
   tags: string[];
   description: string;
   personalisedReason?: string;
   imageUrl?: string;
+  bookmarkId?: string;
+  country?: string;
+  source?: BookmarkSource;
 }
 
 // Presentation data only: sample history is not a persisted generation record.
@@ -42,3 +45,4 @@ export interface RecommendationPreferences {
   destinations: string[];
   source: "saved" | "unavailable";
 }
+import type { BookmarkSource } from "@/modules/recommendations/library-contract";
