@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { FieldErrors } from "./types";
-import countries from "./countries.json";
+import countries from "./countries.json" with { type: "json" };
 
 const location = z.string().trim().max(120, "Keep this under 120 characters.");
 const notes = z.string().trim().max(2000, "Please keep this under 2,000 characters.");

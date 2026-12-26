@@ -311,9 +311,17 @@ adds service-only admission, finalization, explicit token refund and interrupted
 cleanup. `prepareRecommendationGeneration()` counts the full current request,
 reserves input tokens plus 4,096, generates a fresh response, saves/links it and
 refunds known unused tokens separately. Unknown consumption keeps the reservation.
+The accepted refund tradeoff relies on only the winning finalization issuing a
+refund and on disabled automatic refund retries. The refund RPC has no durable
+record of processed refunds and can credit a directly repeated call again.
+Finalization and refund are separate transactions; an uncommitted refund can leave
+unused tokens charged, and a lost response must not be replayed. Database-enforced
+idempotency through persisted refund state is a possible future improvement, not
+a current Stage 2.5 requirement. See the [quota tradeoff](../stage-2/token-allowance.md#accepted-refund-tradeoff-and-possible-improvement).
 Historical context is retained as legacy infrastructure and is not sent to Gemini.
-The coordinator is server code; this branch does not expose a generation HTTP route
-or wire generation into the sample dashboard. The resolve route only resolves state.
+The [protected generation API](../stage-2/generation-http-api.md) calls the server
+coordinator, and the [automatic dashboard workflow](../stage-2/automatic-generation-ui.md)
+uses it for verified saved requests. The resolve route only resolves state.
 
 The additive integration fix
 [`20261214000000_saved_form_request_identity.sql`](../../supabase/migrations/20261214000000_saved_form_request_identity.sql)
@@ -325,15 +333,52 @@ Apply the entire migration chain in timestamp order. A database already ahead of
 missing older migrations needs its migration history reviewed before applying them;
 starting the app does not apply schema migrations. The name-uniqueness migration
 can reject existing duplicate owner/name pairs rather than silently rewriting data.
-Names are still not reserved for pending work. Two pending snapshots with the same
-name, a rename during generation, or regeneration after a version change can collide
-at finalization. The insert then rolls back atomically; the coordinator marks failure
+Names are still not reserved for pending work. Save blocking prevents overlapping
+saved changes, but a recommendation rename during generation or regeneration after
+a version change can still cause a name collision at finalization. The insert then rolls back atomically; the coordinator marks failure
 and refunds only known unused tokens. No completed payload is overwritten or evicted
 by that failed save. This merge keeps that existing naming policy.
 
 Startup cleanup assumes a single backend instance, with the previous process stopped
 before a new one accepts traffic. Do not use overlapping instances with this cleanup.
 It marks unfinished work failed and keeps charges; it is not a durable job queue.
+
+### Save blocking and cancellation (Stage 2.6.3.2)
+
+[`20261218000000_recommendation_save_blocking.sql`](../../supabase/migrations/20261218000000_recommendation_save_blocking.sql)
+updates the shared `request_for_saved_answers()` helper and adds a trusted
+cancellation function. Older migrations remain unchanged. Full saves and
+component updates already call that helper under the Form owner lock; it now
+raises `WF001` if any request for the owner is `in-progress`, including for
+unchanged answers. The transaction rolls back the Form, dependent rows and pointer.
+The application maps this refusal to HTTP 409 `GENERATION_IN_PROGRESS`.
+
+`cancel_recommendation_generation(p_user_id uuid, p_request_id uuid, p_work_id uuid)`
+returns boolean and is executable only by `service_role`. The trusted server must
+verify the owner before calling it. It uses the same Form lock and updates only an
+exact matching in-progress attempt to `cancelled`. True confirms cancellation; false
+means no matching attempt was changed. Work identity, quota and retained results
+stay intact. The existing finalizer returns `already-finalized` for the cancelled
+attempt, preventing its late response from saving a result or triggering a refund.
+The same latest migration extends the lifecycle constraint/guard with `cancelled`,
+returns it from `resolve_my_recommendation()` with request/work IDs, and adds
+optional `p_retry_work_id uuid default null` to trusted admission. Ordinary calls
+cannot restart cancelled work. Explicit retries must target the current cancelled
+attempt before reserving; competing retries reuse the winner. Quota refusal,
+unchanged saves, version changes and startup cleanup preserve cancellation. No
+new table or migration file is added. See the [cancellation workflow](../stage-2/automatic-generation-ui.md#cancellation-workflow-and-ui-2633).
+
+## Generation expiry (#59)
+
+Apply `20261226000000_recommendation_generation_expiry.sql` after the bookmark-occurrence migration. `recommendation_request.work_expires_at` is assigned by database admission together with a fresh work ID and reservation. The private database policy is 240 seconds from admission (after counting), exceeding the declared 180-second route budget with a 60-second margin. The provider's existing 60-second timeout and browser's 195-second deadline remain unchanged. If execution budgets change, revisit the expiry interval; actual hosted limits are verified separately in #62.
+
+Expiry is a persisted timestamp, not a running database timer. `resolve_my_recommendation`, full/selective Form saves, admission, cancellation and finalization recover matching expired in-progress attempts under the existing Form-owner/request locks. Metadata resolution still performs no content/LRU read, reservation or provider call. An attempt is expired at or after its deadline, including after waiting for a lock. A user's operation only changes their relevant attempts; no global scan or scheduler is required.
+
+Healthy work survives another instance starting. Expired work becomes failed, retaining its work ID and full reservation. Resolution uses the existing `generation-required` outcome; browser retry/attempt-history semantics are unchanged. Retrying admits a new work ID and deadline. Cancelled/completed attempts stay terminal. Late expired or superseded finalization returns `already-finalized`, preventing saving and the coordinator's refund. If the deadline passes while content is inserted, that insertion and any LRU effects roll back before failure is recorded. This cannot stop an external provider or recover output lost with a crashed process.
+
+Stage 2 has not been deployed, so no existing generation attempts need backfill or grace deadlines. Work IDs and expiry timestamps must both be present for admitted attempts and both absent before admission. The guard prevents extending the same attempt's deadline; ordinary browser roles cannot assign deadlines or invoke the private helper. A fresh retry always gets a new deadline. Expiry updates in an otherwise failed transaction roll back and can be recovered on the next successful operation.
+
+Application startup only initializes countries. The migration drops `clear_interrupted_recommendation_work()` entirely; there are no deployed Stage 2 instances requiring its old signature. Apply the complete migration chain for the first Stage 2 release. No historical migration was edited. Hosted migration execution, rollback decisions and smoke checks belong to [#62](https://github.com/JXYU2004/Wayfarers/issues/62).
 
 ## Verification
 

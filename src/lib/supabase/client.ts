@@ -1,6 +1,7 @@
 "use client";
 
 import { createBrowserClient } from "@supabase/ssr";
+import type { AuthChangeEvent, Session } from "@supabase/supabase-js";
 import { getSupabaseConfig } from "./config";
 import { BrowserSessionLostError, isLostSessionError } from "./errors";
 
@@ -42,6 +43,21 @@ function browserClient() {
 
 export type BrowserIdentityState = "available" | "absent" | "lost";
 
+function hasSessionCookie() {
+  return /(?:^|;\s*)sb-[^=;]+-auth-token(?:\.\d+)?=/.test(document.cookie);
+}
+
+/** Hints invalidate active state; only server-verified lookups establish an owner. */
+export function watchBrowserIdentity(listener: (ownerId: string | null) => void) {
+  if (!getSupabaseConfig()) return () => {};
+  // Preserve evidence before SDK initialization can remove expired cookies.
+  if (hasPreviousIdentity() || hasSessionCookie()) rememberIdentity();
+  const { data } = browserClient().auth.onAuthStateChange(
+    (_event: AuthChangeEvent, session: Session | null) => listener(session?.user.id ?? null),
+  );
+  return () => data.subscription.unsubscribe();
+}
+
 // getSession is only a browser hint. Auth verifies this user before local drafts
 // are associated with an owner; profile API requests still verify independently.
 export async function getVerifiedOwnerId(): Promise<string> {
@@ -55,8 +71,7 @@ export async function getVerifiedOwnerId(): Promise<string> {
 // Inspect only. A local draft/session UUID is not an authenticated identity.
 export async function inspectAnonymousSession(): Promise<BrowserIdentityState> {
   // Capture evidence before SDK initialization/refresh can remove expired cookies.
-  const previouslyUsed =
-    hasPreviousIdentity() || /(?:^|;\s*)sb-[^=;]+-auth-token(?:\.\d+)?=/.test(document.cookie);
+  const previouslyUsed = hasPreviousIdentity() || hasSessionCookie();
   const { data, error } = await browserClient().auth.getSession();
   if (error) {
     if (isLostSessionError(error)) return "lost";

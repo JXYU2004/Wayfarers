@@ -2,11 +2,18 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BrandMark, Icon } from "@/components/ui/Icon";
 import { orderCategories } from "@/lib/recommendations/categories";
+import { tripPreferencesHref } from "@/lib/navigation";
+import type { RecommendationSummary } from "@/modules/recommendations/read-contract";
 import type {
   PlaceRecommendation,
   RecommendationCategory,
   RecommendationPreferences,
 } from "@/types/recommendations";
+import { BookmarksPanel } from "./BookmarksPanel";
+import { BookmarkCountryDialog } from "./BookmarkCountryDialog";
+import { recommendationsFromResult } from "@/lib/recommendations/results";
+import { CollectionToolbar } from "./CollectionToolbar";
+import { useRecommendationCollections } from "./RecommendationCollectionProvider";
 import { RecommendationSection } from "./RecommendationSection";
 import styles from "./recommendations.module.css";
 
@@ -15,14 +22,38 @@ function sectionId(category: RecommendationCategory) {
 }
 
 export function RecommendationDashboard({
-  recommendations,
+  recommendations: latestRecommendations,
   preferences,
   profileNotice,
+  requestNotice,
+  collection: latestCollection,
+  collectionNotice,
 }: {
   recommendations: PlaceRecommendation[];
   preferences: RecommendationPreferences;
   profileNotice?: { message: string; onRetry?: () => void };
+  requestNotice?: {
+    message: string;
+    onRetry?: () => void;
+    retryLabel?: string;
+    busy?: boolean;
+    onCancel?: () => void;
+    cancelling?: boolean;
+  };
+  collection: RecommendationSummary | null;
+  collectionNotice?: { message: string; onRetry?: () => void };
 }) {
+  const library = useRecommendationCollections();
+  const { view, setView, bookmarks, toggleBookmark } = library;
+  const collection =
+    library.selected ??
+    (latestCollection && !library.missing.includes(latestCollection.id) ? latestCollection : null);
+  const recommendations = library.selected
+    ? recommendationsFromResult(library.selected)
+    : collection
+      ? latestRecommendations
+      : [];
+  const bookmarkPending = Boolean(library.busy) || !library.bookmarksLoaded;
   const categories = useMemo(
     () => orderCategories(preferences.favourites, preferences.scores),
     [preferences.favourites, preferences.scores],
@@ -33,13 +64,15 @@ export function RecommendationDashboard({
   const [active, setActive] = useState(categories[0].id);
   const sidebarRef = useRef<HTMLElement>(null);
   const navigationTarget = useRef<RecommendationCategory | null>(null);
+  const cancelDialog = useRef<HTMLDialogElement>(null);
+  const keepGeneratingButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     let frame = 0;
     let settleTimer = 0;
     function updateActive() {
       frame = 0;
-      if (navigationTarget.current) return;
+      if (navigationTarget.current || view !== "recommendations") return;
       const firstSection = document.getElementById(sectionId(categories[0].id));
       // Use the same offset as anchor navigation, including the compact sticky bar.
       const offset = firstSection ? parseFloat(getComputedStyle(firstSection).scrollMarginTop) : 24;
@@ -70,7 +103,7 @@ export function RecommendationDashboard({
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onScroll);
     };
-  }, [categories]);
+  }, [categories, view]);
 
   // Keep the active mobile tab visible without moving the document vertically.
   useEffect(() => {
@@ -86,6 +119,7 @@ export function RecommendationDashboard({
   }, [active]);
 
   function navigateTo(category: RecommendationCategory) {
+    setView("recommendations");
     navigationTarget.current = category;
     setActive(category);
     setExpanded((current) => new Set(current).add(category));
@@ -113,13 +147,22 @@ export function RecommendationDashboard({
     });
   }
 
+  function returnToRecommendations() {
+    setView("recommendations");
+    document.getElementById("recommendations-tab")?.focus();
+  }
+
   return (
     <div className={styles.dashboard}>
       <a className="skip-link" href="#discoveries">
         Skip to recommendations
       </a>
       <aside className={styles.sidebar} ref={sidebarRef} aria-label="Explore places">
-        <Link href="/" className={`brand ${styles.brand}`} aria-label="Wayfarers trip preferences">
+        <Link
+          href={tripPreferencesHref}
+          className={`brand ${styles.brand}`}
+          aria-label="Wayfarers trip preferences"
+        >
           <BrandMark />
           <span>WAYFARERS</span>
         </Link>
@@ -129,13 +172,15 @@ export function RecommendationDashboard({
         </div>
         <h2 className={styles.navHeading}>Explore</h2>
         <nav className={styles.categoryNav} aria-label="Recommendation categories">
-          {categories.map((category) => (
+          {(collection ? categories : []).map((category) => (
             <a
               key={category.id}
               href={`#${sectionId(category.id)}`}
               data-category={category.id}
-              className={`${styles.navItem} ${active === category.id ? styles.navActive : ""}`}
-              aria-current={active === category.id ? "location" : undefined}
+              className={`${styles.navItem} ${view === "recommendations" && active === category.id ? styles.navActive : ""}`}
+              aria-current={
+                view === "recommendations" && active === category.id ? "location" : undefined
+              }
               onClick={(event) => {
                 event.preventDefault();
                 navigateTo(category.id);
@@ -160,7 +205,7 @@ export function RecommendationDashboard({
               <br />A world of possibilities.
             </p>
           </div>
-          <Link href="/" className={styles.preferencesLink}>
+          <Link href={tripPreferencesHref} className={styles.preferencesLink}>
             <Icon name="arrowLeft" size={16} />
             Trip preferences
           </Link>
@@ -186,29 +231,62 @@ export function RecommendationDashboard({
             <span>
               {preferences.destinations.length
                 ? `Your trip: ${preferences.destinations.join(" · ")}`
-                : "A little inspiration from Japan"}
+                : "Your saved travel recommendations"}
             </span>
           </div>
         </header>
 
-        <div className={styles.previewNote}>
-          <Icon name="info" size={17} />
-          <p>
-            <strong>Japan sample collection.</strong> These example places are not yet personalised
-            to your destination.{" "}
-            {preferences.source === "saved"
-              ? "Your saved starred interests set the order below."
-              : "Showing three sample top interests until your trip preferences are available."}
-          </p>
-        </div>
+        {collection && (
+          <div
+            className={styles.previewNote}
+            role="region"
+            aria-label="Saved recommendation collection"
+          >
+            <Icon name="info" size={17} />
+            <p>
+              <strong>{collection.tripName}</strong>
+              {" · Created "}
+              <time dateTime={collection.createdAt}>
+                {new Date(collection.createdAt).toLocaleString(undefined, {
+                  dateStyle: "medium",
+                  timeStyle: "short",
+                })}
+              </time>
+              .{" "}
+              {preferences.source === "saved"
+                ? "Your saved starred interests set the order below."
+                : "Saved trip preferences are unavailable; categories use their usual order."}
+            </p>
+          </div>
+        )}
+
+        {collectionNotice && (
+          <div role="region" aria-label="Saved recommendations" className={styles.previewNote}>
+            <Icon name="info" size={17} />
+            <div>
+              <p role="status">{collectionNotice.message}</p>
+              {collectionNotice.onRetry && (
+                <div className={styles.noticeActions}>
+                  <button type="button" onClick={collectionNotice.onRetry}>
+                    Retry loading recommendations
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
 
         {profileNotice && (
-          <div className={`${styles.previewNote} ${styles.profileNotice}`}>
+          <div
+            role="region"
+            aria-label="Saved trip preferences"
+            className={`${styles.previewNote} ${styles.profileNotice}`}
+          >
             <Icon name="info" size={17} />
             <div>
               <p role="status">{profileNotice.message}</p>
               <div className={styles.noticeActions}>
-                <Link href="/">Trip preferences</Link>
+                <Link href={tripPreferencesHref}>Trip preferences</Link>
                 {profileNotice.onRetry && (
                   <button type="button" onClick={profileNotice.onRetry}>
                     Retry loading profile
@@ -219,26 +297,228 @@ export function RecommendationDashboard({
           </div>
         )}
 
-        <div className={styles.collectionHeading}>
-          <p>Explore by interest</p>
-          <span>
-            {categories.length} categories <span aria-hidden="true">·</span>{" "}
-            {recommendations.length} places
-          </span>
-        </div>
-        <div className={styles.sections}>
-          {categories.map((category) => (
-            <RecommendationSection
-              key={category.id}
-              id={sectionId(category.id)}
-              category={category}
-              places={recommendations.filter((place) => place.category === category.id)}
-              favourite={preferences.favourites.includes(category.id)}
-              expanded={expanded.has(category.id)}
-              onToggle={() => toggle(category.id)}
+        {requestNotice && (
+          <div
+            role="region"
+            aria-label="Saved recommendation status"
+            aria-busy={requestNotice.busy || requestNotice.cancelling || undefined}
+            className={`${styles.previewNote} ${styles.profileNotice}`}
+          >
+            <Icon name="info" size={17} />
+            <div className={requestNotice.onCancel ? styles.requestDetails : undefined}>
+              <p role="status">{requestNotice.message}</p>
+              <div className={requestNotice.onCancel ? styles.cancelActions : styles.noticeActions}>
+                {requestNotice.onCancel ? (
+                  <button
+                    type="button"
+                    className={styles.cancelLink}
+                    disabled={requestNotice.cancelling}
+                    onClick={() => {
+                      cancelDialog.current?.showModal();
+                      keepGeneratingButton.current?.focus();
+                    }}
+                  >
+                    {requestNotice.cancelling ? "Cancelling…" : "Cancel generation"}
+                  </button>
+                ) : (
+                  <Link href={tripPreferencesHref}>Trip preferences</Link>
+                )}
+                {requestNotice.onRetry && (
+                  <button
+                    type="button"
+                    className={requestNotice.onCancel ? styles.cancelLink : undefined}
+                    disabled={requestNotice.cancelling}
+                    onClick={requestNotice.onRetry}
+                  >
+                    {requestNotice.retryLabel ?? "Retry checking recommendations"}
+                  </button>
+                )}
+                {requestNotice.onCancel && (
+                  <Link
+                    href={tripPreferencesHref}
+                    className={`${styles.cancelButton} ${styles.primaryButton}`}
+                  >
+                    See trip preferences
+                  </Link>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {requestNotice?.onCancel && (
+          <dialog
+            ref={cancelDialog}
+            className={styles.cancelDialog}
+            aria-labelledby="cancel-generation-title"
+            aria-describedby="cancel-generation-warning"
+          >
+            <h2 id="cancel-generation-title">Cancel recommendation generation?</h2>
+            <p id="cancel-generation-warning">
+              The full token amount reserved for this attempt will <strong>not be refunded</strong>.
+            </p>
+            <p>Your saved trip preferences and previous recommendations will remain available.</p>
+            <form method="dialog" className={styles.dialogActions}>
+              <button
+                type="submit"
+                className={`${styles.cancelButton} ${styles.cancelDanger}`}
+                disabled={requestNotice.cancelling}
+                onClick={requestNotice.onCancel}
+              >
+                Cancel generation
+              </button>
+              <button
+                ref={keepGeneratingButton}
+                type="submit"
+                className={`${styles.cancelButton} ${styles.primaryButton}`}
+              >
+                Keep generating
+              </button>
+            </form>
+          </dialog>
+        )}
+
+        {library.ownerId && (
+          <>
+            <CollectionToolbar
+              view={view}
+              bookmarkCount={library.bookmarksLoaded ? bookmarks.size : null}
+              history={library.history}
+              selectedId={library.selecting ?? collection?.id ?? ""}
+              loading={!library.historyLoaded}
+              onGenerationChange={library.selectGeneration}
+              onViewChange={setView}
             />
-          ))}
-        </div>
+            <div
+              role="region"
+              aria-label="Recommendation history"
+              aria-live="polite"
+              className={styles.previewNote}
+              aria-busy={Boolean(library.selecting) || undefined}
+            >
+              <div>
+                <p>
+                  {library.selectionError ??
+                    library.historyError ??
+                    (library.selecting
+                      ? "Loading the selected collection…"
+                      : !library.historyLoaded
+                        ? "Loading your recommendation history…"
+                        : library.history.length === 0
+                          ? "No retained recommendation collections."
+                          : library.selected && library.selected.id !== latestCollection?.id
+                            ? "You’re viewing a retained collection. Your current saved-trip request is tracked separately above."
+                            : "Your retained recommendation collections are available in History.")}
+                </p>
+                <div className={styles.noticeActions}>
+                  <button type="button" onClick={library.refreshLibrary}>
+                    {library.historyError ? "Retry loading history" : "Refresh history"}
+                  </button>
+                  {library.history[0] && collection?.id !== library.history[0].id && (
+                    <button
+                      type="button"
+                      onClick={() => library.selectGeneration(library.history[0].id)}
+                    >
+                      Back to latest
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+            {(!library.bookmarksLoaded ||
+              library.bookmarkError ||
+              library.busy ||
+              library.mutationError) && (
+              <div
+                role="region"
+                aria-label="Saved bookmarks"
+                aria-live="polite"
+                className={styles.previewNote}
+                aria-busy={Boolean(library.busy) || undefined}
+              >
+                <div>
+                  <p>
+                    {library.mutationError ??
+                      library.bookmarkError ??
+                      (library.busy === "save"
+                        ? "Saving bookmark…"
+                        : library.busy === "delete"
+                          ? "Removing bookmark…"
+                          : "Loading your bookmarks…")}
+                  </p>
+                  <div className={styles.noticeActions}>
+                    {library.bookmarkError && (
+                      <button type="button" onClick={library.refreshLibrary}>
+                        Retry loading bookmarks
+                      </button>
+                    )}
+                    {library.retryDelete && (
+                      <button
+                        type="button"
+                        disabled={Boolean(library.busy)}
+                        onClick={library.retryRemoval}
+                      >
+                        Retry removing bookmark
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+            <BookmarkCountryDialog />
+
+            <div
+              id="recommendations-panel"
+              role="tabpanel"
+              aria-labelledby="recommendations-tab"
+              hidden={view !== "recommendations"}
+              tabIndex={0}
+            >
+              {collection && (
+                <>
+                  <div className={styles.collectionHeading}>
+                    <p>Explore by interest</p>
+                    <span>
+                      {categories.length} categories <span aria-hidden="true">·</span>{" "}
+                      {recommendations.length} places
+                    </span>
+                  </div>
+                  <div className={styles.sections}>
+                    {categories.map((category) => (
+                      <RecommendationSection
+                        key={category.id}
+                        id={sectionId(category.id)}
+                        category={category}
+                        places={recommendations.filter((place) => place.category === category.id)}
+                        favourite={preferences.favourites.includes(category.id)}
+                        expanded={expanded.has(category.id)}
+                        onToggle={() => toggle(category.id)}
+                        bookmarks={bookmarks}
+                        onToggleBookmark={toggleBookmark}
+                        bookmarkPending={bookmarkPending}
+                      />
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
+            <div
+              id="bookmarks-panel"
+              role="tabpanel"
+              aria-labelledby="bookmarks-tab"
+              hidden={view !== "bookmarks"}
+              tabIndex={0}
+            >
+              <BookmarksPanel
+                places={[...bookmarks.values()]}
+                onToggleBookmark={toggleBookmark}
+                onReturn={returnToRecommendations}
+                pending={bookmarkPending}
+                loaded={library.bookmarksLoaded}
+              />
+            </div>
+          </>
+        )}
         <footer className={styles.pageFooter}>
           <BrandMark />
           <p>Good journeys begin with a little inspiration.</p>

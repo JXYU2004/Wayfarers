@@ -1,6 +1,6 @@
 # WAYFARERS
 
-A calm, minimal travel personalisation interface. **Stage 1** provides a four-step survey, editable review and travel-profile storage owned by anonymous Supabase Auth sessions. **Stage 2** provides a place-discovery dashboard using static sample recommendations. A standalone Gemini runner and recommendation database operations are implemented; historical-context selection/preparation is retained as legacy code. AI generation is not connected to the application. Itinerary generation, maps, account sign-in screens and booking services remain outside the current experience.
+A calm, minimal travel personalisation interface. **Stage 1** provides a four-step survey, editable review and travel-profile storage owned by anonymous Supabase Auth sessions. **Stage 2** displays the owner's newest saved recommendations and personalised reasons, automatically generates for verified saved changes, and follows pending work with quota/failure guidance. A standalone Gemini runner, recommendation database operations and a protected generation HTTP endpoint are implemented; historical-context selection/preparation is retained as legacy code. Itinerary generation, maps, account sign-in screens and booking services remain outside the current experience.
 
 ## Run locally
 
@@ -13,13 +13,21 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000). Fonts are served locally; the running interface does not need third-party font or image requests.
 
-Open [the Stage 2 dashboard](http://localhost:3000/recommendations) to explore eight categories of sample Japan places. The dashboard loads your saved destinations and three starred interests through `GET /api/trips`, including after Stage 1 clears its submitted draft. Missing profiles and retrieval/session failures are explained explicitly; clearly labelled sample preferences remain available, with retry for failures. Unfinished browser drafts do not control this page. Stage 1's routes and save behaviour are unchanged. See [the Stage 2 integration guide](docs/stage-2/stage-2-recommendations.md) for the data source, category mapping, fallback behaviour and future backend integration point.
+Open [the Stage 2 dashboard](http://localhost:3000/recommendations) to explore eight categories from your newest-created retained collection, including descriptions, tags and personalised reasons. The dashboard reads saved content through `GET /api/recommendations/latest/content` and loads saved destinations and starred interests through `GET /api/trips`. Retained collections remain readable without a current Form or generation allowance. Missing results, valid empty collections, profile failures and content/session failures have explicit states; failures offer read retries. Unfinished browser drafts do not control this page. See [the saved-results guide](docs/stage-2/saved-results-ui.md) for data mapping, request-status separation and verification.
 
-The [Stage 2.1–2.6 AI integration roadmap](docs/stage-2/stage-2-recommendations.md#ai-integration-roadmap) separates implemented foundations from the remaining application flow. Stages 2.1–2.3 supply the fixed prompt/full 24-field input, response schema, [four experiment profiles](docs/stage-2/stage-2-recommendations.md#experiment-profiles-29), completed standalone Gemini experiment and saved-profile dashboard preferences. Stage 2.4 supplies owner-scoped recommendation storage, three-set LRU retention and bookmark database operations; completion does not establish deployment to an existing database. Stage 2.5.1's [context selector](docs/stage-2/snapshot-comparison-policy.md) and Stage 2.5.2's historical-context handoff (#46) are implemented and retained as legacy code. Stage 2.5.2 also supplies the active [newest-completed read APIs](docs/database/recommendation-storage.md#newest-completed-read-api-stage-252-44), [saved-change request resolution](docs/stage-2/recommendation-requests.md) and request-checked Form loading. Backend generation and token accounting (2.5.3) are implemented; automatic post-save flow (2.6) and bookmark UI remain planned. The [fresh-generation decision](docs/stage-2/fresh-generation-decision.md) uses only the complete current form for new AI calls and preserves database snapshot insertion.
+The [Stage 2.1–2.6 AI integration roadmap](docs/stage-2/stage-2-recommendations.md#ai-integration-roadmap) separates implemented foundations from the remaining application flow. Stages 2.1–2.3 supply the fixed prompt/full 24-field input, response schema, [four experiment profiles](docs/stage-2/stage-2-recommendations.md#experiment-profiles-29), completed standalone Gemini experiment and saved-profile dashboard preferences. Stage 2.4 supplies owner-scoped recommendation storage, three-set LRU retention and bookmark database operations; completion does not establish deployment to an existing database. Stage 2.5.1's [context selector](docs/stage-2/snapshot-comparison-policy.md) and Stage 2.5.2's historical-context handoff (#46) are implemented and retained as legacy code. Stage 2.5.2 also supplies the active [newest-completed read APIs](docs/database/recommendation-storage.md#newest-completed-read-api-stage-252-44), [saved-change request resolution](docs/stage-2/recommendation-requests.md) and request-checked Form loading. Backend generation and token accounting (2.5.3) are implemented; Stages 2.6.1–2.6.2 connect save-to-results generation and display; #56/#57 and 2.6.3.1 add return/cross-tab checks and retrieval consistency. Stage 2.6.3.2 adds save blocking; 2.6.3.3 adds cancellation with backend state preserved across refreshes and browsers, cross-tab notifications and explicit retry. The historical Stage 2.6 [local integrated verification](docs/setup/local-supabase.md#final-local-checks-59-step-4) passed; [hosted release gates](docs/setup/vercel-deployment-readiness.md#current-stage-263-review-59) remain outstanding. The [fresh-generation decision](docs/stage-2/fresh-generation-decision.md) uses only the complete current form for new AI calls and preserves database snapshot insertion.
 
-The [planned save/dashboard behavior](docs/stage-2/stage-2-recommendations.md#agreed-save-and-dashboard-behavior-planned) automatically takes returning owners with retained completed recommendations to `/recommendations` on app entry, displaying their most recently created completed set. Explicit **Trip preferences** navigation still opens the editable form. An unchanged profile save retrieves the existing result or follows its pending request: Stage 2.6 owns the browser dirty flag, while Stage 2.5.2 verifies and returns the result. Every changed-profile save requests a new set from the complete current form, including economic Set A → premium Set B → economic again generating Set C. New calls remain subject to token allowance; this flow is not implemented yet.
+Issue #50 implements ordinary app entry: verified owners with retained completed recommendations go to `/recommendations`; visitors without a session and owners without completed sets keep the survey. **Trip preferences**, dashboard branding and recovery links use `/?edit=preferences` to bypass the redirect and preserve editing/draft recovery. Entry inspection uses the existing metadata API without creating an identity, generating recommendations, consuming tokens or touching LRU timestamps. Failed checks offer retry or existing session recovery.
 
-The implemented #45 tracking compares saved changes against existing `Form.json` within the save transaction, carries the current request ID as Form metadata and adds one small request/status table. It requires no duplicate complete-JSON baseline table or legacy Stage 2 recommendation backfill. Existing Stage 1 profiles receive an initial request ID once when recommendation resolution needs it. `POST /api/recommendations/resolve` returns missing-profile, generation-required, in-progress or ready, without calling Gemini; the browser dirty flag remains Stage 2.6 work. See [saved-change tracking](docs/database/recommendation-storage.md#saved-change-tracking-stage-252-45).
+Issue #51 takes confirmed profile saves directly to recommendations, preserves the confirmed-name notification, and resolves the current server request. Owner-scoped recommendation status/IDs are persisted separately from unsaved survey drafts, without copying profile answers. Ready results resolve the current request; generation-required and in-progress results remain unresolved. Failed or unconfirmed saves stay on the survey with their drafts. Issue #54 displays saved generated cards while checking current request metadata separately; displaying older results cannot resolve a newer saved change. Issue #55 connects automatic generation, bounded pending observation and explicit quota/failure retries. See the [active workflow guide](docs/stage-2/automatic-generation-ui.md).
+
+The implemented #45 tracking compares saved changes against existing `Form.json` within the save transaction, carries the current request ID as Form metadata and adds one small request/status table. It requires no duplicate complete-JSON baseline table or legacy Stage 2 recommendation backfill. Existing Stage 1 profiles receive an initial request ID once when recommendation resolution needs it. `POST /api/recommendations/resolve` returns missing-profile, generation-required, in-progress, cancelled or ready, without calling Gemini; Stage 2.6.1 uses this classification for browser request state. See [saved-change tracking](docs/database/recommendation-storage.md#saved-change-tracking-stage-252-45).
+
+Issue #52 keeps confirmed saves successful through recommendation lookup or browser-storage failures. A shared in-memory request session survives navigation, scopes active state to the verified owner, and rejects superseded replies. Completion is accepted only after rechecking the server's current owner/request metadata; a cached clean record or an older completed result is insufficient. Lookup retry uses the existing saved profile without another save. Return checks (#56), storage-event synchronisation (#57) and retrieval consistency (2.6.3.1) extend this shared session; 2.6.3.2 adds save blocking, while 2.6.3.3 adds the cancellation workflow/UI and persistent cancelled state. See the [retrieval consistency guide](docs/stage-2/automatic-generation-ui.md#retrieval-consistency-2631).
+
+Issue #53 exposes the existing generation coordinator through `POST /api/recommendations/generate`. Ordinary generation takes no input; explicit Retry for cancelled work supplies its request/work target. It validates current owner/request scope, preserves reuse/admission/settlement safeguards, returns explicit generation/quota/failure outcomes and declares a separate long-request budget. Issue #55 calls it only for verified unresolved saved changes or explicit generation retry, retaining older results and separate read/status retries. See the [HTTP contract and deployment prerequisites](docs/stage-2/generation-http-api.md).
+
+Issue #59 replaces blanket generation startup cleanup with database expiry. Each admitted attempt has a 240-second deadline; status, save and generation operations recover only the verified owner's expired work. Existing provider timeouts remain unchanged. Expiry retains the reservation and does not automatically call Gemini. Stage 2 has not been deployed, so the migration removes the old startup RPC without legacy-attempt backfill or a compatibility fallback. See [generation expiry](docs/database/recommendation-storage.md#generation-expiry-59). Hosted release checks belong to [#62](https://github.com/JXYU2004/Wayfarers/issues/62).
 
 ## Scenic interface
 
@@ -35,14 +43,17 @@ On this Windows workspace with Ubuntu WSL installed:
 
 ```sh
 npm run supabase:start
-npm run test:integration
 ```
 
-This starts real local Auth, PostgREST and migrated PostgreSQL services and runs a
-browser save/read/replacement/ownership check. It uses Supabase's experimental
-native Linux runtime inside WSL; no Docker or cloud project is required. The helper
-writes public connection values to ignored `.env.local`. For manual testing, run
-`npm run dev` after startup. See [local setup and lifecycle](docs/setup/local-supabase.md).
+This starts real local Auth, PostgREST and migrated PostgreSQL services. The
+integration suite checks saving, retrieval, ownership and recommendation recovery.
+It uses Supabase's experimental native Linux runtime inside WSL; no Docker or cloud
+project is required. The helper
+writes public connection values to ignored `.env.local`. Before running
+`npm run test:integration`, follow the [process-only local service-key setup](docs/setup/local-supabase.md#recommendation-integration-coverage-59-item-2).
+The full suite needs that key for trusted test arrangement; it is not written to
+the environment file. For manual testing, run `npm run dev` after startup.
+See [local setup and lifecycle](docs/setup/local-supabase.md).
 
 ## Connect hosted Supabase
 
@@ -53,7 +64,7 @@ incompatible with the cutover. Existing deployments need a coordinated write-mai
 window, a backup and a successful dry run before applying these changes.
 
 1. Create a Supabase project and enable **Anonymous Sign-Ins** in Authentication settings.
-2. Apply unapplied migrations in filename order through `20261209030000_recommendation_requests.sql`.
+2. Apply unapplied migrations in filename order through `20261226000000_recommendation_generation_expiry.sql`.
    For an existing deployment, follow the [cutover instructions](docs/database/form-schema.md#verification-and-rollout).
    The [recommendation storage guide](docs/database/recommendation-storage.md#verification) also records an in-place migration edit: normal migration reruns do not update a database that applied an earlier version of that file.
 3. Copy `.env.example` to `.env.local` and set `NEXT_PUBLIC_SUPABASE_URL` and
@@ -74,7 +85,9 @@ The [AI quota table](docs/stage-2/token-allowance.md) prepares a 30,000-token de
 allowance per Auth identity. This migration adds only the schema and access permissions;
 Stage 2.5.3's server coordinator adds initialization and enforcement. Table setup
 requires no additional secrets; generation operations require a private Supabase
-key and Gemini configuration. The dashboard is not connected to generation yet.
+key and Gemini configuration. The dashboard calls the protected generation endpoint
+for verified saved changes and explicit retries. See the [hosted readiness record](docs/setup/vercel-deployment-readiness.md#current-stage-263-review-59)
+before release; hosted configuration and deployment verification are tracked in #62.
 
 ## Experience
 

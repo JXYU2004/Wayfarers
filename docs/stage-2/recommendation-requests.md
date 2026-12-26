@@ -53,6 +53,7 @@ checks and safe errors match the newest-result read APIs; every response has
 | `{ kind: "missing-profile" }`                  | Verified owner has no Form; no request is created.                         |
 | `{ kind: "generation-required", requestId }`   | New, failed, incompatible or missing/evicted-result work needs generation. |
 | `{ kind: "in-progress", requestId, workId }`   | Compatible work is already associated with this request.                   |
+| `{ kind: "cancelled", requestId, workId }`     | User cancellation persists until explicit Retry or a changed profile save. |
 | `{ kind: "ready", requestId, recommendation }` | This request has a compatible retained result, loaded for display.         |
 
 The ready recommendation uses #44's `{ id, createdAt, tripName, response }`
@@ -73,8 +74,41 @@ existing work. Compatibility changes do not rewrite request IDs or completed
 recommendation snapshots.
 
 #44 remains the independent newest-created display lookup. Showing an older set
-does not complete the current request. Browser navigation and dirty flags remain
-Stage 2.6 work; only the current request's completion may clear its dirty flag.
+does not complete the current request. Stage 2.6.1 adds browser navigation and
+dirty flags; only the current request's completion may clear its dirty flag.
+
+## Browser owner/request verification (Issue #52)
+
+`GET /api/recommendations/resolve` returns `{ ownerId, resolution }`, using the
+same status variants as POST but omitting `recommendation.response` for ready
+results. It reuses `findCurrentRecommendationState()` and the existing resolver
+RPC with `p_load_content: false`. It verifies session claims, rejects foreign-owner
+RPC envelopes, applies the same origin/error rules, and returns `Cache-Control:
+no-store`. It accepts no owner/request overrides. Like the existing status helper,
+it may assign an initial request pointer, but does not touch LRU, reserve tokens,
+create an Auth identity or start generation. POST's response contract is unchanged.
+
+The browser validates a POST result, then obtains this fresh owner/current-request
+proof before committing recommendation state. A newer current request keeps its
+own server classification; an older completed POST result cannot clear it. Owner
+changes or lost sessions invalidate outstanding observations and remove the previous
+owner's active state. Auth SDK events are invalidation hints, never proof of ownership.
+
+`RecommendationRequestSession` owns the active state in memory across route changes.
+Local storage retains the existing six status/identity fields as a best-effort cache;
+cached completion is never accepted without server verification. Memory is updated
+before persistence, so blocked writes cannot turn a confirmed profile save into a
+save failure or lose the current visit's state. Malformed/missing records cause server
+resolution, not generation. Lookup failures remain unresolved and expose retry.
+Internal observation/save epochs discard stale responses; they are not server request
+IDs and do not compare or duplicate survey JSON.
+
+The future generation integration can capture a current request scope and apply
+in-progress, generation-failed or allowance-exhausted outcomes without clearing dirty
+state. Completion additionally requires matching current owner/request/result proof.
+This state contract has unit coverage; no generation HTTP adapter or detailed quota
+UI is exposed here. Full storage-event synchronisation and eviction recovery remain
+Stage 2.6.3.
 
 ## Legacy #46 generation preparation
 
@@ -112,12 +146,19 @@ The transition guard permits:
 - Generation-required/failed → in-progress with a new work UUID, for the current
   Form request only. A completed request can restart after payload eviction or
   an incompatible version change. An existing in-progress attempt cannot be replaced.
-- In-progress → completed or failed for the same work UUID and versions. A result
+- In-progress → completed, failed or cancelled for the same work UUID and versions. A result
   must belong to the request's owner, have been created at or after the request began,
   and cannot also be linked to another request. Work UUIDs are unique too.
 - Identical repeated updates, and result unlinking on eviction. Identity, owner
   and creation time stay immutable. Late completion of an older request belongs
   to that request and never changes the current Form pointer.
+
+Stage 2.6.3 extends the latest save-blocking migration with durable cancellation.
+Resolution returns `cancelled` before checking generation versions. Admission
+requires an explicit retry targeting that cancelled work ID, verifies the current
+Form request and assigns new work only after quota permits it. Unchanged saves and
+startup cleanup preserve cancellation. Genuine failed work still resolves as
+`generation-required`; its existing retry policy is unchanged.
 
 These grants record already admitted work; they do not claim generation or reserve
 tokens. Stage 2.5.3 must recheck/claim work and reserve tokens atomically, using the
@@ -131,6 +172,8 @@ prompt-context selection/handoff remains implemented as legacy code.
 
 ```sh
 npm test -- tests/unit/recommendation-resolution.test.ts tests/unit/recommendation-read.test.ts
+npm test -- tests/unit/recommendation-request-state.test.ts tests/unit/recommendation-request-session.test.ts
+npm run test:auth -- tests/auth-e2e/handoff.spec.ts tests/auth-e2e/request-recovery.spec.ts
 node --test --experimental-test-isolation=none tests/database/recommendation-request.test.mjs
 node --test tests/database/recommendation-request-concurrency.test.mjs
 ```

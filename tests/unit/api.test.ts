@@ -121,6 +121,17 @@ describe("POST /api/trips", () => {
         "We couldn’t save your profile right now. Your draft is safe in this browser. Please try again in a moment.",
     });
   });
+  it("returns an uncached 409 when generation blocks saving", async () => {
+    submission.submitTravelProfile.mockResolvedValue({ kind: "generation-in-progress" });
+    const response = await POST(request());
+    expect(response.status).toBe(409);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.json()).toEqual({
+      code: "GENERATION_IN_PROGRESS",
+      message:
+        "Recommendations are still being generated. Please wait for them to finish before saving. Your draft is still here.",
+    });
+  });
   it.each([
     { kind: "unauthenticated" as const, status: 401, code: "AUTH_REQUIRED" },
     { kind: "auth-unavailable" as const, status: 503, code: "AUTH_UNAVAILABLE" },

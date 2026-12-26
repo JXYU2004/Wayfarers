@@ -3,7 +3,7 @@ import { confirmedProfile, sessionId, userId } from "../fixtures";
 import example from "../../docs/stage-2/recommendation-example.json";
 import {
   admitRecommendationGeneration,
-  clearInterruptedRecommendationWork,
+  cancelRecommendationGeneration,
   finalizeRecommendationGeneration,
   refundRecommendationTokens,
 } from "@/modules/recommendations/generation-storage";
@@ -60,6 +60,57 @@ it("admits only for the verified owner with fixed server versions and private cr
     p_prompt_version: 1,
     p_response_version: 1,
   });
+});
+
+it.each([true, false])(
+  "cancellation returns SQL's %s result for the verified owner without refunds",
+  async (cancelled) => {
+    const retry = vi.fn().mockResolvedValue({ data: cancelled, error: null });
+    mocks.rpc.mockReturnValue({ retry });
+    expect(await cancelRecommendationGeneration({ requestId, workId: sessionId })).toEqual({
+      kind: cancelled ? "cancelled" : "not-cancelled",
+      ownerId: userId,
+      requestId,
+      workId: sessionId,
+    });
+    expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("cancel_recommendation_generation", {
+      p_user_id: userId,
+      p_request_id: requestId,
+      p_work_id: sessionId,
+    });
+    expect(retry).toHaveBeenCalledExactlyOnceWith(false);
+  },
+);
+
+it("passes the explicit cancelled-work retry target without trusting a caller-supplied owner", async () => {
+  const cancelled = { kind: "cancelled", requestId, workId: sessionId };
+  mocks.rpc.mockResolvedValue({ data: cancelled, error: null });
+  expect(await admitRecommendationGeneration(requestId, 4996, sessionId)).toEqual(cancelled);
+  expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("admit_recommendation_generation", {
+    p_user_id: userId,
+    p_request_id: requestId,
+    p_reserved_tokens: 4996,
+    p_prompt_version: 1,
+    p_response_version: 1,
+    p_retry_work_id: sessionId,
+  });
+});
+
+it("does not cancel without verified authentication, and keeps malformed/failed SQL replies private", async () => {
+  mocks.claims.mockResolvedValueOnce({ data: null, error: null });
+  expect(await cancelRecommendationGeneration({ requestId, workId: sessionId })).toEqual({
+    kind: "unauthenticated",
+  });
+  expect(mocks.rpc).not.toHaveBeenCalled();
+  for (const reply of [
+    { data: "true", error: null },
+    { data: null, error: { message: "private" } },
+  ]) {
+    mocks.rpc.mockReturnValue({ retry: vi.fn().mockResolvedValue(reply) });
+    expect(await cancelRecommendationGeneration({ requestId, workId: sessionId })).toEqual({
+      kind: "storage-failed",
+    });
+  }
 });
 
 it.each([
@@ -126,23 +177,12 @@ it("validates completed content and keeps storage errors private", async () => {
   ).rejects.toThrow();
 });
 
-it("cleans interrupted work before startup finishes without requiring a visitor session", async () => {
+it("starting another instance seeds countries without changing generation state", async () => {
   vi.stubEnv("NEXT_RUNTIME", "nodejs");
-  mocks.rpc.mockResolvedValue({ data: 2, error: null });
+  mocks.rpc.mockRejectedValue(new Error("Generation state must not be touched at startup"));
   await register();
-  expect(mocks.seed).toHaveBeenCalledOnce();
-  expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("clear_interrupted_recommendation_work");
-  expect(mocks.session).not.toHaveBeenCalled();
-});
-
-it("does not silently start a configured server when cleanup fails", async () => {
-  vi.stubEnv("NEXT_RUNTIME", "nodejs");
-  mocks.rpc.mockResolvedValue({ error: { message: "unavailable" } });
-  await expect(register()).rejects.toThrow("Interrupted recommendation cleanup failed");
-});
-
-it("skips startup cleanup when generation has no private credentials", async () => {
-  vi.stubEnv("SUPABASE_SECRET_KEY", "");
-  await clearInterruptedRecommendationWork();
+  await register();
+  expect(mocks.seed).toHaveBeenCalledTimes(2);
   expect(mocks.rpc).not.toHaveBeenCalled();
+  expect(mocks.session).not.toHaveBeenCalled();
 });

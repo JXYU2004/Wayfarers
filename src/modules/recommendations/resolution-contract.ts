@@ -9,6 +9,7 @@ const unresolved = [
   z.strictObject({ kind: z.literal("missing-profile") }),
   z.strictObject({ kind: z.literal("generation-required"), requestId: z.uuid() }),
   z.strictObject({ kind: z.literal("in-progress"), requestId: z.uuid(), workId: z.uuid() }),
+  z.strictObject({ kind: z.literal("cancelled"), requestId: z.uuid(), workId: z.uuid() }),
 ] as const;
 
 export const recommendationStatusSchema = z.discriminatedUnion("kind", [
@@ -30,6 +31,11 @@ export const recommendationResolutionSchema = z.discriminatedUnion("kind", [
 ]);
 
 export type RecommendationStatus = z.infer<typeof recommendationStatusSchema>;
+export const ownedRecommendationStatusSchema = z.strictObject({
+  ownerId: z.uuid(),
+  resolution: recommendationStatusSchema,
+});
+export type OwnedRecommendationStatus = z.infer<typeof ownedRecommendationStatusSchema>;
 export type RecommendationResolution = z.infer<typeof recommendationResolutionSchema>;
 export type RecommendationResolutionResult<T> =
   | { kind: "resolved"; resolution: T }

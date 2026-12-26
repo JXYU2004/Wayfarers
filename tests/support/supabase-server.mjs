@@ -2,6 +2,7 @@
 // No production credentials or external network requests are used.
 import http from "node:http";
 import { generateKeyPairSync, randomUUID, sign, verify } from "node:crypto";
+import recommendationExample from "../../docs/stage-2/recommendation-example.json" with { type: "json" };
 
 const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const jwk = { ...publicKey.export({ format: "jwk" }), kid: "test-key", alg: "RS256", use: "sig" };
@@ -15,6 +16,11 @@ let refreshes = 0;
 let signupFailure = false;
 let readFailure = false;
 let userFailure = false;
+let userUnavailable = false;
+let recommendationFailure = false;
+let recommendations = [];
+let rpcCalls = [];
+const resolutions = new Map();
 
 function session(user, lifetime = 3600) {
   const now = Math.floor(Date.now() / 1000);
@@ -102,9 +108,24 @@ const server = http.createServer(async (request, response) => {
     signupFailure = false;
     readFailure = false;
     userFailure = false;
+    userUnavailable = false;
+    recommendationFailure = false;
+    recommendations = [];
+    rpcCalls = [];
+    resolutions.clear();
     return send(200, {});
   }
-  if (url.pathname === "/__test/state") return send(200, { forms, users, attempts, refreshes });
+  if (url.pathname === "/__test/state")
+    return send(200, { forms, users, attempts, refreshes, recommendations, rpcCalls });
+  if (url.pathname === "/__test/recommendations") {
+    recommendations = body.recommendations;
+    return send(200, {});
+  }
+  if (url.pathname === "/__test/resolution") {
+    // Explicit server classifications for handoff tests; no browser JSON comparison.
+    resolutions.set(body.ownerId, body.resolution);
+    return send(200, {});
+  }
   if (url.pathname === "/__test/expired-session") {
     const user = users.find((u) => u.id === identity(request));
     return user ? send(200, session(user, -3600)) : send(401, { code: "bad_jwt" });
@@ -113,6 +134,8 @@ const server = http.createServer(async (request, response) => {
     if (body.signup !== undefined) signupFailure = body.signup;
     if (body.read !== undefined) readFailure = body.read;
     if (body.user !== undefined) userFailure = body.user;
+    if (body.userUnavailable !== undefined) userUnavailable = body.userUnavailable;
+    if (body.recommendations !== undefined) recommendationFailure = body.recommendations;
     return send(200, {});
   }
   if (url.pathname.endsWith("/.well-known/jwks.json")) return send(200, { keys: [jwk] });
@@ -143,6 +166,8 @@ const server = http.createServer(async (request, response) => {
   }
   if (url.pathname === "/auth/v1/logout") return send(204, null);
   if (url.pathname === "/auth/v1/user") {
+    if (userUnavailable)
+      return send(503, { code: "unexpected_failure", msg: "Temporarily unavailable" });
     if (userFailure)
       return send(401, {
         code: "user_not_found",
@@ -151,6 +176,69 @@ const server = http.createServer(async (request, response) => {
       });
     const user = users.find((u) => u.id === identity(request));
     return user ? send(200, user) : send(401, { code: "bad_jwt", msg: "Invalid token" });
+  }
+  // Non-touching owner reads for the collection library. Legacy protocol scenarios
+  // omit snapshot countries, so their synthetic rows have a fixed fixture value.
+  if (url.pathname === "/rest/v1/recommendation" && request.method === "GET") {
+    const userId = identity(request);
+    if (!userId) return send(401, { code: "42501" });
+    if (recommendationFailure) return send(503, { message: "Simulated recommendation failure" });
+    return send(
+      200,
+      recommendations
+        .filter((row) => row.user_id === userId)
+        .sort((a, b) => b.created_at.localeCompare(a.created_at) || a.id.localeCompare(b.id))
+        .slice(0, 3)
+        .map((row) => ({
+          user_id: row.user_id,
+          id: row.id,
+          created_at: row.created_at,
+          trip_name: row.trip_name,
+          destinations: row.destinations ?? ["Japan"],
+        })),
+    );
+  }
+  if (url.pathname === "/rest/v1/saved_places" && request.method === "GET") {
+    if (!identity(request)) return send(401, { code: "42501" });
+    return send(200, []);
+  }
+  if (url.pathname.startsWith("/rest/v1/rpc/"))
+    rpcCalls.push({ name: url.pathname.split("/").at(-1), params: body });
+  if (url.pathname === "/rest/v1/rpc/resolve_my_recommendation") {
+    const userId = identity(request);
+    if (!userId) return send(401, { code: "42501" });
+    if (!forms.some((form) => form.user_id === userId))
+      return send(200, { ownerId: userId, resolution: { kind: "missing-profile" } });
+    if (!resolutions.has(userId))
+      resolutions.set(userId, { kind: "generation-required", requestId: randomUUID() });
+    const resolution = resolutions.get(userId);
+    if (resolution.kind === "ready" && !body.p_load_content) {
+      const { id, createdAt, tripName } = resolution.recommendation;
+      return send(200, {
+        ownerId: userId,
+        resolution: { ...resolution, recommendation: { id, createdAt, tripName } },
+      });
+    }
+    return send(200, { ownerId: userId, resolution });
+  }
+  if (url.pathname === "/rest/v1/rpc/read_my_latest_recommendation") {
+    const userId = identity(request);
+    if (!userId) return send(401, { code: "42501" });
+    if (recommendationFailure) return send(503, { message: "Simulated recommendation failure" });
+    const latest = recommendations
+      .filter((row) => row.user_id === userId)
+      .sort((a, b) => b.created_at.localeCompare(a.created_at) || a.id.localeCompare(b.id))[0];
+    if (!latest) return send(200, null);
+    if (body.p_load_content) latest.last_accessed_at = new Date().toISOString();
+    return send(200, {
+      ownerId: userId,
+      recommendation: {
+        id: latest.id,
+        createdAt: latest.created_at,
+        tripName: latest.trip_name,
+        ...(body.p_load_content ? { response: latest.response ?? recommendationExample } : {}),
+      },
+    });
   }
   if (url.pathname === "/rest/v1/form" && request.method === "GET") {
     const userId = identity(request);
@@ -169,6 +257,17 @@ const server = http.createServer(async (request, response) => {
     if (!userId) return send(401, { code: "42501" });
     if (readFailure) return send(503, { message: "Simulated private read failure" });
     return send(200, forms.find((form) => form.user_id === userId) ?? null);
+  }
+  if (url.pathname === "/rest/v1/rpc/load_my_form_for_preparation") {
+    const userId = identity(request);
+    if (!userId) return send(401, { code: "42501" });
+    if (readFailure) return send(503, { message: "Simulated private read failure" });
+    if (!body.p_expected_request_id) return send(400, { code: "22023" });
+    const form = forms.find((row) => row.user_id === userId);
+    if (!form) return send(200, null);
+    if (resolutions.get(userId)?.requestId !== body.p_expected_request_id)
+      return send(409, { code: "40001" });
+    return send(200, form);
   }
   if (url.pathname === "/rest/v1/rpc/insert_or_update_form") {
     const userId = identity(request);

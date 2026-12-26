@@ -1,5 +1,98 @@
 # Stage 2 Vercel deployment readiness audit
 
+## Generation expiry implementation (#59, 26 December 2026)
+
+The current application no longer runs generation cleanup on instance startup.
+`20261226000000_recommendation_generation_expiry.sql` adds a 240-second database
+attempt deadline and owner-scoped recovery in existing status/save/generation
+operations. Stage 2 has not been deployed; the old startup RPC is removed without
+legacy-attempt backfill. Healthy overlapping
+instances can finish their own work; abandoned attempts become recoverable after
+expiry. The accepted no-replay refund policy remains unchanged.
+
+See [generation expiry](../database/recommendation-storage.md#generation-expiry-59)
+for first-release migration ordering, concurrency and accounting behavior.
+The [current local verification record](local-supabase.md#issue-59-expiry-verification--26-december-2026) distinguishes the passing unit/database/browser/build checks from unavailable real Supabase evidence. The implementation and unit/offline/native/browser-fixture checks belong to #59. Real local Supabase integration verification has moved to #62, alongside hosted project settings,
+migration definitions/application, Auth/RLS, shared rate limiting, effective
+execution limits, deployment identity and smoke checks belong to
+[#62](https://github.com/JXYU2004/Wayfarers/issues/62). They have not been verified or
+changed by this implementation. The former single-instance limitation below is
+preserved as historical evidence; it describes the pre-expiry implementation.
+
+## Current Stage 2.6.3 review (#59)
+
+Reviewed on 20 December 2026 on `stage-2.6`, implementation commit
+`0dab993c0338f939f5691c37a69103a06a1bc683` plus the #59 tests, configuration and docs included here.
+Status: **LOCAL PASS WITH LIMITATIONS; HOSTED RELEASE BLOCKED** pending the
+confirmations below. The 5 December audit is preserved as history; its sample UI,
+configuration, branch and release instructions do not describe the current app.
+
+Exact commands, versions and results are in the
+[local verification record](local-supabase.md#final-local-checks-59-step-4):
+575 unit, 127 Auth/API browser, 92 responsive browser, 237 offline database,
+19 native concurrency and 12 real-Supabase cases passed. Four existing
+desktop-only sweeps were skipped on tablet/mobile. Static checks and the local
+production build passed. Browser protocol fixtures, mocked Gemini and actual
+Supabase evidence are distinguished in that record; no live model call was made.
+
+| Requirement          | Verified locally                                                                                                                                                                                                   | Remaining hosted release gate                                                                                                                                                                                                            |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Source/build/runtime | Next.js 16.4.6 builds with Node.js 24.15.0; the generation route uses `nodejs`.                                                                                                                                    | Confirm intended Vercel project, release branch, exact deployed commit, Node runtime and environment scopes. No deployment identity was verified.                                                                                        |
+| Migration chain      | All 18 repository migrations through `20261218000000`; cancellation-aware functions/constraints/grants checked.                                                                                                    | Verify the intended database has the final definitions as well as migration history. The latest migration was edited in place, so its recorded version alone does not prove its final body was applied. No hosted migration was applied. |
+| Ownership/Auth       | Real local Auth, owner isolation/RLS and denied browser access to trusted RPCs passed. Anonymous sign-ins are enabled locally.                                                                                     | Verify anonymous Auth, correct project configuration, RLS and service-only RPC grants in the hosted database; local evidence does not establish hosted policy state.                                                                     |
+| Public settings      | Presence-only inspection found a loopback Supabase URL and publishable key.                                                                                                                                        | Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` for the intended hosted project before building.                                                                                                               |
+| Private settings     | Gemini key/model are present locally, without validating values or calling the provider. The local env file has no private Supabase key; integration runs supplied the local stack's key only to the test process. | Verify private `SUPABASE_SECRET_KEY` or legacy `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY` and `GEMINI_MODEL` in the correct hosted scopes. Presence is not proof of valid credentials/model access.                                   |
+| Save limiter         | Development defaults to memory. Redis URL/token are absent locally.                                                                                                                                                | Confirm `SAVE_RATE_LIMIT_STORE` and its configuration. Production defaults to Redis, requiring `SAVE_RATE_LIMIT_REDIS_URL` and `SAVE_RATE_LIMIT_REDIS_TOKEN`; explicit memory mode requires the agreed single persistent process.        |
+| Duration/proxy       | Code declares a 180-second route, 195-second browser deadline and separate 60-second count/generate deadlines.                                                                                                     | Verify the deployed function accepts 180 seconds and intermediaries permit the 195-second response budget. Code declarations and local builds do not verify those deployed limits.                                                       |
+| Startup topology     | Existing startup cleanup marks all in-progress requests failed without refunds.                                                                                                                                    | Confirm the previous process stops before a replacement starts and no other instance has active work. Normal autoscaling does not establish this guarantee; see below.                                                                   |
+| Refund handling      | Only winning finalization attempts the separate refund; ambiguous refunds are not retried.                                                                                                                         | Preserve this accepted no-replay policy. Unknown/interrupted usage and cancellation retain their charge; the refund RPC is not independently idempotent.                                                                                 |
+| Deployment/smoke     | Local production compilation passed with external configuration blanked for that process.                                                                                                                          | Actual preview/production deployment and a non-paid smoke check with deployment ID/source commit remain outstanding and require separate authorization.                                                                                  |
+
+### Startup compatibility gate
+
+[`src/instrumentation.ts`](../../src/instrumentation.ts) invokes cleanup whenever
+a Node.js server instance starts. The existing SQL updates **all** in-progress
+requests, without identifying which process owns them. If instance A is generating
+and instance B starts, B can mark A's live work failed; A's eventual finalization
+then cannot save that result. The reservation stays charged.
+
+[Next.js documents `register()`](https://nextjs.org/docs/app/guides/instrumentation)
+as running once **per server instance** before it accepts traffic, not once per deployment. Vercel Functions
+[scale with demand](https://vercel.com/docs/functions/limitations), and
+[Fluid compute](https://vercel.com/docs/fluid-compute) does not promise a single
+persistent application process. A single region does not establish that process
+guarantee. Until compatible hosting is demonstrated, automatic generation on
+that topology remains a release blocker requiring a separately scoped decision.
+No startup, quota or refund redesign is included in this review.
+
+Vercel's current [duration documentation](https://vercel.com/docs/functions/configuring-functions/duration)
+supports the App Router `maxDuration` export and describes Fluid limits above
+180 seconds. That establishes platform capability, not this project's effective
+settings or an external proxy's idle timeout.
+
+The accepted accounting behavior remains as documented in
+[the refund tradeoff](../stage-2/token-allowance.md#accepted-refund-tradeoff-and-possible-improvement):
+finalization and refund are separate transactions; lost refund acknowledgements
+must not be replayed, and unused allowance can remain charged after a crash or
+failed refund. No reconciliation job or durable refund marker is assumed.
+
+### Access and release status
+
+This checkout has no `.vercel/project.json`, no Vercel CLI on PATH, no
+`VERCEL_TOKEN` in the loaded local configuration and no available authenticated
+Vercel connector. Hosted settings, database contents, effective function duration
+and deployment commit were therefore not inspected. Only configuration presence
+and the loopback/non-loopback classification were reported; no secret values were
+printed or changed.
+
+The verification and readiness record completes #59's scope with these explicit
+release gates. Production sign-off and deployment remain separate. No branch/PR creation, push, merge,
+deployment, hosted test write or hosted migration was performed. An authorized
+project member must resolve the topology gate and verify the remaining hosted
+configuration before a separately authorized deployment/smoke check is accepted.
+
+## Historical audit — 5 December 2026
+
 Audit date: 5 December 2026 (Asia/Singapore). Target: <https://wayfarersai.vercel.app/>. This is a point-in-time audit; inspect the latest deployment before releasing.
 
 ## A. Repository status
