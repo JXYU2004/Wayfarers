@@ -148,6 +148,15 @@ describe("single owner profile retrieval", () => {
 });
 
 describe("single owner profile saving", () => {
+  it("distinguishes the database generation block from other storage failures", async () => {
+    database(null, { code: "WF001", message: "Recommendation generation is in progress" });
+    expect(await submitTravelProfile({ profile: validProfile() })).toEqual({
+      kind: "generation-in-progress",
+    });
+    expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("insert_or_update_form", {
+      p_json: validProfile(),
+    });
+  });
   it("counts failed writes and stops throttled requests before persistence", async () => {
     database(null, { code: "write_failed" });
     expect(await submitTravelProfile({ profile: validProfile() })).toEqual({

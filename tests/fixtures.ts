@@ -26,6 +26,7 @@ export function unfinishedDraft(
   ownerId: string | null = null,
   baseline: Omit<SavedProfile, "answers"> | null = null,
   step = 4,
+  furthestStep = step,
 ) {
   return {
     version: 2 as const,
@@ -37,5 +38,6 @@ export function unfinishedDraft(
     baseline,
     profile,
     step,
+    furthestStep,
   };
 }

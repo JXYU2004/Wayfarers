@@ -2,7 +2,7 @@
 begin;
 lock table public.form, public.trip, public.location, public.destination in access exclusive mode;
 
--- Fixed ISO 3166-1-based snapshot; see docs/countries.md for provenance.
+-- Fixed ISO 3166-1-based snapshot; see docs/database/countries.md for provenance.
 create function wayfarers_private.country_names()
 returns table(country text)
 language sql immutable set search_path = pg_catalog, pg_temp as $$

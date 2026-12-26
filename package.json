@@ -11,8 +11,10 @@
     "format": "prettier --write src tests *.ts *.mjs *.json README.md",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:db": "node --test --test-concurrency=1 tests/database/countries.test.mjs tests/database/form-schema.test.mjs tests/database/form-factories.test.mjs tests/database/form-components.test.mjs tests/database/profile-retention.test.mjs",
-    "test:db:concurrency": "node --test tests/database/form-concurrency.test.mjs",
+    "ai:test": "node --conditions=react-server --import tsx scripts/ai-test.ts",
+    "test:db": "node --test --test-concurrency=1 tests/database/countries.test.mjs tests/database/form-schema.test.mjs tests/database/form-factories.test.mjs tests/database/form-components.test.mjs tests/database/profile-retention.test.mjs tests/database/ai-token-quota.test.mjs tests/database/recommendation-storage.test.mjs tests/database/trip-name-uniqueness.test.mjs tests/database/recommendation-read.test.mjs tests/database/recommendation-request.test.mjs tests/database/recommendation-generation.test.mjs tests/database/recommendation-integration.test.mjs tests/database/bookmark-occurrences.test.mjs",
+    "test:db:concurrency": "node --test tests/database/form-concurrency.test.mjs tests/database/recommendation-read-concurrency.test.mjs tests/database/recommendation-request-concurrency.test.mjs tests/database/recommendation-generation-concurrency.test.mjs",
+    "test:db:quota": "node --test --experimental-test-isolation=none tests/database/ai-token-quota.test.mjs",
     "test:e2e": "playwright test",
     "test:auth": "playwright test --config playwright.auth.config.ts",
     "test:integration": "playwright test --config playwright.integration.config.ts",
@@ -26,6 +28,7 @@
   },
   "dependencies": {
     "@fontsource/dm-sans": "^5.3.0",
+    "@google/genai": "3.7.0",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.120.0",
     "lucide-react": "^1.84.0",
@@ -46,6 +49,7 @@
     "eslint-config-next": "^16.4.6",
     "prettier": "^3.10.1",
     "tailwindcss": "^4.3.5",
+    "tsx": "4.23.15",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2"
   }

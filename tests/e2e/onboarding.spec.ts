@@ -23,6 +23,42 @@ async function noOverflow(page: Page) {
   );
 }
 
+test("draft headers retain unlocked sections after going back and refreshing", async ({ page }) => {
+  await start(page);
+  const trip = page.getByRole("button", { name: "Step 1: Trip", exact: true });
+  const interests = page.getByRole("button", { name: "Step 2: Interests", exact: true });
+  const style = page.getByRole("button", { name: "Step 3: Style", exact: true });
+  const preferences = page.getByRole("button", { name: "Step 4: Preferences", exact: true });
+  await expect(trip).toBeEnabled();
+  for (const header of [interests, style, preferences]) await expect(header).toBeDisabled();
+  await fillTrip(page);
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.getByRole("button", { name: "Nature lover", exact: true }).click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Travel style", exact: true })).toBeVisible();
+  await trip.click();
+  await expect(style).toBeEnabled();
+  await expect(preferences).toBeDisabled();
+  await style.click();
+  await expect(page.getByRole("heading", { name: "Travel style", exact: true })).toBeVisible();
+  await trip.click();
+  await page.locator("#startingLocation").fill("");
+  await expect
+    .poll(() => latestDraft(page).then((draft) => [draft?.step, draft?.furthestStep]))
+    .toEqual([0, 2]);
+  await expect
+    .poll(() => latestDraft(page).then((draft) => draft?.profile.startingLocation))
+    .toBe("");
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Trip details", exact: true })).toBeVisible();
+  await expect(page.locator("#startingLocation")).toHaveValue("");
+  await expect(interests).toBeEnabled();
+  await expect(style).toBeEnabled();
+  await expect(preferences).toBeDisabled();
+  await style.click();
+  await expect(page.getByRole("heading", { name: "Travel style", exact: true })).toBeVisible();
+});
+
 test("country dropdown filters below the input and supports selection and keyboard controls", async ({
   page,
 }) => {
@@ -71,9 +107,7 @@ test("Tab accepts the first country suggestion or highlighted option without tra
   await input.fill("aus");
   await expect(list.getByRole("option")).toHaveText(["Australia", "Austria"]);
   await input.press("Tab");
-  await expect(
-    page.getByRole("button", { name: "Remove Australia", exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Remove Australia", exact: true })).toBeVisible();
   await expect(input).not.toBeFocused();
   await expect(input).toHaveValue("");
   await expect(list).toBeHidden();
@@ -367,6 +401,8 @@ test("throttled save retains drafts across refresh, then retries with duplicate 
   await page.unroute("**/api/trips");
   let requests = 0;
   await page.route("**/api/trips", async (route) => {
+    if (route.request().method() === "GET")
+      return route.fulfill({ json: { profile: confirmedProfile() } });
     requests++;
     expect(route.request().postDataJSON()).toEqual({
       profile: validProfile(),
@@ -382,26 +418,46 @@ test("throttled save retains drafts across refresh, then retries with duplicate 
   });
   await page.getByRole("button", { name: "Save travel profile", exact: true }).dblclick();
   await expect(page.getByRole("button", { name: "Saving profile…", exact: true })).toBeDisabled();
-  await expect(page.getByRole("heading", { name: "Your travel profile is ready." })).toBeVisible();
+  await expect(page).toHaveURL(/\/recommendations$/);
   expect(requests).toBe(1);
-  await expect(
-    page
-      .getByText(
-        "Your profile is saved in this browser. Clearing site data may delete your saved profile.",
-        { exact: true },
-      )
-      .first(),
-  ).toBeVisible();
+  await expect(page.getByText("Your trip has been saved as Spring holiday.")).toBeVisible();
   expect(await storedDrafts(page)).toEqual([]);
   await noOverflow(page);
   await page.screenshot({
     path: `test-results/${testInfo.project.name}-success.png`,
     fullPage: true,
   });
-  await page.getByRole("button", { name: "Reset answers", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Trip details" })).toBeVisible();
-  await expect(page.locator("#startingLocation")).toHaveValue("");
+  await expect(
+    page.getByRole("link", { name: "Wayfarers trip preferences", exact: true }),
+  ).toHaveAttribute("href", "/?edit=preferences");
 });
+
+for (const dismissal of ["automatic", "manual"] as const) {
+  test(`saved trip notification uses the confirmed name and supports ${dismissal} dismissal`, async ({
+    page,
+  }) => {
+    const answers = { ...validProfile(), tripName: "Spring holiday (2)" };
+    await page.addInitScript(
+      ({ prefix, draft }) => localStorage.setItem(prefix + draft.revision, JSON.stringify(draft)),
+      { prefix: DRAFT_PREFIX, draft: unfinishedDraft() },
+    );
+    await page.route("**/api/trips", (route) =>
+      route.fulfill({
+        json: { profile: confirmedProfile(answers) },
+      }),
+    );
+    await page.goto("/");
+    await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
+    const notice = page.getByRole("status").filter({ hasText: "Your trip has been saved as" });
+    await expect(notice).toHaveText("Your trip has been saved as Spring holiday (2).");
+    await expect(notice.locator("em")).toHaveText(answers.tripName);
+    expect(await storedDrafts(page)).toEqual([]);
+    await noOverflow(page);
+    const close = page.getByRole("button", { name: "Dismiss saved trip notification" });
+    if (dismissal === "manual") await close.click();
+    await expect(close).toBeHidden({ timeout: 7_000 });
+  });
+}
 
 test("responsive layouts, keyboard controls and explanatory dialog", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop", "Widths are covered once across projects.");

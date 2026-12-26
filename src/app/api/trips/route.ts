@@ -118,6 +118,15 @@ export async function POST(request: NextRequest) {
       );
     case "saved":
       return NextResponse.json({ profile: result.profile }, { status: 200, headers });
+    case "generation-in-progress":
+      return NextResponse.json(
+        {
+          code: "GENERATION_IN_PROGRESS",
+          message:
+            "Recommendations are still being generated. Please wait for them to finish before saving. Your draft is still here.",
+        },
+        { status: 409, headers },
+      );
     case "unauthenticated":
       return NextResponse.json(
         {

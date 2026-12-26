@@ -2,7 +2,7 @@ import "server-only";
 import { createClient } from "@supabase/supabase-js";
 import { getSupabaseConfig } from "./supabase/config";
 
-// Only the fixed, argument-free catalogue initializer uses a privileged client.
+// The fixed, argument-free catalogue initializer uses a privileged client.
 // Normal questionnaire reads/writes continue to use the visitor's session.
 export async function seedCountries() {
   const config = getSupabaseConfig();

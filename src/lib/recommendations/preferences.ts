@@ -1,35 +1,28 @@
-import { persistedDraftSchema } from "@/modules/travel-profile/contract";
+import type { SavedProfile } from "@/modules/travel-profile/contract";
 import type { RecommendationPreferences } from "@/types/recommendations";
 import { stageOneCategoryMap } from "./categories";
 
-// Read-only integration with Onboarding.tsx. Never update or remove this draft.
-export const STAGE_ONE_DRAFT_KEY = "wayfarers:travel-profile:v1";
-
-// Isolated fallback for absent, incomplete, cleared or inaccessible Stage 1 drafts.
-export const samplePreferences: RecommendationPreferences = {
-  favourites: ["food", "nature", "culture"],
+// Missing preferences do not imply sample destinations or starred interests.
+export const unavailablePreferences: RecommendationPreferences = {
+  favourites: [],
+  scores: {},
   destinations: [],
-  source: "sample",
+  source: "unavailable",
 };
 
-export function readRecommendationPreferences(
-  storage: Pick<Storage, "getItem">,
-): RecommendationPreferences {
-  try {
-    const raw = storage.getItem(STAGE_ONE_DRAFT_KEY);
-    const result = raw ? persistedDraftSchema.safeParse(JSON.parse(raw)) : null;
-    if (!result?.success) return samplePreferences;
-
-    const { topInterests, destinations } = result.data.profile;
-    // Stars are independent of numerical scores. Array order is selection order,
-    // not an inferred ranking; Stage 1 does not offer an explicit ranking control.
-    const favourites = [...new Set(topInterests)].map((key) => stageOneCategoryMap[key]);
-    return {
-      favourites: favourites.length === 3 ? favourites : samplePreferences.favourites,
-      destinations,
-      source: favourites.length === 3 ? "draft" : "sample",
-    };
-  } catch {
-    return samplePreferences;
-  }
+export function preferencesFromSavedProfile(profile: SavedProfile): RecommendationPreferences {
+  const { topInterests, destinations, interests } = profile.answers;
+  // The caller validates the saved profile. Stars retain selection order,
+  // independently of numerical scores; Stage 1 has no separate ranking control.
+  return {
+    favourites: topInterests.map((key) => stageOneCategoryMap[key]),
+    scores: Object.fromEntries(
+      Object.entries(interests).map(([key, score]) => [
+        stageOneCategoryMap[key as keyof typeof interests],
+        score,
+      ]),
+    ),
+    destinations,
+    source: "saved",
+  };
 }

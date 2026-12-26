@@ -1,0 +1,68 @@
+{
+  "categories": {
+    "nature_and_scenery": [
+      {
+        "place_name": "Arashiyama Bamboo Grove, Kyoto",
+        "tags": ["nature", "scenery"],
+        "description": "Soaring bamboo stalks create a striking natural tunnel along the winding pathway.",
+        "personalised_reason": "Your high interest in nature and extensive walking preferences match this tranquil early morning hike."
+      }
+    ],
+    "food_and_drinks": [
+      {
+        "place_name": "Nishiki Market, Kyoto",
+        "tags": ["food", "market"],
+        "description": "Narrow alley lined with bustling stalls offering diverse local culinary treats.",
+        "personalised_reason": "Satisfies your focus on food with plenty of vegetarian options to discover along the bustling stalls."
+      }
+    ],
+    "culture_and_heritage": [
+      {
+        "place_name": "Kiyomizu-dera Temple, Kyoto",
+        "tags": ["culture", "historic"],
+        "description": "Ancient wooden temple complex perched dramatically on hillside supports overlooking trees.",
+        "personalised_reason": "Provides a rewarding morning cultural excursion that fits well into your packed daily sightseeing schedule."
+      }
+    ],
+    "attractions_and_sightseeing": [
+      {
+        "place_name": "Fushimi Inari Shrine, Kyoto",
+        "tags": ["sightseeing", "photography"],
+        "description": "Thousands of vibrant vermilion torii gates ascend the forested mountain slopes.",
+        "personalised_reason": "Combines your love for photography with an adventurous hike that rewards an early morning start."
+      }
+    ],
+    "adventure_and_activities": [
+      {
+        "place_name": "Mount Daimonji, Kyoto",
+        "tags": ["adventure", "hiking"],
+        "description": "Steep mountain trail leading up to a fantastic panoramic viewpoint over the city.",
+        "personalised_reason": "Matches your adventurous spirit and need for active days with an engaging, extended walking route."
+      }
+    ],
+    "shopping_and_entertainment": [
+      {
+        "place_name": "Kyoto Station Building",
+        "tags": ["shopping", "architecture"],
+        "description": "Massive futuristic transit hub featuring extensive multi-level shopping complexes and dining.",
+        "personalised_reason": "Conveniently located near your transit preferences, offering easy browsing and dining after an active day."
+      }
+    ],
+    "relaxation_and_leisure": [
+      {
+        "place_name": "Tetsugaku-no-Michi, Kyoto",
+        "tags": ["relaxation", "canal walk"],
+        "description": "Peaceful stone path following a cherry tree-lined canal for quiet contemplation.",
+        "personalised_reason": "Provides a gentle, restful break without slowing down your structured, activity-filled daily itinerary."
+      }
+    ],
+    "hidden_gems_and_local_experiences": [
+      {
+        "place_name": "Pontocho Alley, Kyoto",
+        "tags": ["local experience", "evening atmosphere"],
+        "description": "Narrow lantern-lit alleyway packed with traditional wooden dining establishments along the river.",
+        "personalised_reason": "Offers an atmospheric local dining experience suited for finding vegetarian meals after dark."
+      }
+    ]
+  }
+}

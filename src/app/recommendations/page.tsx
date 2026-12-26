@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { RecommendationExperience } from "@/components/recommendations/RecommendationExperience";
-import { mockRecommendations } from "@/lib/recommendations/mock-places";
+import { RecommendationCollectionProvider } from "@/components/recommendations/RecommendationCollectionProvider";
 
 export const metadata: Metadata = {
   title: "Discover places | Wayfarers",
@@ -9,5 +9,9 @@ export const metadata: Metadata = {
 };
 
 export default function RecommendationsPage() {
-  return <RecommendationExperience recommendations={mockRecommendations} />;
+  return (
+    <RecommendationCollectionProvider>
+      <RecommendationExperience />
+    </RecommendationCollectionProvider>
+  );
 }

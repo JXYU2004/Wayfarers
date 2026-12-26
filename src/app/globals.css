@@ -1180,6 +1180,57 @@ h2 {
     font-size: 12px;
   }
 }
+.trip-save-notice {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: max-content;
+  max-width: calc(100vw - 48px);
+  padding: 10px 16px;
+  border: 1px solid var(--forest-dark);
+  border-radius: 12px;
+  background: var(--forest);
+  color: var(--paper);
+  box-shadow: 0 6px 24px rgb(32 60 48 / 12%);
+  overflow-wrap: anywhere;
+  overflow: hidden;
+}
+.trip-save-notice::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: var(--paper);
+  opacity: 0.6;
+  transform-origin: left;
+  animation: trip-save-countdown 5s linear forwards;
+}
+@keyframes trip-save-countdown {
+  to {
+    transform: scaleX(0);
+  }
+}
+.trip-save-notice p {
+  margin: 0;
+  min-width: 0;
+}
+.trip-save-notice > svg {
+  flex-shrink: 0;
+}
+.trip-save-notice button {
+  display: flex;
+  flex-shrink: 0;
+  padding: 8px;
+  border: 0;
+  border-radius: 6px;
+  background: rgb(255 255 255 / 12%);
+  color: inherit;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

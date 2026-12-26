@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { z } from "zod";
 import { defaultProfile, steps } from "../travel-options";
 import { profileSchema, savedProfileSchema, stepSchemas, validationErrors } from "../contract";
@@ -20,6 +21,10 @@ import {
   type BrowserIdentityState,
 } from "@/lib/supabase/client";
 import { BrowserSessionLostError } from "@/lib/supabase/errors";
+import { tripPreferencesHref } from "@/lib/navigation";
+import { recommendationSummarySchema } from "@/modules/recommendations/read-contract";
+import { useRecommendationSession } from "@/components/recommendations/RecommendationRequestProvider";
+import { useTripSaveNotice } from "@/components/TripSaveNotice";
 
 import {
   baselineChanged,
@@ -46,6 +51,7 @@ const headings = [
 interface SurveyState {
   profile: TravelProfile;
   step: number;
+  furthestStep: number;
   ready: boolean;
 }
 
@@ -66,10 +72,35 @@ async function fetchSavedProfile(
   return loaded;
 }
 
-export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean }) {
+async function hasCompletedRecommendations(signal: AbortSignal): Promise<boolean> {
+  const response = await fetch("/api/recommendations/latest", { cache: "no-store", signal });
+  const data: unknown = await response.json().catch(() => null);
+  const failure = z.object({ code: z.string() }).safeParse(data);
+  if (failure.success && failure.data.code === "AUTH_REQUIRED") throw new BrowserSessionLostError();
+  if (!response.ok)
+    throw new Error("We couldn’t check your saved recommendations. Please try again.");
+  const result = z
+    .object({ recommendation: recommendationSummarySchema.nullable() })
+    .safeParse(data);
+  if (!result.success)
+    throw new Error("We couldn’t confirm your saved recommendations. Please try again.");
+  return result.data.recommendation !== null;
+}
+
+export function Onboarding({
+  databaseConfigured,
+  explicitEdit,
+}: {
+  databaseConfigured: boolean;
+  explicitEdit: boolean;
+}) {
+  const router = useRouter();
+  const notifySavedTrip = useTripSaveNotice();
+  const recommendationSession = useRecommendationSession();
   const [survey, setSurvey] = useState<SurveyState>({
     profile: defaultProfile,
     step: 0,
+    furthestStep: 0,
     ready: false,
   });
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -97,7 +128,7 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
   const requestInFlight = useRef(false);
   const drafts = useRef(draftContext());
   const initialIdentity = useRef<BrowserIdentityState | null>(null);
-  const { profile, step } = survey;
+  const { profile, step, furthestStep } = survey;
 
   const persist = useCallback((draft: Draft) => {
     try {
@@ -118,6 +149,7 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
     setSurvey({
       profile: loaded?.answers ?? structuredClone(defaultProfile),
       step: loaded ? 4 : 0,
+      furthestStep: loaded ? 4 : 0,
       ready: true,
     });
     setDirty(false);
@@ -139,20 +171,40 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
       drafts.current.snapshotLoaded = false;
       setLoadError("");
       setLoadStatus("Opening your travel profile…");
+      setSessionLost(false);
       let awaitingChoice = false;
+      let entryDecisionResolved = explicitEdit || !databaseConfigured;
       try {
         let identity = databaseConfigured ? await inspectAnonymousSession() : "absent";
+        if (controller.signal.aborted) return;
         let ownerId: string | null = null;
         if (identity === "available") {
           try {
             ownerId = await getVerifiedOwnerId();
+            if (controller.signal.aborted) return;
+            if (!explicitEdit) {
+              const completed = await hasCompletedRecommendations(
+                AbortSignal.any([controller.signal, AbortSignal.timeout(20_000)]),
+              );
+              if (controller.signal.aborted) return;
+              if (completed) {
+                setLoadStatus("Opening your recommendations…");
+                router.replace("/recommendations");
+                return;
+              }
+            }
           } catch (error) {
-            if (error instanceof BrowserSessionLostError) identity = "lost";
-            else throw error;
+            if (!(error instanceof BrowserSessionLostError)) throw error;
+            identity = "lost";
+            ownerId = null;
           }
         }
         if (controller.signal.aborted) return;
+        entryDecisionResolved = true;
         initialIdentity.current = identity;
+        if (databaseConfigured && identity !== "available")
+          recommendationSession.verifyIdentity(null);
+        setSessionLost(identity === "lost");
         const context = drafts.current;
         if (context.active?.ownerId && ownerId && context.active.ownerId !== ownerId) {
           persist(context.active);
@@ -165,7 +217,12 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
           context.baseline = null;
           setSaved(null);
           setDirty(false);
-          setSurvey({ profile: structuredClone(defaultProfile), step: 0, ready: false });
+          setSurvey({
+            profile: structuredClone(defaultProfile),
+            step: 0,
+            furthestStep: 0,
+            ready: false,
+          });
         }
         let entries: StoredDraft[] = [];
         try {
@@ -203,6 +260,7 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
             setSurvey({
               profile: entry.draft.profile,
               step: draftStep(entry.draft.profile, entry.draft.step),
+              furthestStep: entry.draft.furthestStep,
               ready: false,
             });
             setDirty(true);
@@ -235,8 +293,10 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
       } catch (error) {
         if (controller.signal.aborted) return;
         setLoadStatus("");
-        if (error instanceof BrowserSessionLostError) initialIdentity.current = "lost";
-        else
+        if (error instanceof BrowserSessionLostError) {
+          initialIdentity.current = "lost";
+          setSessionLost(true);
+        } else
           setLoadError(
             error instanceof Error && error.name !== "TypeError" && error.name !== "TimeoutError"
               ? error.message
@@ -246,13 +306,23 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
         if (!controller.signal.aborted)
           setSurvey((current) => ({
             ...current,
-            ready: drafts.current.active?.origin !== "legacy" || awaitingChoice,
+            ready:
+              entryDecisionResolved &&
+              (drafts.current.active?.origin !== "legacy" || awaitingChoice),
           }));
       }
     }
     void openProfile();
     return () => controller.abort();
-  }, [databaseConfigured, loadAttempt, applySaved, persist]);
+  }, [
+    databaseConfigured,
+    explicitEdit,
+    loadAttempt,
+    applySaved,
+    persist,
+    router,
+    recommendationSession,
+  ]);
 
   useEffect(() => {
     if (recovery) choiceHeadingRef.current?.focus();
@@ -260,7 +330,7 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
 
   useEffect(() => {
     if (!survey.ready || !dirty || recovery) return;
-    const draft = prepareDraft(drafts.current, survey.profile, survey.step);
+    const draft = prepareDraft(drafts.current, survey.profile, survey.step, survey.furthestStep);
     drafts.current.active = draft;
     const timer = window.setTimeout(() => {
       if (drafts.current.active?.revision === draft.revision) persist(draft);
@@ -286,11 +356,17 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
         context,
         recovery.entry.draft.profile,
         draftStep(recovery.entry.draft.profile, recovery.entry.draft.step),
+        recovery.entry.draft.furthestStep,
       );
       context.active = draft;
       persist(draft);
       setSaved(recovery.saved);
-      setSurvey({ profile: draft.profile, step: draft.step, ready: true });
+      setSurvey({
+        profile: draft.profile,
+        step: draft.step,
+        furthestStep: draft.furthestStep,
+        ready: true,
+      });
       setDirty(true);
       setLoadStatus("Your unfinished answers have been resumed. Save when you’re ready.");
     }
@@ -314,7 +390,11 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
 
   function navigate(target: number) {
     if (requestInFlight.current || !survey.ready || recovery) return;
-    setSurvey((current) => ({ ...current, step: target }));
+    setSurvey((current) => ({
+      ...current,
+      step: target,
+      furthestStep: Math.max(current.furthestStep, target),
+    }));
     setErrors({});
     setSubmitError("");
     requestAnimationFrame(() => {
@@ -353,8 +433,9 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
     setLoadStatus("");
     setSubmitError("");
     const context = drafts.current;
-    context.active = prepareDraft(context, profile, step);
+    context.active = prepareDraft(context, profile, step, furthestStep);
     persist(context.active);
+    let savedIdentity: ReturnType<typeof recommendationSession.captureIdentity> = null;
     try {
       if (databaseConfigured) {
         const establishing = startFresh || initialIdentity.current === "absent";
@@ -364,7 +445,9 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
           throw new Error(
             "Please retry opening your profile before saving. Your draft is still here.",
           );
+        const identityVersion = recommendationSession.identityVersion();
         const ownerId = await getVerifiedOwnerId();
+        savedIdentity = recommendationSession.captureIdentity(ownerId, identityVersion);
         if (context.ownerId && context.ownerId !== ownerId && !startFresh)
           throw new Error(
             "Your browser identity changed. Retry opening your profile; your previous edits are kept on this device.",
@@ -373,7 +456,7 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
         if (establishing) {
           context.ownerId = ownerId;
           context.baseline = null;
-          context.active = prepareDraft(context, profile, step);
+          context.active = prepareDraft(context, profile, step, furthestStep);
           persist(context.active);
           context.snapshotLoaded = false;
           const snapshot = await fetchSavedProfile(ownerId, AbortSignal.timeout(20_000));
@@ -386,7 +469,7 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
           if (startFresh) setSaved(null);
         }
         context.ownerId = ownerId;
-        context.active = prepareDraft(context, profile, step);
+        context.active = prepareDraft(context, profile, step, furthestStep);
         persist(context.active);
       }
       const submitted = context.active;
@@ -415,17 +498,21 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
         setStorageAvailable(false);
       }
       setSaved(confirmed);
+      notifySavedTrip(confirmed.answers.tripName);
       setSessionLost(false);
       setLoadError("");
       if (context.active?.revision === submitted.revision) {
         context.active = null;
         context.stored = null;
         context.baseline = profileReference(confirmed);
-        setSurvey((current) => ({ ...current, profile: confirmed.answers }));
+        setSurvey((current) => ({ ...current, profile: confirmed.answers, furthestStep: 4 }));
         setDirty(false);
         setDraftStatus("Saved to your profile");
       }
-      requestAnimationFrame(() => headingRef.current?.focus());
+      // A successful save remains successful even if identity changed or storage failed.
+      if (!databaseConfigured) savedIdentity = recommendationSession.captureIdentity(confirmed.id);
+      recommendationSession.saved(confirmed.id, savedIdentity);
+      router.push("/recommendations");
     } catch (error) {
       const lost = error instanceof BrowserSessionLostError;
       if (lost) initialIdentity.current = "lost";
@@ -459,7 +546,12 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
 
   function resetAnswers() {
     if (requestInFlight.current || recovery) return;
-    setSurvey((current) => ({ ...current, profile: structuredClone(defaultProfile), step: 0 }));
+    setSurvey((current) => ({
+      ...current,
+      profile: structuredClone(defaultProfile),
+      step: 0,
+      furthestStep: 0,
+    }));
     setDirty(true);
     setLoadStatus("");
     setDraftStatus("Saving your draft…");
@@ -478,7 +570,7 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
       </a>
       <div className="app-panel">
         <header className="site-header">
-          <Link href="/" className="brand" aria-label="Wayfarers home">
+          <Link href={tripPreferencesHref} className="brand" aria-label="Wayfarers home">
             <BrandMark />
             <span>WAYFARERS</span>
           </Link>
@@ -502,6 +594,21 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
           </div>
           {loadStatus && <p role="status">{loadStatus}</p>}
           {draftNotice && <p role="status">{draftNotice}</p>}
+          {sessionLost && !submitError && (
+            <div className="submission-error" role="status">
+              <p>
+                Your previous browser session is no longer available. Your draft is still here.
+                Retry opening your profile, or review your answers to choose session recovery.
+              </p>
+              <button
+                type="button"
+                className="button-back"
+                onClick={() => setLoadAttempt((attempt) => attempt + 1)}
+              >
+                Retry opening profile
+              </button>
+            </div>
+          )}
           {loadError && (
             <div className="submission-error" role="alert">
               <p>{loadError}</p>
@@ -580,7 +687,11 @@ export function Onboarding({ databaseConfigured }: { databaseConfigured: boolean
           )}
           <>
             <div className="progress-line">
-              <ProgressIndicator current={step} onNavigate={(target) => navigate(target)} />
+              <ProgressIndicator
+                current={step}
+                furthestStep={furthestStep}
+                onNavigate={(target) => navigate(target)}
+              />
             </div>
             <div className="form-workspace" id="journey-start">
               <section className="profile-form" aria-labelledby="step-heading">

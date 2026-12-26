@@ -28,6 +28,22 @@ export async function readTripProfile(
   return data === null ? null : savedProfileFromRow(data, verifiedUserId);
 }
 
+export async function readTripProfileForPreparation(
+  supabase: SupabaseClient,
+  verifiedUserId: string,
+  expectedRequestId: string,
+) {
+  const { data, error } = await supabase.rpc("load_my_form_for_preparation", {
+    p_expected_request_id: expectedRequestId,
+  });
+  if (error?.code === "40001") return { kind: "request-changed" } as const;
+  if (error) throw new Error("Profile retrieval failed", { cause: error });
+  return {
+    kind: "loaded" as const,
+    profile: data === null ? null : savedProfileFromRow(data, verifiedUserId),
+  };
+}
+
 export async function saveTripProfile(
   supabase: SupabaseClient,
   p: TravelProfile,

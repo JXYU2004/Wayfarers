@@ -64,10 +64,15 @@ export const stageOneCategoryMap = {
   hiddenGems: "hiddenGems",
 } as const satisfies Record<InterestKey, RecommendationCategory>;
 
-export function orderCategories(favourites: readonly RecommendationCategory[]) {
+export function orderCategories(
+  favourites: readonly RecommendationCategory[],
+  scores: Partial<Record<RecommendationCategory, number>> = {},
+) {
   const ranked = [...new Set(favourites)];
   return [
     ...ranked.flatMap((id) => recommendationCategories.filter((category) => category.id === id)),
-    ...recommendationCategories.filter((category) => !ranked.includes(category.id)),
+    ...recommendationCategories
+      .filter((category) => !ranked.includes(category.id))
+      .sort((a, b) => (scores[b.id] ?? 0) - (scores[a.id] ?? 0)),
   ];
 }

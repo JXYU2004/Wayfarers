@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { FieldErrors } from "./types";
-import countries from "./countries.json";
+import countries from "./countries.json" with { type: "json" };
 
 const location = z.string().trim().max(120, "Keep this under 120 characters.");
 const notes = z.string().trim().max(2000, "Please keep this under 2,000 characters.");
@@ -155,7 +155,12 @@ export const recoveryDraftSchema = z
     baseline: profileReferenceSchema.nullable(),
     profile: draftProfileSchema,
     step: z.number().int().min(0).max(4),
+    furthestStep: z.number().int().min(0).max(4).optional(),
   })
+  .transform((draft) => ({
+    ...draft,
+    furthestStep: Math.max(draft.step, draft.furthestStep ?? draft.step),
+  }))
   .superRefine((draft, ctx) => {
     if (
       (draft.ownerId !== null) !== (draft.origin === "owned") ||

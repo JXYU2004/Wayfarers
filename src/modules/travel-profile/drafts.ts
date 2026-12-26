@@ -31,6 +31,7 @@ export function makeDraft(
   ownerId: string | null,
   baseline: ProfileReference | null,
   previous?: Draft | null,
+  furthestStep = step,
 ): Draft {
   return {
     version: 2,
@@ -42,6 +43,7 @@ export function makeDraft(
     baseline,
     profile: structuredClone(profile),
     step,
+    furthestStep,
   };
 }
 
@@ -135,16 +137,22 @@ export function draftContext(): DraftContext {
   return { ownerId: null, baseline: null, active: null, stored: null, snapshotLoaded: false };
 }
 
-export function prepareDraft(context: DraftContext, profile: TravelProfile, step: number): Draft {
+export function prepareDraft(
+  context: DraftContext,
+  profile: TravelProfile,
+  step: number,
+  furthestStep: number,
+): Draft {
   const old = context.active;
   if (
     old &&
     old.origin !== "legacy" &&
     old.ownerId === context.ownerId &&
     old.step === step &&
+    old.furthestStep === furthestStep &&
     JSON.stringify(old.profile) === JSON.stringify(profile) &&
     JSON.stringify(old.baseline) === JSON.stringify(context.baseline)
   )
     return old;
-  return makeDraft(profile, step, context.ownerId, context.baseline, old);
+  return makeDraft(profile, step, context.ownerId, context.baseline, old, furthestStep);
 }

@@ -3,9 +3,11 @@ import { Icon } from "@/components/ui/Icon";
 
 export function ProgressIndicator({
   current,
+  furthestStep,
   onNavigate,
 }: {
   current: number;
+  furthestStep: number;
   onNavigate: (step: number) => void;
 }) {
   return (
@@ -19,7 +21,7 @@ export function ProgressIndicator({
             <button
               type="button"
               onClick={() => onNavigate(index)}
-              disabled={index > current}
+              disabled={index > furthestStep}
               aria-current={index === current ? "step" : undefined}
               aria-label={`Step ${index + 1}: ${step.title}`}
             >
