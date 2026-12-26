@@ -11,7 +11,7 @@ import type { AdmittedGeneration } from "./generation-contract";
 import { recommendationGenerationVersion } from "./resolution-contract";
 import type { RecommendationCancellationRequest } from "./cancellation-contract";
 
-// Privileged access stays private to trusted generation/startup operations.
+// Privileged access stays private to trusted generation operations.
 function generationClient() {
   const config = getSupabaseConfig();
   const key = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -129,12 +129,4 @@ export async function refundRecommendationTokens(
     })
     .retry(false);
   if (error) throw new Error("Recommendation token refund failed");
-}
-
-/** Single-instance startup: abandon unfinished attempts, retaining their full charges. */
-export async function clearInterruptedRecommendationWork() {
-  const client = generationClient();
-  if (!client) return; // Without a private key this app cannot admit generation either.
-  const { error } = await client.rpc("clear_interrupted_recommendation_work");
-  if (error) throw new Error("Interrupted recommendation cleanup failed");
 }

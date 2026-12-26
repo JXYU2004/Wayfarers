@@ -48,7 +48,7 @@ response. Fresh and reused completions both use `kind: "ready"`.
 | ---- | ---------------------------------------------------- | ------------------------------------------------------------------------------ |
 | 200  | `{ kind: "ready", ...scope, recommendation }`        | Matching current completion; generation may have been reused.                  |
 | 202  | `{ kind: "in-progress", ...scope, workId }`          | Existing matching work; observe status instead of starting another attempt.    |
-| 409  | `{ kind: "cancelled", ...scope, workId }`            | Cancellation remains recorded; automatic generation is refused.               |
+| 409  | `{ kind: "cancelled", ...scope, workId }`            | Cancellation remains recorded; automatic generation is refused.                |
 | 200  | `{ kind: "missing-profile", ownerId }`               | Verified owner has no current Form; no new generation starts.                  |
 | 429  | `{ kind: "allowance-exhausted", ...scope, resetAt }` | Admission refused; `resetAt` is an ISO timestamp with offset or null.          |
 | 502  | `{ kind: "generation-failed", ...scope }`            | No accepted result for this attempt; existing completed sets remain intact.    |
@@ -67,7 +67,7 @@ recommendation APIs' `{ code, message }` format, without owner/request fields:
 | ---- | ----------------------------- | ------------------------------------------------------------- |
 | 401  | `AUTH_REQUIRED`               | Missing/lost verified session.                                |
 | 403  | `ORIGIN_REJECTED`             | Invalid or cross-origin Origin header.                        |
-| 400  | `INVALID_GENERATION_RETRY`    | Invalid explicit retry request/work target.                    |
+| 400  | `INVALID_GENERATION_RETRY`    | Invalid explicit retry request/work target.                   |
 | 503  | `DATABASE_NOT_CONFIGURED`     | Required configuration is unavailable.                        |
 | 503  | `AUTH_UNAVAILABLE`            | Temporary Auth verification failure.                          |
 | 502  | `RECOMMENDATIONS_UNAVAILABLE` | Storage, malformed backend output or an unexpected exception. |
@@ -157,13 +157,19 @@ future client allow the response budget, before enabling automatic generation.
 See [Vercel's function duration documentation](https://vercel.com/docs/functions/configuring-functions/duration).
 No private Vercel setting or deployment was inspected or changed by this issue.
 
-Existing prerequisites also remain: apply the existing migration chain, configure
-the existing public Supabase settings and private generation credentials, and
-honor the backend's single-instance startup cleanup assumption. This route does
-not make multi-instance startup cleanup safe. Host termination or process loss
-can leave a charged interrupted attempt for the existing startup recovery path;
-the adapter adds no retry/refund/background mechanism. No new tables,
-environment variables or quota policy are introduced; cancellation uses the RPC above.
+Apply the complete migration chain, including
+`20261226000000_recommendation_generation_expiry.sql`, and configure the public
+Supabase settings and private generation credentials. Issue #59 removes the
+single-instance startup assumption: new instances leave healthy work alone.
+Database admission records a 240-second attempt deadline; existing owner-scoped
+status, save, admission, cancellation and finalization operations recover expired
+work. Provider timeouts remain 60 seconds and settle normally when the process is
+alive. A browser timeout does not itself mark work failed. Expiry retains the full
+reservation, and late output cannot save or refund through the expired attempt.
+See [expiry and migration compatibility](../database/recommendation-storage.md#generation-expiry-59).
+No new HTTP endpoint, caller-supplied deadline or automatic retry policy is added.
+Hosted effective duration, migration rollout and release checks belong to
+[#62](https://github.com/JXYU2004/Wayfarers/issues/62).
 
 ## Verification
 

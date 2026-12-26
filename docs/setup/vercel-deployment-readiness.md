@@ -1,5 +1,23 @@
 # Stage 2 Vercel deployment readiness audit
 
+## Generation expiry implementation (#59, 26 December 2026)
+
+The current application no longer runs generation cleanup on instance startup.
+`20261226000000_recommendation_generation_expiry.sql` adds a 240-second database
+attempt deadline and owner-scoped recovery in existing status/save/generation
+operations. The old startup RPC is a compatibility no-op. Healthy overlapping
+instances can finish their own work; abandoned attempts become recoverable after
+expiry. The accepted no-replay refund policy remains unchanged.
+
+See [generation expiry](../database/recommendation-storage.md#generation-expiry-59)
+for migration ordering, legacy grace, concurrency and accounting behavior.
+The [current local verification record](local-supabase.md#issue-59-expiry-verification--26-december-2026) distinguishes the passing unit/database/browser/build checks from unavailable real Supabase evidence. The local implementation/verification belongs to #59. Hosted project settings,
+migration definitions/application, Auth/RLS, shared rate limiting, effective
+execution limits, deployment identity and smoke checks belong to
+[#62](https://github.com/JXYU2004/Wayfarers/issues/62). They have not been verified or
+changed by this implementation. The former single-instance limitation below is
+preserved as historical evidence; it describes the pre-expiry implementation.
+
 ## Current Stage 2.6.3 review (#59)
 
 Reviewed on 20 December 2026 on `stage-2.6`, implementation commit

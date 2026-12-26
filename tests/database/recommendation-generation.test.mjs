@@ -22,6 +22,8 @@ const additions = await Promise.all(
     "20261213000000_recommendation_generation.sql",
     "20261214000000_saved_form_request_identity.sql",
     "20261218000000_recommendation_save_blocking.sql",
+    "20261223010000_saved_place_occurrences.sql",
+    "20261226000000_recommendation_generation_expiry.sql",
   ].map((name) => readFile(new URL(`../../supabase/migrations/${name}`, import.meta.url), "utf8")),
 );
 const output = JSON.parse(
@@ -34,10 +36,12 @@ const snapshot = (answers = questionnaire()) => {
   const { tripName, departureDate, returnDate, destinations, interests } = answers;
   return { tripName, departureDate, returnDate, destinations, interests };
 };
-async function database(t) {
+async function database(t, expiry = true) {
   const db = new PGlite();
   t.after(() => db.close());
-  await db.exec(bootstrap + [...migrations, ...additions].join("\n"));
+  await db.exec(
+    bootstrap + [...migrations, ...(expiry ? additions : additions.slice(0, -1))].join("\n"),
+  );
   return db;
 }
 async function role(db, name = "service_role", user = owner) {
@@ -473,7 +477,7 @@ test("only the exact explicit retry can reserve again; quota refusal keeps cance
   assert.equal((await admit(db, id, 900, owner, 2)).kind, "admitted");
 });
 
-test("startup cleanup retains charges, permits retry and rejects late/repeated finalization", async (t) => {
+test("expiry recovery retains charges, permits retry and rejects late/repeated finalization", async (t) => {
   const db = await database(t);
   const id = await save(db);
   const attempt = await admit(db, id);
@@ -482,8 +486,13 @@ test("startup cleanup retains charges, permits retry and rejects late/repeated f
     Number(
       (await db.query("select public.clear_interrupted_recommendation_work() as n")).rows[0].n,
     ),
-    1,
+    0,
   );
+  assert.equal((await state(db)).requests[0].status, "in-progress");
+  await expire(db);
+  await role(db, "authenticated");
+  const resolved = await db.query("select public.resolve_my_recommendation(1,1) as result");
+  assert.equal(resolved.rows[0].result.resolution.kind, "generation-required");
   let current = await state(db);
   assert.equal(current.requests[0].status, "failed");
   assert.equal(current.quota.tokens_left, 25004);
@@ -501,4 +510,111 @@ test("startup cleanup retains charges, permits retry and rejects late/repeated f
     ),
     0,
   );
+});
+
+// Trusted disposable setup only; production callers cannot change an attempt deadline.
+async function expire(db, user = owner) {
+  await db.exec(
+    "reset role; alter table public.recommendation_request disable trigger guard_recommendation_request",
+  );
+  await db.query(
+    "update public.recommendation_request set work_expires_at=clock_timestamp() where user_id=$1 and status='in-progress'",
+    [user],
+  );
+  await db.exec(
+    "alter table public.recommendation_request enable trigger guard_recommendation_request",
+  );
+}
+
+test("expiry is owner-scoped and immutable; upgrading gives active legacy work a grace period", async (t) => {
+  const db = await database(t, false);
+  const id = await save(db);
+  const attempt = await admit(db, id);
+  const other = await save(db, questionnaire(), stranger);
+  await admit(db, other, 900, stranger);
+  await db.exec("reset role");
+  await db.exec(additions.at(-1));
+  const before = await state(db);
+  const lifetime = (
+    await db.query(
+      "select extract(epoch from (work_expires_at-clock_timestamp())) as seconds from public.recommendation_request where id=$1",
+      [id],
+    )
+  ).rows[0].seconds;
+  // Read the authoritative literal exports; fail if a future budget outgrows expiry.
+  const route = await readFile(
+    new URL("../../src/app/api/recommendations/generate/route.ts", import.meta.url),
+    "utf8",
+  );
+  const browser = await readFile(
+    new URL("../../src/modules/recommendations/generation-http-contract.ts", import.meta.url),
+    "utf8",
+  );
+  const routeSeconds = Number(
+    route.match(/export const maxDuration = ([\d_]+)/)[1].replaceAll("_", ""),
+  );
+  const browserSeconds =
+    Number(
+      browser
+        .match(/export const recommendationGenerationRequestTimeoutMs = ([\d_]+)/)[1]
+        .replaceAll("_", ""),
+    ) / 1000;
+  assert.ok(Number(lifetime) > Math.max(routeSeconds, browserSeconds) && Number(lifetime) <= 240);
+  assert.equal(before.requests[0].work_id, attempt.workId);
+  assert.equal(before.quota.tokens_left, 25004);
+  await assert.rejects(
+    db.query(
+      "update public.recommendation_request set work_expires_at=work_expires_at+interval '1 minute' where id=$1",
+      [id],
+    ),
+    /expiry is immutable/,
+  );
+  await expire(db);
+  await expire(db, stranger);
+  await role(db, "authenticated");
+  await assert.rejects(
+    db.query("select wayfarers_private.expire_recommendation_work($1)", [stranger]),
+    /permission denied/,
+  );
+  await db.query("select public.resolve_my_recommendation(1,1)");
+  assert.equal((await state(db)).requests[0].status, "failed");
+  assert.equal((await state(db, stranger)).requests[0].status, "in-progress");
+  assert.equal((await finish(db, id, attempt)).kind, "already-finalized");
+  assert.equal((await state(db)).results.length, 0);
+});
+
+test("expired work unblocks saves and admission, rejects completion and is not cancelled", async (t) => {
+  const db = await database(t);
+  for (const action of ["save", "component", "admit", "finish", "cancel"]) {
+    await t.test(action, async () => {
+      await db.exec("reset role; begin");
+      try {
+        const id = await save(db);
+        const attempt = await admit(db, id);
+        await expire(db);
+        if (action === "save") assert.equal(await save(db), id);
+        if (action === "component") {
+          await role(db, "authenticated");
+          await db.query("select public.update_form_component('budget','\"premium\"'::jsonb)");
+        }
+        if (action === "admit") {
+          const retry = await admit(db, id);
+          assert.notEqual(retry.workId, attempt.workId);
+          assert.ok((await state(db)).requests[0].work_expires_at > new Date());
+        }
+        if (action === "finish")
+          assert.equal((await finish(db, id, attempt)).kind, "already-finalized");
+        if (action === "cancel") assert.equal(await cancel(db, id, attempt), false);
+        const after = await state(db);
+        assert.equal(
+          after.requests.find((r) => r.id === id).status,
+          action === "admit" ? "in-progress" : "failed",
+        );
+        assert.equal(after.quota.tokens_left, action === "admit" ? 20008 : 25004);
+        assert.equal(after.results.length, 0);
+      } finally {
+        await db.exec("rollback; reset role");
+      }
+    });
+  }
 });

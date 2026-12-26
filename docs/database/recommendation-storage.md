@@ -368,6 +368,18 @@ attempt before reserving; competing retries reuse the winner. Quota refusal,
 unchanged saves, version changes and startup cleanup preserve cancellation. No
 new table or migration file is added. See the [cancellation workflow](../stage-2/automatic-generation-ui.md#cancellation-workflow-and-ui-2633).
 
+## Generation expiry (#59)
+
+Apply `20261226000000_recommendation_generation_expiry.sql` after the bookmark-occurrence migration. `recommendation_request.work_expires_at` is assigned by database admission together with a fresh work ID and reservation. The private database policy is 240 seconds from admission (after counting), exceeding the declared 180-second route budget with a 60-second margin. The provider's existing 60-second timeout and browser's 195-second deadline remain unchanged. If execution budgets change, revisit the expiry interval; actual hosted limits are verified separately in #62.
+
+Expiry is a persisted timestamp, not a running database timer. `resolve_my_recommendation`, full/selective Form saves, admission, cancellation and finalization recover matching expired in-progress attempts under the existing Form-owner/request locks. Metadata resolution still performs no content/LRU read, reservation or provider call. An attempt is expired at or after its deadline, including after waiting for a lock. A user's operation only changes their relevant attempts; no global scan or scheduler is required.
+
+Healthy work survives another instance starting. Expired work becomes failed, retaining its work ID and full reservation. Resolution uses the existing `generation-required` outcome; browser retry/attempt-history semantics are unchanged. Retrying admits a new work ID and deadline. Cancelled/completed attempts stay terminal. Late expired or superseded finalization returns `already-finalized`, preventing saving and the coordinator's refund. If the deadline passes while content is inserted, that insertion and any LRU effects roll back before failure is recorded. This cannot stop an external provider or recover output lost with a crashed process.
+
+The migration gives existing in-progress rows a full 240-second grace interval from migration time because request creation time is not attempt start time. Terminal legacy rows can have null expiry. The guard prevents extending the same attempt's deadline; ordinary browser roles cannot assign deadlines or invoke the private helper. A fresh retry always gets a new deadline. Expiry updates in an otherwise failed transaction roll back and can be recovered on the next successful operation.
+
+Application startup only initializes countries. The deprecated service-only `clear_interrupted_recommendation_work()` RPC returns zero without changing rows so older application instances remain safe during replacement. Apply the migration before deploying the updated application; do not revert to the old global-cleanup function. No historical migration was edited. Hosted migration execution, rollback decisions and smoke checks belong to [#62](https://github.com/JXYU2004/Wayfarers/issues/62).
+
 ## Verification
 
 `npm run test:db` includes `tests/database/recommendation-storage.test.mjs` using

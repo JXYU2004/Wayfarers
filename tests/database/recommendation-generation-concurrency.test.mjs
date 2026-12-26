@@ -14,6 +14,8 @@ const additions = await Promise.all(
     "20261213000000_recommendation_generation.sql",
     "20261214000000_saved_form_request_identity.sql",
     "20261218000000_recommendation_save_blocking.sql",
+    "20261223010000_saved_place_occurrences.sql",
+    "20261226000000_recommendation_generation_expiry.sql",
   ].map((name) => readFile(new URL(`../../supabase/migrations/${name}`, import.meta.url), "utf8")),
 );
 
@@ -206,6 +208,119 @@ test("saves wait for admission, and cancellation releases saving while rejecting
       requestId,
     );
     assert.equal(await pg.query("select tokens_left from public.ai_token_quota;"), "25004");
+  } finally {
+    await pg.close();
+  }
+});
+
+test("competing retries recover an expired attempt and reserve its replacement once", async () => {
+  const pg = await postgresCluster();
+  try {
+    await pg.query(bootstrap + [...migrations, ...additions].join("\n"));
+    await pg.query(`set role authenticated; set request.jwt.claim.sub='${owner}';
+      select * from public.insert_or_update_form('${JSON.stringify(questionnaire())}'::jsonb);`);
+    const id = await pg.query("select recommendation_request_id from public.form");
+    const admit = `set role service_role; select public.admit_recommendation_generation('${owner}','${id}',4996,1,1);\n`;
+    const old = JSON.parse(await pg.query(admit));
+    await pg.query(`alter table public.recommendation_request disable trigger guard_recommendation_request;
+      update public.recommendation_request set work_expires_at=clock_timestamp();
+      alter table public.recommendation_request enable trigger guard_recommendation_request;`);
+    const first = pg.session("begin;\n" + admit + "\\echo RECOVERED\n", "expiry-winner", true);
+    await waitFor(() => first.output().includes("RECOVERED"), "first recovery");
+    const second = pg.session(admit, "expiry-follower");
+    await waitFor(
+      async () =>
+        (await pg.query(
+          "select count(*) from pg_stat_activity where application_name='expiry-follower' and wait_event='advisory'",
+        )) === "1",
+      "competing recovery",
+    );
+    first.child.stdin.end("commit;\n\\q\n");
+    const winner = JSON.parse((await first.done).split(/\r?\n/)[0]);
+    assert.equal(winner.kind, "admitted");
+    assert.notEqual(winner.workId, old.workId);
+    assert.equal(JSON.parse(await second.done).kind, "existing-work");
+    assert.equal(await pg.query("select tokens_left from public.ai_token_quota"), "20008");
+    const late = await pg.query(
+      `set role service_role; select public.finalize_recommendation_generation('${owner}','${id}','${old.workId}',null,null)`,
+    );
+    assert.equal(JSON.parse(late).kind, "already-finalized");
+  } finally {
+    await pg.close();
+  }
+});
+
+test("finalization rechecks expiry after lock waits and rolls back output saved too late", async () => {
+  const pg = await postgresCluster();
+  try {
+    await pg.query(bootstrap + [...migrations, ...additions].join("\n"));
+    await pg.query(`set role authenticated; set request.jwt.claim.sub='${owner}';
+      select * from public.insert_or_update_form('${JSON.stringify(questionnaire())}'::jsonb);`);
+    const id = await pg.query("select recommendation_request_id from public.form");
+    const attempt = JSON.parse(
+      await pg.query(
+        `set role service_role; select public.admit_recommendation_generation('${owner}','${id}',4996,1,1)`,
+      ),
+    );
+    const blocker = pg.session(
+      `begin; select pg_advisory_xact_lock(hashtextextended('wayfarers.form:${owner}',0));
+      alter table public.recommendation_request disable trigger guard_recommendation_request;
+      update public.recommendation_request set work_expires_at=clock_timestamp()+interval '1 second';
+      alter table public.recommendation_request enable trigger guard_recommendation_request;
+      \\echo LOCKED\n`,
+      "expiry-blocker",
+      true,
+    );
+    await waitFor(() => blocker.output().includes("LOCKED"), "owner lock");
+    const late = pg.session(
+      `set role service_role; select public.finalize_recommendation_generation('${owner}','${id}','${attempt.workId}',null,null);`,
+      "expiry-finalizer",
+    );
+    await waitFor(
+      async () =>
+        (await pg.query(
+          "select count(*) from pg_stat_activity where application_name='expiry-finalizer' and wait_event='advisory'",
+        )) === "1",
+      "waiting finalizer",
+    );
+    blocker.child.stdin.end("select pg_sleep(1.1); commit;\n\\q\n");
+    await blocker.done;
+    assert.equal(JSON.parse(await late.done).kind, "already-finalized");
+    assert.equal(await pg.query("select status from public.recommendation_request"), "failed");
+    assert.equal(await pg.query("select tokens_left from public.ai_token_quota"), "25004");
+
+    // A deadline can also pass inside save_recommendation; its content must roll back.
+    const retry = JSON.parse(
+      await pg.query(
+        `set role service_role; select public.admit_recommendation_generation('${owner}','${id}',4996,1,1)`,
+      ),
+    );
+    await pg.query(`create sequence late_insert;
+      create function delay_result() returns trigger language plpgsql as $$ begin
+        perform nextval('public.late_insert'); perform pg_sleep(1.1); return new; end $$;
+      create trigger delay_result before insert on public.recommendation for each row execute function delay_result();
+      alter table public.recommendation_request disable trigger guard_recommendation_request;
+      update public.recommendation_request set work_expires_at=clock_timestamp()+interval '1 second';
+      alter table public.recommendation_request enable trigger guard_recommendation_request;`);
+    const { tripName, departureDate, returnDate, destinations, interests } = questionnaire();
+    const snapshot = JSON.stringify({
+      tripName,
+      departureDate,
+      returnDate,
+      destinations,
+      interests,
+    });
+    const output = await readFile(
+      new URL("../../docs/stage-2/recommendation-example.json", import.meta.url),
+      "utf8",
+    );
+    const tooLate =
+      await pg.query(`set role service_role; select public.finalize_recommendation_generation('${owner}','${id}','${retry.workId}',
+      '${snapshot.replaceAll("'", "''")}'::jsonb,'${output.replaceAll("'", "''")}'::jsonb)`);
+    assert.equal(JSON.parse(tooLate).kind, "already-finalized");
+    assert.equal(await pg.query("select is_called from late_insert"), "t");
+    assert.equal(await pg.query("select count(*) from public.recommendation"), "0");
+    assert.equal(await pg.query("select status from public.recommendation_request"), "failed");
   } finally {
     await pg.close();
   }

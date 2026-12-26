@@ -4,6 +4,44 @@ The repository can run a real local Supabase stack: PostgreSQL, Auth, PostgREST 
 the API gateway. No cloud project or Supabase account is needed. This is separate
 from the protocol fixture used by `npm run test:auth`.
 
+## Issue #59 expiry verification — 26 December 2026
+
+The expiry implementation is on `2.7.1-saved-places-integration`, based on
+`6d4d351`; the final implementation commit is recorded in issue #59. These results
+are separate from the historical 20 December Stage 2.6 verification below.
+
+Environment: Linux, Node.js 22.23.2, npm 10.9.8, installed Chromium and native
+PostgreSQL 18 (`PG_BIN=/usr/lib/postgresql/18/bin`). No hosted data or live Gemini
+calls were used. The new migration is applied only to disposable test databases.
+
+| Check                                                                                                   | Result                                                                           |
+| ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `npm test -- --maxWorkers=2`                                                                            | 617 passed across 28 files                                                       |
+| Full `test:db` file list with `node --test --experimental-test-isolation=none --test-concurrency=1`     | 250 passed; no skips                                                             |
+| Full `test:db:concurrency` file list with `PG_BIN` and `node --test --experimental-test-isolation=none` | 21 passed; no skips                                                              |
+| `npm run test:auth`                                                                                     | 127 passed; no skips                                                             |
+| `npm run test:e2e`                                                                                      | 134 passed; four existing desktop-only duplicate sweeps skipped on tablet/mobile |
+| `npm run build` with process-only Supabase/Gemini settings blanked                                      | Passed                                                                           |
+| `npm run lint`, `npm run typecheck`                                                                     | Passed                                                                           |
+
+Both review passes completed; the timing-policy finding was corrected and its focused test passed. Formatting and diff checks passed. The four responsive skips are existing desktop-only checks that passed in the desktop project.
+
+The native concurrency cases prove competing expiry/retry admission reserves once,
+expiry after an owner-lock wait rejects late finalization, and expiry during result
+insertion rolls back output. Focused database cases cover legacy grace, owner
+isolation, immutable deadlines, status recovery, full/selective saves, admission,
+cancellation and unchanged accounting. The timing check compares the database
+policy with the actual route/browser budget exports. Browser/Auth transport
+fixtures remain distinct evidence from real Supabase.
+
+**Real local Supabase remains unverified for this implementation.**
+`npm run test:integration -- --list` stops at the configuration guard because this
+checkout has no configured real local URL/publishable key. The existing local-stack
+helper also expects Windows/WSL tooling. A focused real-stack expiry case is added,
+but was not executed; a disposable PostgreSQL cluster does not substitute for Auth
+and PostgREST integration. Issue #59 remains open for that required evidence.
+Hosted settings, migrations, deployment and smoke checks belong to #62.
+
 ## Windows setup
 
 This workspace already has Ubuntu 26.04 under WSL 2. The helper uses that existing

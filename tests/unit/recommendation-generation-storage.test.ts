@@ -4,7 +4,6 @@ import example from "../../docs/stage-2/recommendation-example.json";
 import {
   admitRecommendationGeneration,
   cancelRecommendationGeneration,
-  clearInterruptedRecommendationWork,
   finalizeRecommendationGeneration,
   refundRecommendationTokens,
 } from "@/modules/recommendations/generation-storage";
@@ -178,23 +177,12 @@ it("validates completed content and keeps storage errors private", async () => {
   ).rejects.toThrow();
 });
 
-it("cleans interrupted work before startup finishes without requiring a visitor session", async () => {
+it("starting another instance seeds countries without changing generation state", async () => {
   vi.stubEnv("NEXT_RUNTIME", "nodejs");
-  mocks.rpc.mockResolvedValue({ data: 2, error: null });
+  mocks.rpc.mockRejectedValue(new Error("Generation state must not be touched at startup"));
   await register();
-  expect(mocks.seed).toHaveBeenCalledOnce();
-  expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("clear_interrupted_recommendation_work");
-  expect(mocks.session).not.toHaveBeenCalled();
-});
-
-it("does not silently start a configured server when cleanup fails", async () => {
-  vi.stubEnv("NEXT_RUNTIME", "nodejs");
-  mocks.rpc.mockResolvedValue({ error: { message: "unavailable" } });
-  await expect(register()).rejects.toThrow("Interrupted recommendation cleanup failed");
-});
-
-it("skips startup cleanup when generation has no private credentials", async () => {
-  vi.stubEnv("SUPABASE_SECRET_KEY", "");
-  await clearInterruptedRecommendationWork();
+  await register();
+  expect(mocks.seed).toHaveBeenCalledTimes(2);
   expect(mocks.rpc).not.toHaveBeenCalled();
+  expect(mocks.session).not.toHaveBeenCalled();
 });

@@ -7,7 +7,7 @@ import type { TravelProfile, SavedProfile } from "@/modules/travel-profile/contr
 import type { AdmittedGeneration } from "@/modules/recommendations/generation-contract";
 import { ownedRecommendationStatusSchema } from "@/modules/recommendations/resolution-contract";
 import { validProfile } from "../fixtures";
-import { withLocalTestData } from "./support/test-data";
+import { localTestDatabase, withLocalTestData } from "./support/test-data";
 
 // Native focus changes need full Chromium, as in the existing return tests.
 test.use({ channel: "chromium" });
@@ -745,5 +745,38 @@ test("real collection operations isolate owners and retain unclassified legacy s
     } finally {
       await context.close();
     }
+  });
+});
+
+test("expired generation recovers through real status/save APIs and rejects late output", async ({
+  page,
+}) => {
+  await withLocalTestData(page, async (data) => {
+    const user = await owner(page, data);
+    const form = await save(page, answersFor(data));
+    const admin = trustedClient();
+    const attempt = await admit(admin, user, form.requestId);
+    expect(await rpc(admin, "clear_interrupted_recommendation_work", {})).toBe(0);
+    expect((await status(page)).resolution.kind).toBe("in-progress");
+    expect(
+      (await page.request.post("/api/trips", { data: { profile: form.answers } })).status(),
+    ).toBe(409);
+    const before = await balance(user);
+    const db = await localTestDatabase();
+    // Trusted, loopback-only arrangement; no public test controls or live provider calls.
+    await db.query(`begin;
+      alter table public.recommendation_request disable trigger guard_recommendation_request;
+      update public.recommendation_request set work_expires_at=clock_timestamp()
+        where user_id='${user.id}' and id='${form.requestId}' and work_id='${attempt.workId}';
+      alter table public.recommendation_request enable trigger guard_recommendation_request;
+      commit;`);
+    expect((await status(page)).resolution.kind).toBe("generation-required");
+    expect(await balance(user)).toEqual(before);
+    expect((await finish(admin, attempt, form.answers)).kind).toBe("already-finalized");
+    expect((await save(page, form.answers)).requestId).toBe(form.requestId);
+    const retry = await admit(admin, user, form.requestId);
+    expect(retry.workId).not.toBe(attempt.workId);
+    expect((await finish(admin, retry, form.answers)).kind).toBe("completed");
+    expect((await status(page)).resolution.kind).toBe("ready");
   });
 });
