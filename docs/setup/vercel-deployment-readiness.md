@@ -12,12 +12,64 @@ expiry. The accepted no-replay refund policy remains unchanged.
 
 See [generation expiry](../database/recommendation-storage.md#generation-expiry-59)
 for first-release migration ordering, concurrency and accounting behavior.
-The [current local verification record](local-supabase.md#issue-59-expiry-verification--26-december-2026) distinguishes the passing unit/database/browser/build checks from unavailable real Supabase evidence. The implementation and unit/offline/native/browser-fixture checks belong to #59. Real local Supabase integration verification has moved to #62, alongside hosted project settings,
-migration definitions/application, Auth/RLS, shared rate limiting, effective
-execution limits, deployment identity and smoke checks belong to
-[#62](https://github.com/JXYU2004/Wayfarers/issues/62). They have not been verified or
-changed by this implementation. The former single-instance limitation below is
-preserved as historical evidence; it describes the pre-expiry implementation.
+The [#59 verification record](local-supabase.md#issue-59-expiry-verification--26-december-2026)
+covers unit/offline/native/browser-fixture and build checks. The later
+[#62 real local Supabase run](local-supabase.md#issue-62-real-supabase-integration--26-december-2026)
+passed all 15 integration cases on commit `da7e414`, including expiry recovery,
+ownership and bookmarks/history, against all 20 candidate migrations. This is
+local evidence only. Hosted project settings, migration definitions/application,
+Auth/RLS, shared rate limiting, effective execution limits, deployment identity
+and smoke checks remain unverified release gates in
+[#62](https://github.com/JXYU2004/Wayfarers/issues/62). No hosted changes or live
+Gemini calls were made. The former single-instance limitation below is preserved
+as historical evidence; it describes the pre-expiry implementation.
+
+## Consolidated Stage 2 regression checks (#62, item 2)
+
+Verified on 26 December 2026 on `stage-2-AI-integration`, commit
+`da7e4144524479058ab8f2ceb0e9acaa1c029e93`. This merged candidate contains
+the expiry fix and Stage 2.7.1 bookmarks/history integration.
+**Result: item 2's consolidated-branch regression checks passed.** No application,
+SQL migration, test, package manifest or lockfile changes were needed.
+
+Environment: Windows PowerShell, Node.js 24.15.0, npm 11.14.1, Next.js 16.4.6,
+Playwright 1.65.1 and Chromium 159.0.8154.6 (revision 1255), using the committed
+lockfile dependencies. Native concurrency used PostgreSQL 18.6 from
+`C:\Program Files\PostgreSQL\18\bin` through process-scoped `PG_BIN`.
+
+| Command                                                                                    | Result                                             |
+| ------------------------------------------------------------------------------------------ | -------------------------------------------------- |
+| `npm test -- --maxWorkers=2`                                                               | 617 passed across 28 files; no skips; 8.04 seconds |
+| `npm run test:db`                                                                          | 250 passed; no skips; 167.6 seconds                |
+| `npm run test:db:concurrency`                                                              | 21 passed; no skips; 43.9 seconds                  |
+| `npm run test:auth -- --output "$env:TEMP\wayfarers-issue62-regression-auth-da7e414"`      | 127 passed; no skips; 4.4 minutes                  |
+| `npm run test:e2e -- --output "$env:TEMP\wayfarers-issue62-regression-responsive-da7e414"` | 134 passed; four existing skips; 4.9 minutes       |
+| `npm run lint`                                                                             | Passed                                             |
+| `npm run typecheck`                                                                        | Passed                                             |
+| `npm run build`                                                                            | Passed compilation, TypeScript and prerendering    |
+| `npx --no-install prettier --check docs/setup/vercel-deployment-readiness.md`              | Passed                                             |
+| `git diff --check`                                                                         | Passed                                             |
+
+The four skips are the existing desktop-only keyboard/viewport sweeps in
+`tests/e2e/onboarding.spec.ts` and `tests/e2e/recommendations.spec.ts`, skipped
+on tablet and mobile. Both checks passed in the desktop project. No test failed,
+and no assertions, retries or skip rules were changed.
+
+The Auth/browser suite uses its isolated Auth/SQL protocol fixture; the responsive
+suite uses controlled HTTP responses across Chromium desktop/tablet/mobile
+viewports. Offline database tests use PGlite, while concurrency tests use actual
+disposable PostgreSQL clusters. The separate
+[#62 real local Supabase run](local-supabase.md#issue-62-real-supabase-integration--26-december-2026)
+already passed all 15 cases on this same commit; those results were not replaced
+or rerun by the fixture-based regression suites.
+
+Gemini/private Supabase keys were blanked for the test processes. Responsive
+checks and the build also blanked both public Supabase settings; browser/build
+processes used `NEXT_TELEMETRY_DISABLED=1`. Hash checks confirmed `.env.local`
+was unchanged. Browser suites and the build ran sequentially because they share
+Next.js output files, and their servers stopped after completion. No live Gemini
+calls or hosted writes occurred. Nonblocking notices were the existing parent
+lockfile, terminal color and illustrative-image LCP warnings.
 
 ## Current Stage 2.6.3 review (#59)
 

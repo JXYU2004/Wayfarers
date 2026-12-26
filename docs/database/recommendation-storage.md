@@ -339,9 +339,10 @@ a version change can still cause a name collision at finalization. The insert th
 and refunds only known unused tokens. No completed payload is overwritten or evicted
 by that failed save. This merge keeps that existing naming policy.
 
-Startup cleanup assumes a single backend instance, with the previous process stopped
-before a new one accepts traffic. Do not use overlapping instances with this cleanup.
-It marks unfinished work failed and keeps charges; it is not a durable job queue.
+Application startup only initializes countries. The [expiry migration](#generation-expiry-59)
+replaces blanket startup cleanup with owner-scoped recovery after a 240-second
+deadline. Status, save and generation operations recover expired attempts while
+retaining their reservations. Starting another instance leaves healthy work intact.
 
 ### Save blocking and cancellation (Stage 2.6.3.2)
 

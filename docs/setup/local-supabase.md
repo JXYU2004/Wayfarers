@@ -4,6 +4,89 @@ The repository can run a real local Supabase stack: PostgreSQL, Auth, PostgREST 
 the API gateway. No cloud project or Supabase account is needed. This is separate
 from the protocol fixture used by `npm run test:auth`.
 
+## Issue #62 real Supabase integration — 26 December 2026
+
+**Local integration passed: 15 cases, no failures or skips.** Tested
+`stage-2-AI-integration` commit `da7e4144524479058ab8f2ceb0e9acaa1c029e93`,
+which contains the expiry fix and bookmarks/history integration. No application,
+migration, test, package manifest or lockfile changes were needed.
+
+Environment: Windows PowerShell, Node.js 24.15.0, npm 11.14.1, Next.js 16.4.6,
+Playwright 1.65.1 and Chromium 159.0.8154.6 (revision 1255). Supabase CLI 3.5.0
+ran its native services under Ubuntu 26.04 LTS in WSL 2: PostgreSQL 17.12,
+Auth v2.199.0 and a responding PostgREST API. The Windows PostgreSQL client was
+18.6. Auth health and the PostgREST OpenAPI endpoint returned HTTP 200.
+
+The local API was `http://127.0.0.1:26715`, with PostgreSQL on loopback port
+`25505`. These are this run's endpoints; obtain current values from the CLI.
+The database started empty. All 20 repository migration versions exactly matched
+the applied versions; the local migration command succeeded with none pending:
+
+```text
+20261201000000  20261203000000  20261203010000  20261204000000
+20261204010000  20261204020000  20261205000000  20261205010000
+20261208000000  20261209000000  20261209010000  20261209020000
+20261209030000  20261210000000  20261211000000  20261213000000
+20261214000000  20261218000000  20261223010000  20261226000000
+```
+
+Read-only definition checks confirmed the four-minute expiry policy, removal of
+`clear_interrupted_recommendation_work()` and denial of authenticated-browser
+execution of generation admission. The expiry case exercised the actual policy
+through Auth, HTTP and PostgreSQL rather than a protocol fixture.
+
+### Setup and commands
+
+Dependencies were restored from the committed lockfile:
+
+```powershell
+npm ci --ignore-scripts
+$env:PLAYWRIGHT_SKIP_BROWSER_GC = '1'
+npx --no-install playwright install chromium
+```
+
+Used the [direct native startup](#stage-263-prerequisites-59) with `--frozen`,
+then the [process-only connection/service-key setup](#recommendation-integration-coverage-59-item-2).
+The CLI command for pending migrations was `migration up --output-format json`,
+without a remote target. The local service key stayed in process memory;
+`SUPABASE_SERVICE_ROLE_KEY` was blanked to avoid an inherited fallback,
+`GEMINI_API_KEY` was blank and `NEXT_TELEMETRY_DISABLED` was `1`.
+
+| Command                                                                                                                                      | Result                            |
+| -------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| `npm run test:integration -- tests/integration/recommendations.spec.ts --grep expired --output "$env:TEMP\wayfarers-issue62-expiry-da7e414"` | 1 passed, no skips; 11.9 seconds  |
+| `npm run test:integration -- --output "$env:TEMP\wayfarers-issue62-integration-da7e414"`                                                     | 15 passed, no skips; 41.4 seconds |
+
+The full run covered real survey saves/component updates, cleanup on failure,
+authentication/ownership, request/profile consistency, immutable snapshots,
+newest-content/LRU behavior, admission/finalization, cancellation, history and
+bookmark persistence/isolation. Actual browser cases exercised fourth-set
+eviction on return and an old HTTP response delayed across newer saves.
+
+The expiry case verified that unexpired work remains in progress and blocks
+saving; a status read recovers expired work without changing its token balance;
+late output is rejected; an unchanged save retains the request; and retry uses a
+new work ID and can complete. Existing native concurrency evidence remains in
+the #59 record below; it is not substituted for these real Supabase results.
+
+Setup-only launches initially matched no tests with a multiword filter and then
+failed because Chromium was missing. An initial dependency install also selected
+newer range-compatible versions; `npm ci` restored the committed versions before
+the passing runs. No application assertions failed. Nonblocking output included
+WSL's user-session warning, Next.js's parent-lockfile warning and terminal color
+warnings.
+
+Post-run SQL confirmed zero test Auth users, Forms, requests, recommendations,
+saved places and quota rows, matching the empty baseline. Hash checks confirmed
+`.env.local` was unchanged. HTTP traces were disabled; the final output directory
+contained only Playwright's result-status JSON. No credentials were recorded,
+and no live Gemini call or hosted write occurred.
+
+This completes #62's real local Supabase integration work. Hosted configuration,
+migration definitions/application, deployment and smoke verification remain
+separate, unverified release gates in the
+[readiness record](vercel-deployment-readiness.md#generation-expiry-implementation-59-26-december-2026).
+
 ## Issue #59 expiry verification — 26 December 2026
 
 The expiry implementation is on `2.7.1-saved-places-integration`, based on
@@ -43,7 +126,7 @@ ESLint, TypeScript, formatting and diff checks. Both review passes found no issu
 The full-suite counts above remain the earlier `26d68eb` baseline; application/UI
 code did not change in this simplification.
 
-**Real local Supabase remains unverified for this implementation.**
+**Real local Supabase was unverified during this #59 attempt.**
 `npm run test:integration -- --list` stops at the configuration guard because this
 checkout has no configured real local URL/publishable key. The existing local-stack
 helper also expects Windows/WSL tooling. A focused real-stack expiry case is added,
@@ -51,7 +134,8 @@ but was not executed; a disposable PostgreSQL cluster does not substitute for Au
 and PostgREST integration. This remaining verification has moved to #62 and no
 longer blocks closing implementation issue #59. No additional integration pass is
 claimed by that scope change. Hosted settings, migrations, deployment and smoke
-checks also belong to #62.
+checks also belong to #62. The later [#62 integration run](#issue-62-real-supabase-integration--26-december-2026)
+above supplies the real-stack results; the limitation here records the earlier attempt.
 
 ## Windows setup
 
