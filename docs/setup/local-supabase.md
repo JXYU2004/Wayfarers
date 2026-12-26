@@ -48,8 +48,10 @@ code did not change in this simplification.
 checkout has no configured real local URL/publishable key. The existing local-stack
 helper also expects Windows/WSL tooling. A focused real-stack expiry case is added,
 but was not executed; a disposable PostgreSQL cluster does not substitute for Auth
-and PostgREST integration. Issue #59 remains open for that required evidence.
-Hosted settings, migrations, deployment and smoke checks belong to #62.
+and PostgREST integration. This remaining verification has moved to #62 and no
+longer blocks closing implementation issue #59. No additional integration pass is
+claimed by that scope change. Hosted settings, migrations, deployment and smoke
+checks also belong to #62.
 
 ## Windows setup
 

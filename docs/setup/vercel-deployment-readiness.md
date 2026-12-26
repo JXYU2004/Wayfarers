@@ -12,7 +12,7 @@ expiry. The accepted no-replay refund policy remains unchanged.
 
 See [generation expiry](../database/recommendation-storage.md#generation-expiry-59)
 for first-release migration ordering, concurrency and accounting behavior.
-The [current local verification record](local-supabase.md#issue-59-expiry-verification--26-december-2026) distinguishes the passing unit/database/browser/build checks from unavailable real Supabase evidence. The local implementation/verification belongs to #59. Hosted project settings,
+The [current local verification record](local-supabase.md#issue-59-expiry-verification--26-december-2026) distinguishes the passing unit/database/browser/build checks from unavailable real Supabase evidence. The implementation and unit/offline/native/browser-fixture checks belong to #59. Real local Supabase integration verification has moved to #62, alongside hosted project settings,
 migration definitions/application, Auth/RLS, shared rate limiting, effective
 execution limits, deployment identity and smoke checks belong to
 [#62](https://github.com/JXYU2004/Wayfarers/issues/62). They have not been verified or
