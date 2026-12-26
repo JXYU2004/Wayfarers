@@ -7,7 +7,8 @@ from the protocol fixture used by `npm run test:auth`.
 ## Issue #59 expiry verification — 26 December 2026
 
 The expiry implementation is on `2.7.1-saved-places-integration`, based on
-`6d4d351`; the final implementation commit is recorded in issue #59. These results
+`6d4d351`. The full-suite results below cover commit `26d68eb` before the
+pre-deployment simplification described below. These results
 are separate from the historical 20 December Stage 2.6 verification below.
 
 Environment: Linux, Node.js 22.23.2, npm 10.9.8, installed Chromium and native
@@ -28,11 +29,19 @@ Both review passes completed; the timing-policy finding was corrected and its fo
 
 The native concurrency cases prove competing expiry/retry admission reserves once,
 expiry after an owner-lock wait rejects late finalization, and expiry during result
-insertion rolls back output. Focused database cases cover legacy grace, owner
+insertion rolls back output. Focused database cases cover attempt deadlines, owner
 isolation, immutable deadlines, status recovery, full/selective saves, admission,
 cancellation and unchanged accounting. The timing check compares the database
 policy with the actual route/browser budget exports. Browser/Auth transport
 fixtures remain distinct evidence from real Supabase.
+
+**Pre-deployment simplification:** Stage 2 has not been deployed. The expiry
+migration now drops the old startup RPC and omits legacy-attempt backfill/grace.
+All admitted work IDs require a paired expiry. Rechecked the generation and full
+migration-chain suites (26 passed), native generation concurrency (five passed),
+ESLint, TypeScript, formatting and diff checks. Both review passes found no issues.
+The full-suite counts above remain the earlier `26d68eb` baseline; application/UI
+code did not change in this simplification.
 
 **Real local Supabase remains unverified for this implementation.**
 `npm run test:integration -- --list` stops at the configuration guard because this

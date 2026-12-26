@@ -756,7 +756,6 @@ test("expired generation recovers through real status/save APIs and rejects late
     const form = await save(page, answersFor(data));
     const admin = trustedClient();
     const attempt = await admit(admin, user, form.requestId);
-    expect(await rpc(admin, "clear_interrupted_recommendation_work", {})).toBe(0);
     expect((await status(page)).resolution.kind).toBe("in-progress");
     expect(
       (await page.request.post("/api/trips", { data: { profile: form.answers } })).status(),

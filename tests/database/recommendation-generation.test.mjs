@@ -36,12 +36,10 @@ const snapshot = (answers = questionnaire()) => {
   const { tripName, departureDate, returnDate, destinations, interests } = answers;
   return { tripName, departureDate, returnDate, destinations, interests };
 };
-async function database(t, expiry = true) {
+async function database(t) {
   const db = new PGlite();
   t.after(() => db.close());
-  await db.exec(
-    bootstrap + [...migrations, ...(expiry ? additions : additions.slice(0, -1))].join("\n"),
-  );
+  await db.exec(bootstrap + [...migrations, ...additions].join("\n"));
   return db;
 }
 async function role(db, name = "service_role", user = owner) {
@@ -171,10 +169,6 @@ test("stale/foreign pointers and browser callers cannot reserve or finalize", as
     await role(db, name);
     await assert.rejects(
       db.query("select public.admit_recommendation_generation($1,$2,4996,1,1)", [owner, current]),
-      /permission denied/i,
-    );
-    await assert.rejects(
-      db.query("select public.clear_interrupted_recommendation_work()"),
       /permission denied/i,
     );
     await assert.rejects(
@@ -406,7 +400,7 @@ test("late settlement cannot refund a newer period, and old versions cannot clai
   assert.equal((await admit(db, id, 900, owner, 1)).kind, "request-changed");
 });
 
-test("cancellation survives resolution, version changes, unchanged saves and startup cleanup", async (t) => {
+test("cancellation survives resolution, version changes and unchanged saves", async (t) => {
   const db = await database(t);
   const answers = questionnaire();
   const id = await save(db, answers);
@@ -428,13 +422,6 @@ test("cancellation survives resolution, version changes, unchanged saves and sta
     requestId: id,
     workId: attempt.workId,
   });
-  await role(db);
-  assert.equal(
-    Number(
-      (await db.query("select public.clear_interrupted_recommendation_work() as n")).rows[0].n,
-    ),
-    0,
-  );
   assert.equal(await save(db, answers), id);
   await role(db, "authenticated");
   await db.query("select * from public.update_form_component('budget',$1::jsonb)", [
@@ -481,13 +468,6 @@ test("expiry recovery retains charges, permits retry and rejects late/repeated f
   const db = await database(t);
   const id = await save(db);
   const attempt = await admit(db, id);
-  await role(db);
-  assert.equal(
-    Number(
-      (await db.query("select public.clear_interrupted_recommendation_work() as n")).rows[0].n,
-    ),
-    0,
-  );
   assert.equal((await state(db)).requests[0].status, "in-progress");
   await expire(db);
   await role(db, "authenticated");
@@ -503,13 +483,6 @@ test("expiry recovery retains charges, permits retry and rejects late/repeated f
   assert.equal(current.requests[0].work_id, retry.workId);
   assert.equal(current.quota.tokens_left, 20008);
   await finish(db, id, retry, { response: null, used: null });
-  await role(db);
-  assert.equal(
-    Number(
-      (await db.query("select public.clear_interrupted_recommendation_work() as n")).rows[0].n,
-    ),
-    0,
-  );
 });
 
 // Trusted disposable setup only; production callers cannot change an attempt deadline.
@@ -526,14 +499,13 @@ async function expire(db, user = owner) {
   );
 }
 
-test("expiry is owner-scoped and immutable; upgrading gives active legacy work a grace period", async (t) => {
-  const db = await database(t, false);
+test("admission assigns immutable expiry; recovery is owner-scoped", async (t) => {
+  const db = await database(t);
   const id = await save(db);
   const attempt = await admit(db, id);
   const other = await save(db, questionnaire(), stranger);
   await admit(db, other, 900, stranger);
   await db.exec("reset role");
-  await db.exec(additions.at(-1));
   const before = await state(db);
   const lifetime = (
     await db.query(

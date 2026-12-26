@@ -43,21 +43,10 @@ revoke all on function wayfarers_private.recommendation_work_lifetime(),
   wayfarers_private.expire_recommendation_work(uuid, uuid, uuid)
   from public, anon, authenticated, service_role;
 
--- Old attempts have no trustworthy start time. Give them one full grace interval.
--- ALTER TABLE holds the table lock until commit; the guard is disabled only here.
-alter table public.recommendation_request disable trigger guard_recommendation_request;
-update public.recommendation_request
-  set work_expires_at = clock_timestamp() + wayfarers_private.recommendation_work_lifetime()
-  where status = 'in-progress';
-alter table public.recommendation_request enable trigger guard_recommendation_request;
+-- Stage 2 has not been deployed: no old attempts or startup callers need support.
 alter table public.recommendation_request add constraint recommendation_request_expiry_check
-  check (status <> 'in-progress' or work_expires_at is not null);
-
--- Older deployed instances may still call this signature. Keep it harmless.
-create or replace function public.clear_interrupted_recommendation_work()
-returns bigint language sql security definer set search_path = pg_catalog, pg_temp as $$
-  select 0::bigint;
-$$;
+  check ((work_id is null) = (work_expires_at is null));
+drop function public.clear_interrupted_recommendation_work();
 
 create or replace function wayfarers_private.guard_recommendation_request()
 returns trigger language plpgsql security definer set search_path = pg_catalog, pg_temp as $$

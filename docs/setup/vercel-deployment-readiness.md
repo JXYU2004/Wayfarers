@@ -5,12 +5,13 @@
 The current application no longer runs generation cleanup on instance startup.
 `20261226000000_recommendation_generation_expiry.sql` adds a 240-second database
 attempt deadline and owner-scoped recovery in existing status/save/generation
-operations. The old startup RPC is a compatibility no-op. Healthy overlapping
+operations. Stage 2 has not been deployed; the old startup RPC is removed without
+legacy-attempt backfill. Healthy overlapping
 instances can finish their own work; abandoned attempts become recoverable after
 expiry. The accepted no-replay refund policy remains unchanged.
 
 See [generation expiry](../database/recommendation-storage.md#generation-expiry-59)
-for migration ordering, legacy grace, concurrency and accounting behavior.
+for first-release migration ordering, concurrency and accounting behavior.
 The [current local verification record](local-supabase.md#issue-59-expiry-verification--26-december-2026) distinguishes the passing unit/database/browser/build checks from unavailable real Supabase evidence. The local implementation/verification belongs to #59. Hosted project settings,
 migration definitions/application, Auth/RLS, shared rate limiting, effective
 execution limits, deployment identity and smoke checks belong to

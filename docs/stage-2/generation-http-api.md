@@ -166,7 +166,7 @@ status, save, admission, cancellation and finalization operations recover expire
 work. Provider timeouts remain 60 seconds and settle normally when the process is
 alive. A browser timeout does not itself mark work failed. Expiry retains the full
 reservation, and late output cannot save or refund through the expired attempt.
-See [expiry and migration compatibility](../database/recommendation-storage.md#generation-expiry-59).
+See [expiry and first-release migrations](../database/recommendation-storage.md#generation-expiry-59).
 No new HTTP endpoint, caller-supplied deadline or automatic retry policy is added.
 Hosted effective duration, migration rollout and release checks belong to
 [#62](https://github.com/JXYU2004/Wayfarers/issues/62).
