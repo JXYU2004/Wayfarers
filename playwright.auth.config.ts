@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { authOrigin, authPort } from "./tests/support/auth-origin";
 
 export default defineConfig({
   testDir: "./tests/auth-e2e",
@@ -6,7 +7,7 @@ export default defineConfig({
   reporter: "list",
   use: {
     ...devices["Desktop Chrome"],
-    baseURL: "http://127.0.0.1:3001",
+    baseURL: authOrigin,
     trace: "retain-on-failure",
   },
   webServer: [
@@ -16,8 +17,8 @@ export default defineConfig({
       reuseExistingServer: false,
     },
     {
-      command: "npm run dev -- --hostname 127.0.0.1 --port 3001",
-      url: "http://127.0.0.1:3001",
+      command: `npm run dev -- --hostname 127.0.0.1 --port ${authPort}`,
+      url: authOrigin,
       reuseExistingServer: false,
       timeout: 120_000,
       env: {

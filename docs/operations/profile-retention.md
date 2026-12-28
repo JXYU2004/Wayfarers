@@ -29,12 +29,18 @@ in one atomic Lua script. Use a dedicated Redis deployment/database for this app
 errors or exhausted memory-counter capacity return a safe 503 before profile writes.
 No automatic memory fallback occurs when Redis fails.
 
-**Memory mode supports exactly one persistent application process.** Explicitly
-set `SAVE_RATE_LIMIT_STORE=memory` only for that topology. Its counters reset on
+**Memory mode supports one local development/test process.** Production rejects
+`SAVE_RATE_LIMIT_STORE=memory`. Its counters reset on
 restart and expire in process memory; capacity is bounded to 10000 active users.
 Serverless, multiple workers, replicas and rolling deployments with overlapping
 instances require the shared Redis mode. The repository does not select a hosting
-provider; provision and verify the appropriate store before deployment.
+provider; provision and verify the appropriate store before deployment. Existing
+provider variables `KV_REST_API_URL` and `KV_REST_API_TOKEN` are accepted as a pair
+when the custom pair is unset. The read-only token and native `REDIS_URL` are not
+used. With the current shared-resource plan, the same user has one combined
+Preview/Production counter and both environments must use the same limit/window
+policy. There is no environment namespace; see the
+[shared-resource audit](../setup/shared-production-preview-audit.md).
 
 This protects only the Next.js Save API. Direct Supabase Data API/RPC calls can
 bypass this counter. Existing ownership/RLS and restricted write functions remain

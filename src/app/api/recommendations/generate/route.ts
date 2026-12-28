@@ -131,7 +131,11 @@ export async function POST(request: NextRequest) {
       case "generation-failed":
       case "token-count-failed":
         return status.kind === "generation-required" || retryingCancellation
-          ? outcome({ ...scope, kind: generated.kind })
+          ? outcome({
+              ...scope,
+              kind: generated.kind,
+              ...(generated.errorCode ? { errorCode: generated.errorCode } : {}),
+            })
           : changed();
       default:
         return recommendationFailureResponse("storage-failed");

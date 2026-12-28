@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { completedRecommendationSchema } from "./read-contract";
+import { recommendationProviderErrorCodeSchema } from "./provider-error-contract";
 
 const scope = { ownerId: z.uuid(), requestId: z.uuid() };
 
@@ -24,8 +25,16 @@ export const recommendationGenerationOutcomeSchema = z.discriminatedUnion("kind"
     kind: z.literal("allowance-exhausted"),
     resetAt: z.iso.datetime({ offset: true }).nullable(),
   }),
-  z.strictObject({ ...scope, kind: z.literal("generation-failed") }),
-  z.strictObject({ ...scope, kind: z.literal("token-count-failed") }),
+  z.strictObject({
+    ...scope,
+    kind: z.literal("generation-failed"),
+    errorCode: recommendationProviderErrorCodeSchema.optional(),
+  }),
+  z.strictObject({
+    ...scope,
+    kind: z.literal("token-count-failed"),
+    errorCode: recommendationProviderErrorCodeSchema.optional(),
+  }),
   // The previous scope is no longer proven. Resolve current metadata before retrying.
   z.strictObject({ kind: z.literal("request-changed") }),
 ]);

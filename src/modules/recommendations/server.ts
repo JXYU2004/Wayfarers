@@ -6,6 +6,9 @@ import type { TravelProfile } from "@/modules/travel-profile/contract";
 import { recommendationResponseSchema } from "./contract";
 import type { RecommendationResponse } from "./contract";
 import { prepareRecommendationRequest } from "./request";
+import type { RecommendationErrorCode } from "./provider-error-contract";
+
+export type { RecommendationErrorCode } from "./provider-error-contract";
 
 const TIMEOUT_MS = 60_000;
 export const MAX_OUTPUT_TOKENS = 4_096;
@@ -18,24 +21,6 @@ const usageFields = [
   "cachedContentTokenCount",
   "totalTokenCount",
 ] as const;
-
-export type RecommendationErrorCode =
-  | "missing-api-key"
-  | "missing-model"
-  | "invalid-model"
-  | "authentication"
-  | "model-unavailable"
-  | "rate-limit"
-  | "network"
-  | "provider"
-  | "timeout"
-  | "invalid-token-count"
-  | "empty-response"
-  | "blocked-response"
-  | "truncated-response"
-  | "incomplete-response"
-  | "invalid-json"
-  | "invalid-response";
 
 export class RecommendationGenerationError extends Error {
   constructor(
@@ -167,8 +152,31 @@ export async function countRecommendationInputTokens(
         }),
       },
     );
-    if (!response.ok)
-      throw new ApiError({ status: response.status, message: "Token counting failed" });
+    if (!response.ok) {
+      // Inspect only to classify; never retain or return the provider's raw body.
+      let invalidKey = false;
+      if (response.status === 400) {
+        const body: unknown = await response.json().catch(() => null);
+        const parsed = z
+          .object({
+            error: z.object({
+              message: z.string().optional(),
+              details: z.array(z.object({ reason: z.string().optional() })).optional(),
+            }),
+          })
+          .safeParse(body);
+        if (parsed.success) {
+          invalidKey =
+            /api[_ -]?key|API_KEY_INVALID/i.test(parsed.data.error.message ?? "") ||
+            (parsed.data.error.details?.some((detail) => detail.reason?.startsWith("API_KEY_")) ??
+              false);
+        }
+      }
+      throw new ApiError({
+        status: response.status,
+        message: invalidKey ? "API_KEY_INVALID" : "Token counting failed",
+      });
+    }
     const count = z
       .object({ totalTokens: z.number().int().positive() })
       .safeParse(await response.json());

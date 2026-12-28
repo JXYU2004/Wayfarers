@@ -128,6 +128,7 @@ describe("recommendation input-token counting", () => {
   it.each([
     [401, "authentication"],
     [403, "authentication"],
+    [404, "model-unavailable"],
     [429, "rate-limit"],
     [503, "provider"],
   ])("sanitises HTTP %s failures without retrying", async (status, code) => {
@@ -137,6 +138,27 @@ describe("recommendation input-token counting", () => {
     expect(String(error)).not.toContain(fakeKey);
     expect(error).not.toHaveProperty("cause");
     expect(mocks.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { error: { message: "API key not valid. " + fakeKey } },
+    { error: { details: [{ reason: "API_KEY_INVALID", metadata: { key: fakeKey } }] } },
+  ])("classifies invalid-key HTTP 400 responses without retaining the body", async (body) => {
+    mocks.fetch.mockResolvedValue(Response.json(body, { status: 400 }));
+    const error = await countRecommendationInputTokens(request).catch((caught: Error) => caught);
+    expect(error).toMatchObject({ code: "authentication" });
+    expect(String(error)).not.toContain(fakeKey);
+    expect(error).not.toHaveProperty("cause");
+    expect(mocks.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps schema-related HTTP 400 responses separate from authentication failures", async () => {
+    mocks.fetch.mockResolvedValue(
+      Response.json({ error: { message: "Invalid schema" } }, { status: 400 }),
+    );
+    await expect(countRecommendationInputTokens(request)).rejects.toMatchObject({
+      code: "provider",
+    });
   });
 
   it.each([
@@ -169,6 +191,29 @@ describe("recommendation input-token counting", () => {
 });
 
 describe("fresh generation coordinator", () => {
+  it("preserves safe authentication classification before admission without spending allowance", async () => {
+    mocks.fetch.mockResolvedValue(
+      Response.json({ error: { message: "API_KEY_INVALID " + fakeKey } }, { status: 400 }),
+    );
+    expect(await prepareRecommendationGeneration()).toEqual({
+      kind: "token-count-failed",
+      errorCode: "authentication",
+    });
+    expect(mocks.admit).not.toHaveBeenCalled();
+    expect(mocks.generate).not.toHaveBeenCalled();
+  });
+
+  it("preserves safe model classification after admission while finalizing failure normally", async () => {
+    const { ApiError } = await import("@google/genai");
+    mocks.generate.mockRejectedValue(new ApiError({ status: 404, message: fakeKey }));
+    mocks.finalize.mockResolvedValue({ kind: "failed" });
+    expect(await prepareRecommendationGeneration()).toEqual({
+      kind: "generation-failed",
+      errorCode: "model-unavailable",
+    });
+    expect(mocks.finalize).toHaveBeenCalledWith(attempt, profile, null);
+    expect(mocks.refund).not.toHaveBeenCalled();
+  });
   it("returns cancellation without loading, counting, reserving or calling Gemini", async () => {
     const resolution = { kind: "cancelled", requestId, workId: sessionId };
     mocks.resolve.mockResolvedValue({ kind: "resolved", resolution });
@@ -260,15 +305,18 @@ describe("fresh generation coordinator", () => {
     expect(mocks.fetch).not.toHaveBeenCalled();
   });
 
-  it.each([new Response("unavailable", { status: 503 }), Response.json({})])(
-    "stops preparation when counting fails",
-    async (response) => {
-      mocks.fetch.mockResolvedValue(response);
-      expect(await prepareRecommendationGeneration()).toEqual({ kind: "token-count-failed" });
-      expect(mocks.generate).not.toHaveBeenCalled();
-      expect(mocks.admit).not.toHaveBeenCalled();
-    },
-  );
+  it.each([
+    [new Response("unavailable", { status: 503 }), "provider"],
+    [Response.json({}), "invalid-token-count"],
+  ])("stops preparation when counting fails", async (response, errorCode) => {
+    mocks.fetch.mockResolvedValue(response);
+    expect(await prepareRecommendationGeneration()).toEqual({
+      kind: "token-count-failed",
+      errorCode,
+    });
+    expect(mocks.generate).not.toHaveBeenCalled();
+    expect(mocks.admit).not.toHaveBeenCalled();
+  });
 
   it.each([
     { kind: "allowance-exhausted", resetAt: attempt.resetAt },
@@ -312,7 +360,10 @@ describe("fresh generation coordinator", () => {
   ])("settles failed validation with %s", async (_, response, usedTokens) => {
     mocks.generate.mockResolvedValue(response);
     mocks.finalize.mockResolvedValue({ kind: "failed" });
-    expect(await prepareRecommendationGeneration()).toEqual({ kind: "generation-failed" });
+    expect(await prepareRecommendationGeneration()).toEqual({
+      kind: "generation-failed",
+      errorCode: "invalid-json",
+    });
     expect(mocks.finalize).toHaveBeenCalledExactlyOnceWith(attempt, profile, null);
     if (usedTokens === null) expect(mocks.refund).not.toHaveBeenCalled();
     else expect(mocks.refund).toHaveBeenCalledExactlyOnceWith(attempt, 4996 - usedTokens);
@@ -321,7 +372,10 @@ describe("fresh generation coordinator", () => {
   it("marks a timed-out/lost provider response failed without refunding unknown consumption", async () => {
     mocks.generate.mockRejectedValue(new DOMException("deadline", "TimeoutError"));
     mocks.finalize.mockResolvedValue({ kind: "failed" });
-    expect(await prepareRecommendationGeneration()).toEqual({ kind: "generation-failed" });
+    expect(await prepareRecommendationGeneration()).toEqual({
+      kind: "generation-failed",
+      errorCode: "timeout",
+    });
     expect(mocks.finalize).toHaveBeenCalledExactlyOnceWith(attempt, profile, null);
     expect(mocks.refund).not.toHaveBeenCalled();
   });

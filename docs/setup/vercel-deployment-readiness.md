@@ -1,5 +1,24 @@
 # Stage 2 Vercel deployment readiness audit
 
+## Current environment remediation (#61)
+
+Use the [current environment matrix and release checklist](vercel-configuration.md)
+for `nusc-o-week / wayfarersai` and Production `main`. The current plan shares
+Production resources with trusted Preview builds; the
+[shared-resource audit](shared-production-preview-audit.md) records scope edits,
+live-data effects and the lack of environment isolation.
+The current code accepts the existing provider Redis REST pair, refuses memory
+limiting in production, preserves safe Gemini failure classifications and targets
+Node.js 24. The expiry implementation below was fetched from the existing branch;
+no historical migration was changed. Authenticated configuration on 28 December
+extended six existing variables to Preview while preserving Production targets
+and all values. Hosted read-only inspection matched all 20 migrations and required
+function/RLS metadata; public Auth settings confirmed anonymous sign-ins enabled.
+No migration is indicated. Actual deployed feature and Gemini/Redis checks remain
+release gates; Issue #61 is not closed. See the linked current configuration for
+verified deployment identities and the remaining approval steps. The sections
+below retain their dated historical findings.
+
 ## Generation expiry implementation (#59, 26 December 2026)
 
 The current application no longer runs generation cleanup on instance startup.

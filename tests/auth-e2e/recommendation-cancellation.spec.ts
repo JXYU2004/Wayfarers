@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { authOrigin } from "../support/auth-origin";
 import { createSavedOwner } from "../support/owners";
 import { collection, currentRequestId } from "../support/recommendations";
 
@@ -206,7 +207,7 @@ test("backend cancellation survives reload and a separate context without storag
   expect(posts).toBe(0);
 
   // Same verified owner, separate browser storage: no shared notification or attempt history.
-  const separate = await browser.newContext({ baseURL: "http://127.0.0.1:3001" });
+  const separate = await browser.newContext({ baseURL: authOrigin });
   try {
     await separate.addCookies(await context.cookies());
     let otherPosts = 0;

@@ -146,6 +146,8 @@ describe("protected recommendation generation HTTP contract", () => {
   it.each([
     [{ kind: "generation-failed" }, 502],
     [{ kind: "token-count-failed" }, 503],
+    [{ kind: "token-count-failed", errorCode: "authentication" }, 503],
+    [{ kind: "generation-failed", errorCode: "model-unavailable" }, 502],
     [{ kind: "allowance-exhausted", resetAt: "2026-12-22T00:00:00+00:00" }, 429],
     [{ kind: "allowance-exhausted", resetAt: null }, 429],
   ] as const)(
@@ -170,6 +172,16 @@ describe("protected recommendation generation HTTP contract", () => {
     expect(actual.body).not.toHaveProperty("requestId");
     expect(JSON.stringify(actual.body)).not.toContain("private prompt");
     expect(mocks.inspect).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not publish arbitrary provider details as an error classification", async () => {
+    mocks.generate.mockResolvedValue({
+      kind: "token-count-failed",
+      errorCode: "private-credential",
+    });
+    const actual = await reply();
+    expect(actual).toMatchObject({ status: 502, body: { code: "RECOMMENDATIONS_UNAVAILABLE" } });
+    expect(JSON.stringify(actual.body)).not.toContain("private-credential");
   });
 
   it.each([

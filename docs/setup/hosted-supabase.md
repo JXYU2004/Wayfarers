@@ -4,6 +4,12 @@ Stage 1 already includes the Supabase migrations and application integration.
 This guide connects the app to a hosted Supabase project. The migration steps
 assume a **new, empty project**.
 
+For the existing Wayfarers Production/Preview project, use the
+[current verified status](shared-production-preview-audit.md) instead. Its complete
+20-migration schema already matches the repository, anonymous sign-ins are
+enabled, and the existing retention schedule is active. No migration or new
+project is currently needed; deployment remains subject to explicit approval.
+
 ## Does a laptop need to run 24/7?
 
 **No, once both the app and its services are hosted.** Supabase runs the database
@@ -48,17 +54,13 @@ Replace `YOUR_PROJECT_REF` with the reference in your dashboard URL:
 `https://supabase.com/dashboard/project/YOUR_PROJECT_REF`. Enter the database
 password if prompted.
 
-Check that the preview targets the intended project and lists these eight
-migrations in order:
-
-1. `20261201000000_create_trip_profiles.sql`
-2. `20261203000000_own_trip_profiles.sql`
-3. `20261203010000_single_owned_profile.sql`
-4. `20261204000000_form_schema.sql`
-5. `20261204010000_form_factories.sql`
-6. `20261204020000_form_components.sql`
-7. `20261205000000_profile_retention.sql`
-8. `20261205010000_form_activity.sql`
+Check that the dry run targets the intended project and includes every pending
+file in `supabase/migrations/`, in filename order. The current chain contains
+20 migrations through `20261226000000_recommendation_generation_expiry.sql`,
+including saved-place persistence. Review the first-release expiry preconditions
+and hosted schema checks in the [Vercel configuration guide](vercel-configuration.md#runtime-and-database-release-gates)
+before applying anything. The original eight Stage 1 migrations alone do not
+support the current application.
 
 Apply them, then check the hosted migration history:
 
@@ -133,8 +135,10 @@ SAVE_RATE_LIMIT_REDIS_TOKEN=YOUR_REDIS_REST_TOKEN
 ```
 
 Keep the Redis token server-only. Production defaults to Redis; without a working
-shared limiter, saves return HTTP 503. Explicit memory mode supports only one
-persistent application process, not serverless instances or multiple replicas.
+shared limiter, saves return HTTP 503. Production rejects explicit memory mode.
+Local development memory counters are not shared across instances. The existing
+provider-managed `KV_REST_API_URL` / `KV_REST_API_TOKEN` pair is also supported
+directly; see the [environment matrix and mapping](vercel-configuration.md).
 
 After redeploying, repeat the save, edit, reload and owner-isolation checks at the
 deployed URL. See [save limiter configuration](../operations/profile-retention.md#save-limit).

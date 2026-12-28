@@ -77,5 +77,5 @@ export default defineConfig([
     },
     rules: { "architecture/public-travel-profile-imports": "error" },
   },
-  globalIgnores([".next/**", "out/**", "next-env.d.ts", "playwright-report/**", "test-results/**"]),
+  globalIgnores([".next/**", ".vercel/**", "out/**", "next-env.d.ts", "playwright-report/**", "test-results/**"]),
 ]);

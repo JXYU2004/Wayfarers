@@ -4,6 +4,23 @@ export type LimitResult = { allowed: true } | { allowed: false; retryAfter: numb
 type Counter = { attempts: number; expiresAt: number };
 const counters = new Map<string, Counter>();
 
+function redisConfiguration() {
+  const customUrl = process.env.SAVE_RATE_LIMIT_REDIS_URL?.trim();
+  const customToken = process.env.SAVE_RATE_LIMIT_REDIS_TOKEN?.trim();
+  // Select a complete provider pair; never combine credentials from two stores.
+  const custom = Boolean(customUrl || customToken);
+  const url = custom ? customUrl : process.env.KV_REST_API_URL?.trim();
+  const token = custom ? customToken : process.env.KV_REST_API_TOKEN?.trim();
+  if (!url || !token) throw new Error("Shared save limiter is not configured");
+  try {
+    const endpoint = new URL(url);
+    if (endpoint.protocol !== "https:" || endpoint.username || endpoint.password) throw new Error();
+  } catch {
+    throw new Error("Shared save limiter requires an HTTPS REST endpoint");
+  }
+  return { url, token };
+}
+
 function positiveInteger(value: string | undefined, fallback: number) {
   const number = value === undefined ? fallback : Number(value);
   if (!Number.isSafeInteger(number) || number < 1 || number > 86_400)
@@ -28,6 +45,8 @@ export async function consumeSaveAttempt(userId: string): Promise<LimitResult> {
   let remainingMs: number;
 
   if (store === "memory") {
+    if (process.env.NODE_ENV === "production")
+      throw new Error("Production saving requires the shared Redis limiter");
     const now = Date.now();
     for (const [key, counter] of counters) if (counter.expiresAt <= now) counters.delete(key);
     let counter = counters.get(userId);
@@ -40,10 +59,7 @@ export async function consumeSaveAttempt(userId: string): Promise<LimitResult> {
     attempts = ++counter.attempts;
     remainingMs = counter.expiresAt - now;
   } else if (store === "redis") {
-    const url = process.env.SAVE_RATE_LIMIT_REDIS_URL;
-    const token = process.env.SAVE_RATE_LIMIT_REDIS_TOKEN;
-    if (!url || new URL(url).protocol !== "https:" || !token)
-      throw new Error("Shared save limiter is not configured");
+    const { url, token } = redisConfiguration();
     const response = await fetch(url, {
       method: "POST",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
