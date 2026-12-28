@@ -7,10 +7,19 @@ import { recommendationResponseSchema } from "./contract";
 import type { RecommendationResponse } from "./contract";
 import { prepareRecommendationRequest } from "./request";
 import type { RecommendationErrorCode } from "./provider-error-contract";
+import {
+  providerErrorDetails,
+  providerApiKeyRejected,
+  providerFailureDetails,
+  providerFailureSource,
+  reportProviderDiagnostics,
+} from "./provider-diagnostics";
+import type { ProviderFailureDetails } from "./provider-diagnostics";
 
 export type { RecommendationErrorCode } from "./provider-error-contract";
 
 const TIMEOUT_MS = 60_000;
+const API_VERSION = "v1beta";
 export const MAX_OUTPUT_TOKENS = 4_096;
 // Convert once so token counting can reuse the same schema as generation.
 const responseJsonSchema = z.toJSONSchema(recommendationResponseSchema);
@@ -78,7 +87,7 @@ function safeError(error: unknown): RecommendationGenerationError {
     if (
       error.status === 401 ||
       error.status === 403 ||
-      (error.status === 400 && /api[_ -]?key|API_KEY_INVALID/i.test(error.message))
+      (error.status === 400 && providerApiKeyRejected(error))
     )
       return new RecommendationGenerationError(
         "authentication",
@@ -125,13 +134,20 @@ function safeError(error: unknown): RecommendationGenerationError {
 export async function countRecommendationInputTokens(
   request: ReturnType<typeof prepareRecommendationRequest>,
 ): Promise<number> {
-  const { apiKey, model } = configuration();
+  const started = performance.now();
+  let model: string | undefined;
+  let outcome: "success" | RecommendationErrorCode = "success";
+  let details: ProviderFailureDetails = {};
+  let failureSource: ReturnType<typeof providerFailureSource> | undefined;
   try {
+    const config = configuration();
+    model = config.model;
+    const { apiKey } = config;
     // Google's countTokens is free and does not generate output or spend the user's allowance.
     // REST accepts the full request; the installed Developer API SDK counter rejects
     // system instructions and generation config. Include the same schema as generation.
     const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${model}:countTokens`,
+      `https://generativelanguage.googleapis.com/${API_VERSION}/models/${model}:countTokens`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
@@ -145,33 +161,18 @@ export async function countRecommendationInputTokens(
             generationConfig: {
               responseMimeType: "application/json",
               responseJsonSchema,
-              candidateCount: 1,
               maxOutputTokens: MAX_OUTPUT_TOKENS,
             },
           },
         }),
       },
     );
+    details.httpStatus = response.status;
     if (!response.ok) {
       // Inspect only to classify; never retain or return the provider's raw body.
-      let invalidKey = false;
-      if (response.status === 400) {
-        const body: unknown = await response.json().catch(() => null);
-        const parsed = z
-          .object({
-            error: z.object({
-              message: z.string().optional(),
-              details: z.array(z.object({ reason: z.string().optional() })).optional(),
-            }),
-          })
-          .safeParse(body);
-        if (parsed.success) {
-          invalidKey =
-            /api[_ -]?key|API_KEY_INVALID/i.test(parsed.data.error.message ?? "") ||
-            (parsed.data.error.details?.some((detail) => detail.reason?.startsWith("API_KEY_")) ??
-              false);
-        }
-      }
+      const body: unknown = await response.json().catch(() => null);
+      details = { ...details, ...providerErrorDetails(body) };
+      const invalidKey = response.status === 400 && providerApiKeyRejected(body);
       throw new ApiError({
         status: response.status,
         message: invalidKey ? "API_KEY_INVALID" : "Token counting failed",
@@ -187,7 +188,24 @@ export async function countRecommendationInputTokens(
       );
     return count.data.totalTokens;
   } catch (error) {
-    throw safeError(error);
+    const sanitised = safeError(error);
+    outcome = sanitised.code;
+    failureSource =
+      details.httpStatus === 200
+        ? "response"
+        : providerFailureSource(sanitised.code, { ...providerFailureDetails(error), ...details });
+    details = { ...providerFailureDetails(error), ...details };
+    throw sanitised;
+  } finally {
+    reportProviderDiagnostics({
+      operation: "count-tokens",
+      apiVersion: API_VERSION,
+      model,
+      elapsedMs: performance.now() - started,
+      outcome,
+      ...details,
+      failureSource,
+    });
   }
 }
 
@@ -208,17 +226,28 @@ export async function generateRecommendations(
   profile: TravelProfile,
   options: { onDiagnostics?: (diagnostics: GenerationDiagnostics) => void } = {},
 ): Promise<RecommendationResponse> {
-  const { apiKey, model } = configuration();
   const started = performance.now();
+  let model: string | undefined;
   let outcome: GenerationDiagnostics["outcome"] = "success";
   let usage: GenerationDiagnostics["usage"];
+  let details: ProviderFailureDetails = {};
+  let failureSource: ReturnType<typeof providerFailureSource> | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const controller = new AbortController();
 
   try {
+    const config = configuration();
+    model = config.model;
+    const { apiKey } = config;
     const { instructions, input } = prepareRecommendationRequest(profile);
     // Client construction is deferred until configuration is valid and generation is requested.
-    const client = new GoogleGenAI({ apiKey, enterprise: false });
+    // Pin the same API as counting. SDK 3.7 defaults to v1, which otherwise
+    // changes the generation endpoint independently of the counted request.
+    const client = new GoogleGenAI({
+      apiKey,
+      enterprise: false,
+      httpOptions: { apiVersion: API_VERSION },
+    });
     const deadline = new Promise<never>((_, reject) => {
       timer = setTimeout(() => {
         controller.abort();
@@ -238,7 +267,8 @@ export async function generateRecommendations(
           systemInstruction: instructions,
           responseMimeType: "application/json",
           responseJsonSchema,
-          candidateCount: 1,
+          // Gemini 3+ does not support candidateCount. Omit it for the single
+          // default candidate, matching the counting request above.
           maxOutputTokens: MAX_OUTPUT_TOKENS,
           automaticContinuation: false,
           abortSignal: controller.signal,
@@ -247,6 +277,7 @@ export async function generateRecommendations(
       }),
       deadline,
     ]);
+    details.httpStatus = 200;
     usage = safeUsage(response?.usageMetadata);
     const reason = response?.candidates?.[0]?.finishReason;
     const block = response?.promptFeedback?.blockReason;
@@ -260,7 +291,18 @@ export async function generateRecommendations(
         "truncated-response",
         "Gemini did not finish within one response. Review the output limit before retrying; no continuation was requested.",
       );
-    if (!response?.candidates?.length || !response.text?.trim())
+    if (!response?.candidates?.length)
+      throw new RecommendationGenerationError(
+        "empty-response",
+        "Gemini returned no recommendation text.",
+      );
+    if (response.candidates.length !== 1)
+      throw new RecommendationGenerationError(
+        "invalid-response",
+        "Gemini returned an unexpected number of candidates. No recommendations were accepted.",
+      );
+    const text = response.text;
+    if (!text?.trim())
       throw new RecommendationGenerationError(
         "empty-response",
         "Gemini returned no recommendation text.",
@@ -273,7 +315,7 @@ export async function generateRecommendations(
 
     let parsed: unknown;
     try {
-      parsed = JSON.parse(response.text);
+      parsed = JSON.parse(text);
     } catch {
       throw new RecommendationGenerationError(
         "invalid-json",
@@ -290,14 +332,26 @@ export async function generateRecommendations(
   } catch (error) {
     const sanitised = safeError(error);
     outcome = sanitised.code;
+    details = { ...details, ...providerFailureDetails(error) };
+    failureSource = providerFailureSource(sanitised.code, details);
     throw sanitised;
   } finally {
     clearTimeout(timer);
-    options.onDiagnostics?.({
+    reportProviderDiagnostics({
+      operation: "generate-content",
+      apiVersion: API_VERSION,
       model,
-      elapsedMs: Math.round(performance.now() - started),
+      elapsedMs: performance.now() - started,
       outcome,
-      usage,
+      ...details,
+      failureSource,
     });
+    if (model)
+      options.onDiagnostics?.({
+        model,
+        elapsedMs: Math.round(performance.now() - started),
+        outcome,
+        usage,
+      });
   }
 }

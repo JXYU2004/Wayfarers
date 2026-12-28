@@ -56,6 +56,7 @@ const recommendation = {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.spyOn(console, "info").mockImplementation(() => {});
   vi.stubEnv("GEMINI_API_KEY", fakeKey);
   vi.stubEnv("GEMINI_MODEL", model);
   vi.stubGlobal("fetch", mocks.fetch);
@@ -105,7 +106,6 @@ describe("recommendation input-token counting", () => {
       generationConfig: {
         responseMimeType: generated.config.responseMimeType,
         responseJsonSchema: generated.config.responseJsonSchema,
-        candidateCount: generated.config.candidateCount,
         maxOutputTokens: generated.config.maxOutputTokens,
       },
     });
