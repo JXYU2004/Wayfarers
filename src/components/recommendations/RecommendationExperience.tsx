@@ -42,13 +42,13 @@ type DisplayState =
 type ReadMode = "all" | "profile" | "status" | "generate";
 
 const requestMessages: Record<RecommendationRequestState["kind"], string> = {
-  checking: "Checking recommendations for your saved trip preferences…",
+  checking: "Checking recommendations…",
   "missing-profile":
     "Your saved trip preferences are unavailable. Open Trip preferences to check your profile.",
   "generation-required": "Your trip preferences are saved. Recommendations are not ready yet.",
   "in-progress": "Recommendations for your saved trip preferences are in progress.",
   cancelled: "We couldn’t generate recommendations. Your trip preferences are still saved.",
-  ready: "Completed recommendations were found for your saved trip preferences.",
+  ready: "Recommendations ready.",
   "lookup-failed": "We couldn’t check your saved recommendations. Please try again.",
   "generation-failed": "Recommendations for your latest saved trip preferences are still pending.",
   "allowance-exhausted":
@@ -499,6 +499,7 @@ export function RecommendationExperience() {
                   ? " The collection shown does not include your latest saved changes."
                   : ""),
               busy,
+              compact: !requestError && !ownedWork && !pending,
               onCancel: canCancel ? cancelGeneration : undefined,
               cancelling:
                 cancelling?.ownerId === scope?.ownerId &&

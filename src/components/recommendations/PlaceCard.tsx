@@ -41,6 +41,15 @@ export function PlaceCard({
         )}
         <button
           type="button"
+          className={`${styles.bookmarkButton} ${styles.itineraryButton}`}
+          aria-label="Add to itinerary"
+          aria-disabled="true"
+          title="Add to itinerary (coming soon)"
+        >
+          <Icon name="plus" size={21} />
+        </button>
+        <button
+          type="button"
           className={styles.bookmarkButton}
           aria-label={bookmarkLabel}
           title={bookmarkLabel}

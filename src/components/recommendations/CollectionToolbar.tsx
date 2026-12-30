@@ -12,6 +12,7 @@ export function CollectionToolbar({
   loading,
   onGenerationChange,
   onViewChange,
+  onRefreshHistory,
 }: {
   view: RecommendationView;
   bookmarkCount: number | null;
@@ -20,6 +21,7 @@ export function CollectionToolbar({
   loading: boolean;
   onGenerationChange: (id: string) => void;
   onViewChange: (view: RecommendationView) => void;
+  onRefreshHistory: () => void;
 }) {
   function handleTabKeys(event: KeyboardEvent<HTMLButtonElement>) {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
@@ -82,7 +84,11 @@ export function CollectionToolbar({
             onChange={(event) => onGenerationChange(event.target.value)}
           >
             <option value="" disabled>
-              {loading ? "Loading history…" : "Choose a retained collection"}
+              {loading
+                ? "Loading history…"
+                : history.length
+                  ? "Choose a collection"
+                  : "No history yet"}
             </option>
             {history.map((collection, index) => (
               <option key={collection.id} value={collection.id}>
@@ -96,6 +102,14 @@ export function CollectionToolbar({
               </option>
             ))}
           </select>
+          <button
+            type="button"
+            className={styles.historyRefresh}
+            onClick={onRefreshHistory}
+            aria-label="Refresh history"
+          >
+            Refresh
+          </button>
         </div>
       </div>
     </div>

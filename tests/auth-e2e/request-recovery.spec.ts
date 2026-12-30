@@ -104,7 +104,7 @@ test.describe("retrieval consistency", () => {
       });
       await resolution(page, owner.id, updated);
       release();
-      await expect(page.getByText("Your trip: France", { exact: true })).toBeVisible();
+      await expect(page.getByText("France", { exact: true })).toBeVisible();
       await expect(collectionRegion(page)).toContainText("Updated saved trip");
       expect(profileReads).toBe(2);
       expect(reads()).toBe(2);
@@ -133,7 +133,7 @@ test.describe("retrieval consistency", () => {
       .getByRole("button", { name: "Retry checking recommendations", exact: true })
       .click();
     await expect(collectionRegion(page)).toContainText("Updated saved trip");
-    await expect(status(page)).toContainText("Completed recommendations were found");
+    await expect(status(page)).toContainText("Recommendations ready.");
     expect(reads).toBe(3);
     expect(generationCalls()).toBe(0);
   });
@@ -178,7 +178,7 @@ test.describe("retrieval consistency", () => {
         recommendation: { ...updated.recommendation, id: a, tripName: "Newest saved trip" },
       });
       release();
-      await expect(page.getByText("Your trip: France", { exact: true })).toBeVisible();
+      await expect(page.getByText("France", { exact: true })).toBeVisible();
       await expect(collectionRegion(page)).toContainText("Newest saved trip");
       expect(reads).toBe(3);
       expect(posts).toBe(1);
@@ -220,7 +220,7 @@ test.describe("retrieval consistency", () => {
     });
 
     await page.goto("/recommendations");
-    await expect(page.getByText("Your trip: France", { exact: true })).toBeVisible();
+    await expect(page.getByText("France", { exact: true })).toBeVisible();
     await expect(collectionRegion(page)).toContainText("Newest saved trip");
     expect(reads).toBe(4);
     expect(posts).toBe(2);
@@ -267,7 +267,7 @@ test.describe("retrieval consistency", () => {
       await returnEvents(page);
       await expect(collectionRegion(page)).toContainText("Newer accepted trip");
       release();
-      await expect(status(page)).toContainText("Completed recommendations were found");
+      await expect(status(page)).toContainText("Recommendations ready.");
       await expect(collectionRegion(page)).toContainText("Newer accepted trip");
       expect(reads).toBe(3);
     } finally {
@@ -300,7 +300,7 @@ test("a delayed old completion cannot fulfill a newer save confirmed on the serv
   const owner = await createSavedOwner(page);
   await resolution(page, owner.id, ready);
   await page.goto("/recommendations");
-  await expect(status(page)).toContainText("Completed recommendations were found");
+  await expect(status(page)).toContainText("Recommendations ready.");
   const old = await delayedCompletion(page);
   try {
     await page.reload();
@@ -318,7 +318,7 @@ test("a delayed old completion cannot fulfill a newer save confirmed on the serv
       completedRequestId: a,
       resolvedGenerationId: generation,
     });
-    await expect(status(page)).not.toContainText("Completed recommendations were found");
+    await expect(status(page)).not.toContainText("Recommendations ready.");
   } finally {
     old.release();
   }
@@ -384,12 +384,10 @@ test("an owner change during a lookup rejects the old response and clears the ol
     await resolution(page, second.id, { kind: "generation-required", requestId: b });
     old.release();
     await expect(page.getByRole("status")).toContainText("identity changed");
-    await expect(page.getByText("Your trip: Japan · Italy", { exact: true })).toHaveCount(0);
-    await expect(
-      page.getByText("Completed recommendations were found for your saved trip preferences."),
-    ).toHaveCount(0);
+    await expect(page.getByText("Japan · Italy", { exact: true })).toHaveCount(0);
+    await expect(page.getByText("Recommendations ready.")).toHaveCount(0);
     await page.getByRole("button", { name: "Retry loading profile", exact: true }).click();
-    await expect(page.getByText("Your trip: France", { exact: true })).toBeVisible();
+    await expect(page.getByText("France", { exact: true })).toBeVisible();
     await expect(status(page)).toContainText("Recommendations are not ready yet");
     expect(await stored(page, second.id)).toMatchObject({
       ownerId: second.id,
@@ -415,9 +413,7 @@ test("losing the session rejects the outstanding completion and preserves explic
     await page.context().clearCookies();
     old.release();
     await expect(page.getByRole("status")).toContainText("browser session could not be verified");
-    await expect(
-      page.getByText("Completed recommendations were found for your saved trip preferences."),
-    ).toHaveCount(0);
+    await expect(page.getByText("Recommendations ready.")).toHaveCount(0);
     await page
       .getByRole("main")
       .getByRole("link", { name: "Trip preferences", exact: true })
@@ -454,7 +450,7 @@ for (const mode of ["write", "read and write"] as const) {
       { prefix, mode },
     );
     await page.goto("/recommendations");
-    await expect(status(page)).toContainText("Completed recommendations were found");
+    await expect(status(page)).toContainText("Recommendations ready.");
     await page.getByRole("link", { name: "Wayfarers trip preferences", exact: true }).click();
     await page.getByRole("button", { name: "Edit Practical preferences", exact: true }).click();
     await page.getByText("Premium", { exact: true }).click();
@@ -566,7 +562,7 @@ test("returning to an inactive tab refreshes backend data despite a cleared brow
     await page.evaluate((key) => localStorage.removeItem(key), prefix + owner.id);
   });
   await expect(collectionRegion(page)).toContainText("Updated saved trip");
-  await expect(page.getByText("Your trip: France", { exact: true })).toBeVisible();
+  await expect(page.getByText("France", { exact: true })).toBeVisible();
   expect(reads).toBe(1);
   expect(generationCalls()).toBe(0);
   expect((await fixture(page)).attempts).toBe(1);
@@ -713,7 +709,7 @@ test("a newly verified saved request discovered on return can generate once", as
   expect(posts).toBe(1);
   expect((await fixture(page)).forms).toEqual(before.forms);
   await returnEvents(page);
-  await expect(status(page)).toContainText("Completed recommendations were found");
+  await expect(status(page)).toContainText("Recommendations ready.");
   expect(posts).toBe(1);
 });
 
@@ -834,7 +830,7 @@ test.describe("cross-tab invalidation", () => {
       await notifyFrom(sender, owner.id);
       await expect(page.getByRole("status")).toContainText("browser session could not be verified");
       await expect(page.getByText("Earlier saved trip", { exact: true })).toHaveCount(0);
-      await expect(page.getByText("Your trip: Japan · Italy", { exact: true })).toHaveCount(0);
+      await expect(page.getByText("Japan · Italy", { exact: true })).toHaveCount(0);
       expect((await fixture(page)).attempts).toBe(1);
       expect(generationCalls()).toBe(0);
     } finally {
@@ -993,7 +989,7 @@ test.describe("cross-tab invalidation", () => {
           { key: prefix + owner.id, removal },
         );
         await expect.poll(reads).toBe(1);
-        await expect(status(page)).toContainText("Completed recommendations were found");
+        await expect(status(page)).toContainText("Recommendations ready.");
         expect(generationCalls()).toBe(0);
         const after = await fixture(page);
         expect(after.attempts).toBe(before.attempts);

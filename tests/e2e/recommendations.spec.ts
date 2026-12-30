@@ -15,6 +15,10 @@ const profileNotice = (page: import("@playwright/test").Page) =>
   page.getByRole("region", { name: "Saved trip preferences", exact: true });
 const collectionRegion = (page: import("@playwright/test").Page) =>
   page.getByRole("region", { name: "Saved recommendation collection", exact: true });
+const starredCategories = (page: import("@playwright/test").Page) =>
+  page
+    .getByRole("navigation", { name: "Recommendation categories" })
+    .getByText("Top interest", { exact: true });
 let generationAllowed = false;
 test.beforeEach(async ({ page }) => {
   generationAllowed = false;
@@ -104,7 +108,7 @@ test("saved collection shows reasons, starts with three open favourites and fits
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("/recommendations");
-  await expect(page.getByRole("heading", { name: "Discover your next adventure." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Discover places", exact: true })).toBeVisible();
   await expect(page.locator("main section")).toHaveCount(8);
   expect(
     await page
@@ -168,7 +172,7 @@ for (const conflictingDraft of [false, true]) {
       await page.goto("/recommendations");
       for (const refresh of [false, true]) {
         if (refresh) await page.reload();
-        await expect(page.getByText("Your trip: Italy", { exact: true })).toBeVisible();
+        await expect(page.getByText("Italy", { exact: true })).toBeVisible();
         expect(
           await page
             .locator("main section")
@@ -179,7 +183,7 @@ for (const conflictingDraft of [false, true]) {
         await expect(page.locator("main button[aria-expanded=true]")).toHaveCount(3);
         await expect(page.locator("#toggle-sightseeing")).toHaveAttribute("aria-expanded", "true");
         await expect(page.locator("#toggle-nature")).toHaveAttribute("aria-expanded", "false");
-        await expect(page.getByText(/Your saved starred interests set the order/)).toBeVisible();
+        await expect(starredCategories(page)).toHaveCount(3);
         await expect(collectionRegion(page)).toContainText(collection.tripName);
         expect(await page.evaluate((key) => localStorage.getItem(key), DRAFT_KEY)).toBe(
           conflictingDraft ? raw : null,
@@ -215,8 +219,8 @@ test("successful Stage 1 save clears its draft and supplies dashboard preference
   await page.goto("/");
   await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
   await expect(page).toHaveURL(/\/recommendations$/);
-  await expect(page.getByText("Your trip: Italy", { exact: true })).toBeVisible();
-  await expect(page.getByText(/Your saved starred interests set the order/)).toBeVisible();
+  await expect(page.getByText("Italy", { exact: true })).toBeVisible();
+  await expect(starredCategories(page)).toHaveCount(3);
   expect(await storedDrafts(page)).toEqual([]);
 });
 
@@ -237,7 +241,7 @@ test("waits for saved preferences without flashing sample categories", async ({ 
   } finally {
     release();
   }
-  await expect(page.getByText(/Your saved starred interests set the order/)).toBeVisible();
+  await expect(starredCategories(page)).toHaveCount(3);
 });
 
 test("a stalled profile read times out without losing saved results and permits profile-only retry", async ({
@@ -258,7 +262,7 @@ test("a stalled profile read times out without losing saved results and permits 
   await expect(page.locator("main section")).toHaveCount(8);
   recovering = true;
   await page.getByRole("button", { name: "Retry loading profile", exact: true }).click();
-  await expect(page.getByText(/Your saved starred interests set the order/)).toBeVisible();
+  await expect(starredCategories(page)).toHaveCount(3);
 });
 
 for (const failure of [
@@ -348,7 +352,7 @@ for (const failure of [
       }
       recovering = true;
       await page.getByRole("button", { name: "Retry loading profile", exact: true }).click();
-      await expect(page.getByText(/Your saved starred interests set the order/)).toBeVisible();
+      await expect(starredCategories(page)).toHaveCount(3);
       await expect(page.locator("main section").first()).toHaveAttribute("data-category", "nature");
       await expect(page.locator("#toggle-nature")).toHaveAttribute("aria-expanded", "true");
       await expect(
@@ -371,7 +375,7 @@ test("never uses an unsaved draft when no saved profile exists, while retaining 
   );
   await page.goto("/recommendations");
   await expect(profileNotice(page)).toContainText("No saved trip profile was found");
-  await expect(page.getByText("Your trip: Japan · Italy", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Japan · Italy", { exact: true })).toHaveCount(0);
   await expect(collectionRegion(page)).toContainText(collection.tripName);
   await expect(page.locator("main section").first()).toHaveAttribute("data-category", "nature");
 });

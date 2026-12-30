@@ -469,7 +469,7 @@ test.describe("real browser eviction recovery", () => {
       });
       await page.goto("/recommendations");
       await expect(collection(page)).toContainText(first.answers.tripName);
-      await expect(notice(page)).toContainText("Completed recommendations were found");
+      await expect(notice(page)).toContainText("Recommendations ready.");
 
       const other = await context.newPage();
       const currentFocus = await context.newCDPSession(page);
@@ -500,15 +500,15 @@ test.describe("real browser eviction recovery", () => {
         await expect.poll(() => page.evaluate(() => document.hasFocus())).toBe(true);
         await expect(collection(page)).toContainText("After eviction 3");
         await expect(collection(page)).not.toContainText(first.answers.tripName);
-        await expect(page.getByText("Your trip: France", { exact: true })).toBeVisible();
-        await expect(notice(page)).toContainText("Completed recommendations were found");
+        await expect(page.getByText("France", { exact: true })).toBeVisible();
+        await expect(notice(page)).toContainText("Recommendations ready.");
         expect(reads).toBe(2);
         expect(posts).toBe(0);
         expect(await balance(user)).toEqual(charged);
 
         await page.reload();
         await expect(collection(page)).toContainText("After eviction 3");
-        await expect(notice(page)).toContainText("Completed recommendations were found");
+        await expect(notice(page)).toContainText("Recommendations ready.");
         expect(posts).toBe(0);
         expect(await balance(user)).toEqual(charged);
       } finally {
@@ -573,8 +573,8 @@ test.describe("real browser eviction recovery", () => {
         release();
         await expect(collection(page)).toContainText("Newer collection 3");
         await expect(collection(page)).not.toContainText(first.answers.tripName);
-        await expect(page.getByText("Your trip: France", { exact: true })).toBeVisible();
-        await expect(notice(page)).toContainText("Completed recommendations were found");
+        await expect(page.getByText("France", { exact: true })).toBeVisible();
+        await expect(notice(page)).toContainText("Recommendations ready.");
         expect(reads).toBe(2);
         expect(posts).toBe(0);
         expect(await balance(user)).toEqual(charged);

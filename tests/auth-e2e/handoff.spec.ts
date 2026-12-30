@@ -115,7 +115,7 @@ test("confirmed save navigates, resolves, records verified owner/IDs and preserv
   page,
 }) => {
   const server = await control(page, ready());
-  const stored = await save(page, "Completed recommendations were found");
+  const stored = await save(page, "Recommendations ready.");
   expect(stored).toEqual({
     version: 1,
     ownerId: (await fixture(page)).users[0].id,
@@ -141,10 +141,10 @@ test("unchanged completed saves reuse server request/result IDs despite replacin
   page,
 }) => {
   const server = await control(page, ready());
-  const first = await save(page, "Completed recommendations were found");
+  const first = await save(page, "Recommendations ready.");
   const formId = (await fixture(page)).forms[0].form_id;
   await edit(page);
-  expect(await save(page, "Completed recommendations were found")).toEqual(first);
+  expect(await save(page, "Recommendations ready.")).toEqual(first);
   expect((await fixture(page)).forms[0].form_id).not.toBe(formId);
   expect(server.calls()).toBe(4);
 });
@@ -154,7 +154,7 @@ test("A to B to A follows three server requests and an older completion never cl
 }) => {
   expectedGenerations = 2;
   const server = await control(page, ready(a));
-  await save(page, "Completed recommendations were found");
+  await save(page, "Recommendations ready.");
   await edit(page, "premium");
   server.reply({ kind: "generation-required", requestId: b });
   const second = await save(page, "couldn’t confirm generation");
@@ -194,7 +194,7 @@ test("unsaved edits only update survey drafts and never invalidate or resolve re
   page,
 }) => {
   const server = await control(page, ready());
-  const complete = await save(page, "Completed recommendations were found");
+  const complete = await save(page, "Recommendations ready.");
   await edit(page, "premium");
   await expect.poll(async () => (await latestDraft(page))?.profile.budget).toBe("premium");
   expect(await requestState(page)).toEqual(complete);
@@ -240,7 +240,7 @@ for (const failure of ["storage failure", "invalid response"] as const) {
     page,
   }) => {
     const server = await control(page, ready());
-    await save(page, "Completed recommendations were found");
+    await save(page, "Recommendations ready.");
     await edit(page, "premium");
     server.reply(
       failure === "storage failure" ? { code: "RECOMMENDATIONS_UNAVAILABLE" } : {},

@@ -152,7 +152,7 @@ test("profile read failure does not hide retained content and profile retry does
   const before = await state(page);
   await page.request.post(`${service}/__test/failure`, { data: { read: false } });
   await page.getByRole("button", { name: "Retry loading profile", exact: true }).click();
-  await expect(page.getByText("Your trip: Japan · Italy", { exact: true })).toBeVisible();
+  await expect(page.getByText("Japan · Italy", { exact: true })).toBeVisible();
   const after = await state(page);
   expect(after.recommendations).toEqual(before.recommendations);
   expect(

@@ -35,7 +35,7 @@ async function confirm(page: Page, country?: string) {
   await expect(dialog).toBeHidden();
 }
 async function addFood(page: Page) {
-  await page.locator("#rail-food article").first().getByRole("button").click();
+  await page.locator("#rail-food article").first().locator("[data-bookmark-control]").click();
   await confirm(page);
 }
 async function returnToPage(page: Page) {
@@ -140,7 +140,7 @@ test.afterEach(() => expect(forbidden).toEqual([]));
 test("country confirmation uses the loaded snapshot and bookmarks survive reload", async ({
   page,
 }) => {
-  const heart = page.locator("#rail-food article").first().getByRole("button");
+  const heart = page.locator("#rail-food article").first().locator("[data-bookmark-control]");
   await heart.focus();
   await heart.press("Enter");
   const dialog = page.getByRole("dialog", { name: /^Save / });
@@ -152,10 +152,9 @@ test("country confirmation uses the loaded snapshot and bookmarks survive reload
   expect(fixture.records.get(userId)?.[0].country).toBe("France");
   await page.reload();
   await expect(bookmarksTab(page, 1)).toBeVisible();
-  await expect(page.locator("#rail-food article").first().getByRole("button")).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  await expect(
+    page.locator("#rail-food article").first().locator("[data-bookmark-control]"),
+  ).toHaveAttribute("aria-pressed", "true");
 });
 
 test("a lost library session hides old content and recovers only after an explicit read retry", async ({
@@ -222,7 +221,7 @@ test("multi-country history requires a country choice and saved copies survive s
 }) => {
   await page.getByRole("combobox", { name: "History", exact: true }).selectOption(olderId);
   await expect(page.locator("#rail-food")).toContainText("Earlier food place");
-  await page.locator("#rail-food article").first().getByRole("button").click();
+  await page.locator("#rail-food article").first().locator("[data-bookmark-control]").click();
   const dialog = page.getByRole("dialog", { name: /^Save / });
   await expect(dialog.getByLabel("Country", { exact: true })).toHaveValue("");
   await expect(dialog.getByRole("button", { name: "Save bookmark", exact: true })).toBeDisabled();
@@ -242,15 +241,14 @@ test("a failed save stays unbookmarked and explicit retry creates one saved UUID
   page,
 }) => {
   fixture.failSave = true;
-  await page.locator("#rail-food article").first().getByRole("button").click();
+  await page.locator("#rail-food article").first().locator("[data-bookmark-control]").click();
   const dialog = page.getByRole("dialog", { name: /^Save / });
   await dialog.getByRole("button", { name: "Save bookmark", exact: true }).click();
   await expect(dialog.getByRole("alert")).toContainText("couldn’t confirm saving");
   await expect(bookmarksTab(page, 0)).toBeVisible();
-  await expect(page.locator("#rail-food article").first().getByRole("button")).toHaveAttribute(
-    "aria-pressed",
-    "false",
-  );
+  await expect(
+    page.locator("#rail-food article").first().locator("[data-bookmark-control]"),
+  ).toHaveAttribute("aria-pressed", "false");
   fixture.failSave = false;
   await dialog.getByRole("button", { name: "Retry saving bookmark", exact: true }).click();
   await expect(dialog).toBeHidden();
@@ -274,16 +272,15 @@ test("pending saves do not claim success or issue repeated writes", async ({ pag
     await gate;
     return route.fallback();
   });
-  await page.locator("#rail-food article").first().getByRole("button").click();
+  await page.locator("#rail-food article").first().locator("[data-bookmark-control]").click();
   const dialog = page.getByRole("dialog", { name: /^Save / });
   await dialog.getByRole("button", { name: "Save bookmark", exact: true }).click();
   await captured;
   await expect(dialog.getByRole("button", { name: "Saving…", exact: true })).toBeDisabled();
   await expect(bookmarksTab(page, 0)).toBeVisible();
-  await expect(page.locator("#rail-food article").first().getByRole("button")).toHaveAttribute(
-    "aria-pressed",
-    "false",
-  );
+  await expect(
+    page.locator("#rail-food article").first().locator("[data-bookmark-control]"),
+  ).toHaveAttribute("aria-pressed", "false");
   release();
   await expect(bookmarksTab(page, 1)).toBeVisible();
   expect(fixture.saves).toBe(1);
@@ -297,7 +294,7 @@ test("failed removal preserves the saved copy and retry removes only its UUID", 
   fixture.failDelete = true;
   await page
     .getByRole("list", { name: "Bookmarked places", exact: true })
-    .getByRole("button")
+    .locator("[data-bookmark-control]")
     .click();
   const notice = page.getByRole("region", { name: "Saved bookmarks", exact: true });
   await expect(notice).toContainText("couldn’t confirm removal");
@@ -327,7 +324,7 @@ test("an evicted source during confirmation offers another collection without cl
 }) => {
   await page.getByRole("combobox", { name: "History", exact: true }).selectOption(olderId);
   await expect(page.locator("#rail-food")).toContainText("Earlier food place");
-  await page.locator("#rail-food article").first().getByRole("button").click();
+  await page.locator("#rail-food article").first().locator("[data-bookmark-control]").click();
   const dialog = page.getByRole("dialog", { name: /^Save / });
   await dialog.getByLabel("Country", { exact: true }).selectOption("Japan");
   fixture.history = fixture.history.filter(({ id }) => id !== olderId);
@@ -419,7 +416,7 @@ test("a changed owner rejects a late successful save response", async ({ page })
       .fulfill({ json: { ownerId: userId, bookmark: { id: randomUUID(), ...input } } })
       .catch(() => {});
   });
-  await page.locator("#rail-food article").first().getByRole("button").click();
+  await page.locator("#rail-food article").first().locator("[data-bookmark-control]").click();
   await page
     .getByRole("dialog", { name: /^Save / })
     .getByRole("button", { name: "Save bookmark", exact: true })
@@ -445,7 +442,7 @@ test("bookmarks support keyboard tabs, confirmed removal focus and responsive la
   page,
 }, testInfo) => {
   await addFood(page);
-  await page.locator("#rail-food article").nth(1).getByRole("button").click();
+  await page.locator("#rail-food article").nth(1).locator("[data-bookmark-control]").click();
   await confirm(page);
   const recommendations = page.getByRole("tab", { name: "Recommendations", exact: true });
   await recommendations.focus();
@@ -458,10 +455,10 @@ test("bookmarks support keyboard tabs, confirmed removal focus and responsive la
   await expect(
     saved.locator("article").first().getByText("Why you may enjoy it", { exact: true }),
   ).toHaveCount(1);
-  await saved.getByRole("button").first().click();
+  await saved.locator("[data-bookmark-control]").first().click();
   await expect(bookmarksTab(page, 1)).toBeVisible();
-  await expect(saved.getByRole("button")).toBeFocused();
-  await saved.getByRole("button").click();
+  await expect(saved.locator("[data-bookmark-control]")).toBeFocused();
+  await saved.locator("[data-bookmark-control]").click();
   await expect(
     page.getByRole("button", { name: "Back to recommendations", exact: true }),
   ).toBeFocused();

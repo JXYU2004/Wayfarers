@@ -510,7 +510,7 @@ test("owner change during pending observation ends checking and offers explicit 
   await expect(displayRegion(page)).toHaveCount(0);
   await expect(page.locator("article")).toHaveCount(0);
   await profileNotice.getByRole("button", { name: "Retry loading profile", exact: true }).click();
-  await expect(page.getByText("Your trip: France", { exact: true })).toBeVisible();
+  await expect(page.getByText("France", { exact: true })).toBeVisible();
   await expect(statusRegion(page)).toContainText("You can retry generation");
   expect((await state(page)).attempts).toBe(2);
   expect(posts).toBe(0);

@@ -262,7 +262,7 @@ test("completion winning cancellation is reloaded without showing cancellation s
   await page.goto("/recommendations");
   await expect(statusCard(page)).toContainText("Checking the existing work");
   await confirmCancel(page);
-  await expect(statusCard(page)).toContainText("Completed recommendations were found");
+  await expect(statusCard(page)).toContainText("Recommendations ready.");
   await expect(statusCard(page)).not.toContainText(failedMessage);
   await expect(
     statusCard(page).getByRole("button", { name: "Cancel generation", exact: true }),

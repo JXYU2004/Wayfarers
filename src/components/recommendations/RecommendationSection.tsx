@@ -98,7 +98,7 @@ export function RecommendationSection({
             <span className={styles.sectionDescription}>{category.description}</span>
           </span>
           <span className={styles.placeCount}>
-            {places.length} <span>places</span>
+            {places.length} <span>{places.length === 1 ? "place" : "places"}</span>
           </span>
           <span className={`${styles.chevron} ${expanded ? styles.chevronExpanded : ""}`}>
             <Icon name="chevronDown" size={18} />
@@ -106,29 +106,31 @@ export function RecommendationSection({
         </button>
       </h2>
       <div id={`places-${category.id}`} hidden={!expanded}>
-        <div className={styles.railToolbar}>
-          <span>Find a place that speaks to you</span>
-          <div className={styles.railControls}>
-            <button
-              type="button"
-              aria-label={`Previous ${category.name} recommendations`}
-              aria-controls={`rail-${category.id}`}
-              disabled={!canScroll.left}
-              onClick={() => scroll(-1)}
-            >
-              <Icon name="arrowLeft" size={17} />
-            </button>
-            <button
-              type="button"
-              aria-label={`Next ${category.name} recommendations`}
-              aria-controls={`rail-${category.id}`}
-              disabled={!canScroll.right}
-              onClick={() => scroll(1)}
-            >
-              <Icon name="arrowRight" size={17} />
-            </button>
+        {places.length > 1 && (
+          <div className={styles.railToolbar}>
+            <span>Find a place that speaks to you</span>
+            <div className={styles.railControls}>
+              <button
+                type="button"
+                aria-label={`Previous ${category.name} recommendations`}
+                aria-controls={`rail-${category.id}`}
+                disabled={!canScroll.left}
+                onClick={() => scroll(-1)}
+              >
+                <Icon name="arrowLeft" size={17} />
+              </button>
+              <button
+                type="button"
+                aria-label={`Next ${category.name} recommendations`}
+                aria-controls={`rail-${category.id}`}
+                disabled={!canScroll.right}
+                onClick={() => scroll(1)}
+              >
+                <Icon name="arrowRight" size={17} />
+              </button>
+            </div>
           </div>
-        </div>
+        )}
         <ul
           id={`rail-${category.id}`}
           className={styles.cardRail}
