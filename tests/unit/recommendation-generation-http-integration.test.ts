@@ -336,7 +336,12 @@ describe("generation HTTP integration with the existing backend", () => {
     mocks.generate.mockResolvedValue(providerResponse("invalid JSON", 1200));
     const response = await POST(request());
     expect(response.status).toBe(502);
-    expect(await body(response)).toEqual({ kind: "generation-failed", ownerId: userId, requestId });
+    expect(await body(response)).toEqual({
+      kind: "generation-failed",
+      errorCode: "invalid-json",
+      ownerId: userId,
+      requestId,
+    });
     expect(snapshots).toEqual(historical);
     expect(tokens).toBe(28800);
     expect(mocks.retry).toHaveBeenCalledExactlyOnceWith(false);
@@ -350,6 +355,7 @@ describe("generation HTTP integration with the existing backend", () => {
     expect(response.status).toBe(503);
     expect(await body(response)).toEqual({
       kind: "token-count-failed",
+      errorCode: "network",
       ownerId: userId,
       requestId,
     });

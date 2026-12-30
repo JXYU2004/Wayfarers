@@ -53,7 +53,12 @@ response. Fresh and reused completions both use `kind: "ready"`.
 | 429  | `{ kind: "allowance-exhausted", ...scope, resetAt }` | Admission refused; `resetAt` is an ISO timestamp with offset or null.          |
 | 502  | `{ kind: "generation-failed", ...scope }`            | No accepted result for this attempt; existing completed sets remain intact.    |
 | 503  | `{ kind: "token-count-failed", ...scope }`           | Counting/configuration failed before admission; no provider generation starts. |
-| 409  | `{ kind: "request-changed" }`                        | Re-resolve current owned metadata before deciding what to do next.             |
+
+Counting/generation failures may additionally include a whitelisted `errorCode`,
+such as `missing-api-key`, `missing-model`, `authentication`, `model-unavailable`,
+`rate-limit` or `timeout`. These classifications preserve useful diagnostics;
+raw provider messages, credentials and request contents are never returned.
+| 409 | `{ kind: "request-changed" }` | Re-resolve current owned metadata before deciding what to do next. |
 
 `request-changed` also covers coordinator status/result/work that no longer matches
 the final proof, including a generation-required reply after a competing attempt

@@ -33,6 +33,7 @@ const success = () => ({
 
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.spyOn(console, "info").mockImplementation(() => {});
   vi.stubEnv("GEMINI_API_KEY", fakeKey);
   vi.stubEnv("GEMINI_MODEL", model);
   vi.stubGlobal(
@@ -55,7 +56,11 @@ describe("Gemini recommendation provider", () => {
     expect(sdk.construct).not.toHaveBeenCalled();
     const diagnostics = vi.fn();
     expect(await generateRecommendations(profile, { onDiagnostics: diagnostics })).toEqual(example);
-    expect(sdk.construct).toHaveBeenCalledExactlyOnceWith({ apiKey: fakeKey, enterprise: false });
+    expect(sdk.construct).toHaveBeenCalledExactlyOnceWith({
+      apiKey: fakeKey,
+      enterprise: false,
+      httpOptions: { apiVersion: "v1beta" },
+    });
     const prepared = prepareRecommendationRequest(profile);
     expect(sdk.generate).toHaveBeenCalledExactlyOnceWith({
       model,
@@ -64,7 +69,6 @@ describe("Gemini recommendation provider", () => {
         systemInstruction: prepared.instructions,
         responseMimeType: "application/json",
         responseJsonSchema: z.toJSONSchema(recommendationResponseSchema),
-        candidateCount: 1,
         maxOutputTokens: 4096,
         automaticContinuation: false,
         abortSignal: expect.any(AbortSignal),

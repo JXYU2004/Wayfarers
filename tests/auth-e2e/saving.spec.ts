@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { authOrigin } from "../support/auth-origin";
 import { profileId, sessionId, userId, validProfile, unfinishedDraft } from "../fixtures";
 
 const SERVICE = "http://127.0.0.1:54329";
@@ -45,7 +46,7 @@ test("opening with half-filled local answers and no auth session keeps the draft
       { prefix: DRAFT_PREFIX, draft: record },
     );
     const tab = await newcomer.newPage();
-    await tab.goto("http://127.0.0.1:3001/");
+    await tab.goto(`${authOrigin}/`);
     await expect(tab.locator("#startingLocation")).toBeEnabled();
     await expect(tab.locator("#startingLocation")).toHaveValue("My unfinished answer");
     await expect(tab.locator("#returnDate")).toHaveValue("");
@@ -371,7 +372,7 @@ test("the API verifies cookie JWTs and updates only the current owner despite fo
   browser,
 }) => {
   const noSession = await browser.newContext();
-  const noAuth = await noSession.request.post("http://127.0.0.1:3001/api/trips", {
+  const noAuth = await noSession.request.post(`${authOrigin}/api/trips`, {
     data: { profileId, profile: validProfile(), user_id: userId },
   });
   expect(noAuth.status()).toBe(401);
@@ -392,17 +393,17 @@ test("the API verifies cookie JWTs and updates only the current owner despite fo
   expect(update.status()).toBe(200);
   expect((await state(page)).forms[0].json.budget).toBe("luxury");
   const stranger = await browser.newContext();
-  const denied = await stranger.request.post("http://127.0.0.1:3001/api/trips", {
+  const denied = await stranger.request.post(`${authOrigin}/api/trips`, {
     data: { profileId, profile: validProfile() },
   });
   expect(denied.status()).toBe(401);
   const otherPage = await stranger.newPage();
-  await otherPage.goto("http://127.0.0.1:3001/");
+  await otherPage.goto(`${authOrigin}/`);
   await draft(otherPage, saved.forms[0].user_id);
   await otherPage.getByRole("button", { name: "Save travel profile", exact: true }).click();
   await expectSaved(otherPage);
   const before = await state(page);
-  const otherSave = await otherPage.request.post("http://127.0.0.1:3001/api/trips", {
+  const otherSave = await otherPage.request.post(`${authOrigin}/api/trips`, {
     data: {
       profileId: saved.forms[0].user_id,
       user_id: saved.forms[0].user_id,
@@ -468,7 +469,7 @@ test("a signed but expired access token cannot reach storage", async ({ page, br
       JSON.stringify({ ...expired, expires_at: Math.floor(Date.now() / 1000) + 3600 }),
     ).toString("base64url");
   const isolated = await browser.newContext();
-  const response = await isolated.request.post("http://127.0.0.1:3001/api/trips", {
+  const response = await isolated.request.post(`${authOrigin}/api/trips`, {
     headers: { cookie: `${cookie.name}=${encoded}` },
     data: { profile: validProfile() },
   });
@@ -702,7 +703,7 @@ test("an older Save response cannot erase newer edits from another tab", async (
   try {
     await page.getByRole("button", { name: "Save travel profile", exact: true }).click();
     await savedOnServer;
-    await second.goto("http://127.0.0.1:3001/");
+    await second.goto(`${authOrigin}/`);
     await second.getByRole("button", { name: "Resume unfinished answers", exact: true }).click();
     await second.getByRole("button", { name: "Edit Practical preferences", exact: true }).click();
     await second.locator("#additionalInstructions").fill("Newer edits from second tab");

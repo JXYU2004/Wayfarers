@@ -10,6 +10,7 @@ import {
 import type { GenerationDiagnostics } from "./server";
 import type { RecommendationResponse } from "./contract";
 import type { RecommendationRetryTarget } from "./generation-http-contract";
+import { recommendationProviderErrorCode } from "./provider-error-contract";
 import {
   admitRecommendationGeneration,
   finalizeRecommendationGeneration,
@@ -47,8 +48,9 @@ export async function prepareRecommendationGeneration(retry?: RecommendationRetr
   let inputTokens;
   try {
     inputTokens = await countRecommendationInputTokens(request);
-  } catch {
-    return { kind: "token-count-failed" } as const;
+  } catch (error) {
+    const errorCode = recommendationProviderErrorCode(error);
+    return { kind: "token-count-failed", ...(errorCode ? { errorCode } : {}) } as const;
   }
 
   // 3. Calculate the reservation here; SQL deducts this amount and claims work atomically.
@@ -68,14 +70,16 @@ export async function prepareRecommendationGeneration(retry?: RecommendationRetr
   // 4. Generate. Diagnostics retain known usage even if output validation fails.
   let tokenUsage: GenerationDiagnostics["usage"];
   let response: RecommendationResponse | null = null;
+  let errorCode;
   try {
     response = await generateRecommendations(profile, {
       onDiagnostics: (diagnostics) => {
         tokenUsage = diagnostics.usage;
       },
     });
-  } catch {
+  } catch (error) {
     // No accepted output: record failure below. Unknown usage receives no refund.
+    errorCode = recommendationProviderErrorCode(error);
   }
 
   // Save/link valid output and finalize status. This SQL call does not adjust the balance.
@@ -126,5 +130,5 @@ export async function prepareRecommendationGeneration(retry?: RecommendationRetr
       },
     } as const;
   }
-  return { kind: "generation-failed" } as const;
+  return { kind: "generation-failed", ...(errorCode ? { errorCode } : {}) } as const;
 }

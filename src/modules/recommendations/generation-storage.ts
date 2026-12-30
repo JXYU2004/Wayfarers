@@ -2,6 +2,7 @@ import "server-only";
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { getSupabaseConfig } from "@/lib/supabase/config";
+import { getSupabaseSecretKey } from "@/lib/supabase/private-config";
 import { createRequestClient } from "@/lib/supabase/server";
 import { isLostSessionError } from "@/lib/supabase/errors";
 import type { TravelProfile } from "@/modules/travel-profile/contract";
@@ -14,7 +15,7 @@ import type { RecommendationCancellationRequest } from "./cancellation-contract"
 // Privileged access stays private to trusted generation operations.
 function generationClient() {
   const config = getSupabaseConfig();
-  const key = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const key = getSupabaseSecretKey();
   if (!config || !key) return null;
   return createClient(config.url, key, {
     auth: { persistSession: false, autoRefreshToken: false },

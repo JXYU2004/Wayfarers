@@ -57,6 +57,11 @@ See [local setup and lifecycle](docs/setup/local-supabase.md).
 
 ## Connect hosted Supabase
 
+For Vercel, use the [environment matrix and deployment checklist](docs/setup/vercel-configuration.md).
+Production remains on `main`. Preview is planned to share the existing backends;
+see the [shared-resource audit and scope steps](docs/setup/shared-production-preview-audit.md)
+for its Production data and rate-limit effects.
+
 The [Form schema](docs/database/form-schema.md), [SQL factories](docs/database/form-factories.md), and
 [application integration](docs/database/form-integration.md) ship together. The application now
 calls `insert_or_update_form`; older applications using `save_my_trip_profile` are

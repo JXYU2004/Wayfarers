@@ -186,3 +186,18 @@ it("starting another instance seeds countries without changing generation state"
   expect(mocks.rpc).not.toHaveBeenCalled();
   expect(mocks.session).not.toHaveBeenCalled();
 });
+
+it("keeps optional startup failures from taking down an instance or leaking credentials", async () => {
+  vi.stubEnv("NEXT_RUNTIME", "nodejs");
+  mocks.seed.mockRejectedValue(new Error("private-provider-credential"));
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    await expect(register()).resolves.toBeUndefined();
+    expect(log).toHaveBeenCalledExactlyOnceWith(
+      "Country catalogue initialization failed. Check Supabase server configuration and migrations.",
+    );
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  } finally {
+    log.mockRestore();
+  }
+});
