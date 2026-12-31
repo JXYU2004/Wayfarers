@@ -38,6 +38,13 @@ The [save/dashboard rules](stage-2/stage-2-recommendations.md#agreed-save-and-da
 
 The [implemented #45 tracking](stage-2/recommendation-requests.md) compares against existing `Form.json`, preserves a current request pointer across unchanged Form replacement and adds one small request/status table. It avoids duplicate full-JSON baseline storage and legacy recommendation backfill; an existing Stage 1 profile gets its initial request once when resolution needs it. The current-request endpoint resolves status/results without making a model call.
 
+## Stage 3: itinerary and refinement
+
+| Guide | Covers |
+| --- | --- |
+| [Itinerary roadmap](stage-3/stage-3-itinerary.md) | Stage 3 implementation stages, dependencies and completion criteria. |
+| [Itinerary contracts and decisions](stage-3/itinerary-contracts.md) | The eight contract boundaries, null conventions, itinerary format, reselection policy and pending selected-place inclusion clarification. |
+
 ## Database
 
 Read these guides in order when following the Form persistence implementation.
