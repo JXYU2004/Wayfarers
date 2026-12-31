@@ -3,6 +3,8 @@ import { NextRequest } from "next/server";
 import responseExample from "../../docs/stage-2/recommendation-example.json";
 import { GET as probe } from "@/app/api/recommendations/latest/route";
 import { GET as content } from "@/app/api/recommendations/latest/content/route";
+import { loadRecommendationForm } from "@/modules/recommendations/read";
+import { validProfile } from "../fixtures";
 
 const mocks = vi.hoisted(() => ({
   client: vi.fn(),
@@ -38,6 +40,66 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.resetAllMocks();
+});
+
+describe("chosen recommendation profile", () => {
+  const saved = () => ({
+    id: summary.id,
+    recommendationForm: { version: 1, answers: validProfile() },
+  });
+
+  it("retrieves the exact saved form through an owner-checked read", async () => {
+    const recommendation = saved();
+    mocks.rpc.mockResolvedValue({ data: { ownerId, recommendation }, error: null });
+    expect(await loadRecommendationForm(summary.id)).toEqual({ kind: "loaded", recommendation });
+    expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("read_my_recommendation_form", {
+      p_id: summary.id,
+    });
+  });
+
+  it("distinguishes missing or inaccessible content from a failed read", async () => {
+    mocks.rpc.mockResolvedValueOnce({ data: null, error: null });
+    expect(await loadRecommendationForm(summary.id)).toEqual({
+      kind: "loaded",
+      recommendation: null,
+    });
+    mocks.rpc.mockResolvedValueOnce({ data: null, error: { message: "private" } });
+    expect(await loadRecommendationForm(summary.id)).toEqual({ kind: "storage-failed" });
+  });
+
+  it("rejects foreign owners, wrong IDs, unsupported versions and incomplete forms", async () => {
+    for (const data of [
+      { ownerId: "22222222-2222-4222-8222-222222222222", recommendation: saved() },
+      { ownerId, recommendation: { ...saved(), id: ownerId } },
+      {
+        ownerId,
+        recommendation: {
+          id: summary.id,
+          recommendationForm: { version: 2, answers: validProfile() },
+        },
+      },
+      {
+        ownerId,
+        recommendation: {
+          id: summary.id,
+          recommendationForm: {
+            version: 1,
+            answers: { ...validProfile(), additionalInstructions: undefined },
+          },
+        },
+      },
+    ]) {
+      mocks.rpc.mockResolvedValueOnce({ data, error: null });
+      expect(await loadRecommendationForm(summary.id)).toEqual({ kind: "storage-failed" });
+    }
+  });
+
+  it("does not query without authentication or with an invalid recommendation ID", async () => {
+    expect(await loadRecommendationForm("not-a-uuid")).toEqual({ kind: "storage-failed" });
+    mocks.claims.mockResolvedValueOnce({ data: null, error: null });
+    expect(await loadRecommendationForm(summary.id)).toEqual({ kind: "unauthenticated" });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
 });
 
 describe.each([

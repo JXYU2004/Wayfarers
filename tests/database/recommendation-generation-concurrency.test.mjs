@@ -16,6 +16,7 @@ const additions = await Promise.all(
     "20261218000000_recommendation_save_blocking.sql",
     "20261223010000_saved_place_occurrences.sql",
     "20261226000000_recommendation_generation_expiry.sql",
+    "20261230000000_recommendation_form.sql",
   ].map((name) => readFile(new URL(`../../supabase/migrations/${name}`, import.meta.url), "utf8")),
 );
 
@@ -59,7 +60,7 @@ test("cancelled work rejects automatic admission and concurrent explicit retries
     assert.equal(
       JSON.parse(
         await pg.query(`set role service_role;
-      select public.finalize_recommendation_generation('${owner}','${requestId}','${original.workId}',null,null);`),
+      select public.finalize_recommendation_generation('${owner}','${requestId}','${original.workId}',null,null,null);`),
       ).kind,
       "already-finalized",
     );
@@ -99,7 +100,7 @@ test("concurrent callers claim/reserve once, and duplicate finalizations refund 
     assert.equal(await pg.query("select tokens_left from public.ai_token_quota;"), "25004");
     const finish = `set role service_role;
       select public.finalize_recommendation_generation('${owner}','${requestId}','${claim.workId}',
-        null,null);\n`;
+        null,null,null);\n`;
     const settler = pg.session(
       "begin;\n" + finish + "\\echo FINALIZED\n",
       "generation-settler",
@@ -188,7 +189,7 @@ test("saves wait for admission, and cancellation releases saving while rejecting
     const resumed = pg.session(saving, "resumed-save");
     const late = pg.session(
       `set role service_role;
-       select public.finalize_recommendation_generation('${owner}','${requestId}','${attempt.workId}',null,null);`,
+       select public.finalize_recommendation_generation('${owner}','${requestId}','${attempt.workId}',null,null,null);`,
       "cancelled-finalization",
     );
     await waitFor(
@@ -242,7 +243,7 @@ test("competing retries recover an expired attempt and reserve its replacement o
     assert.equal(JSON.parse(await second.done).kind, "existing-work");
     assert.equal(await pg.query("select tokens_left from public.ai_token_quota"), "20008");
     const late = await pg.query(
-      `set role service_role; select public.finalize_recommendation_generation('${owner}','${id}','${old.workId}',null,null)`,
+      `set role service_role; select public.finalize_recommendation_generation('${owner}','${id}','${old.workId}',null,null,null)`,
     );
     assert.equal(JSON.parse(late).kind, "already-finalized");
   } finally {
@@ -273,7 +274,7 @@ test("finalization rechecks expiry after lock waits and rolls back output saved 
     );
     await waitFor(() => blocker.output().includes("LOCKED"), "owner lock");
     const late = pg.session(
-      `set role service_role; select public.finalize_recommendation_generation('${owner}','${id}','${attempt.workId}',null,null);`,
+      `set role service_role; select public.finalize_recommendation_generation('${owner}','${id}','${attempt.workId}',null,null,null);`,
       "expiry-finalizer",
     );
     await waitFor(
@@ -316,7 +317,8 @@ test("finalization rechecks expiry after lock waits and rolls back output saved 
     );
     const tooLate =
       await pg.query(`set role service_role; select public.finalize_recommendation_generation('${owner}','${id}','${retry.workId}',
-      '${snapshot.replaceAll("'", "''")}'::jsonb,'${output.replaceAll("'", "''")}'::jsonb)`);
+      '${snapshot.replaceAll("'", "''")}'::jsonb,'${output.replaceAll("'", "''")}'::jsonb,
+      '${JSON.stringify({ version: 1, answers: questionnaire() }).replaceAll("'", "''")}'::jsonb)`);
     assert.equal(JSON.parse(tooLate).kind, "already-finalized");
     assert.equal(await pg.query("select is_called from late_insert"), "t");
     assert.equal(await pg.query("select count(*) from public.recommendation"), "0");

@@ -24,6 +24,7 @@ const additions = await Promise.all(
     "20261218000000_recommendation_save_blocking.sql",
     "20261223010000_saved_place_occurrences.sql",
     "20261226000000_recommendation_generation_expiry.sql",
+    "20261230000000_recommendation_form.sql",
   ].map((name) => readFile(new URL(`../../supabase/migrations/${name}`, import.meta.url), "utf8")),
 );
 const output = JSON.parse(
@@ -83,13 +84,14 @@ async function finish(
   await role(db, "service_role", user);
   const result = (
     await db.query(
-      "select public.finalize_recommendation_generation($1,$2,$3,$4::jsonb,$5::jsonb) as result",
+      "select public.finalize_recommendation_generation($1,$2,$3,$4::jsonb,$5::jsonb,$6::jsonb) as result",
       [
         user,
         id,
         attempt.workId,
         JSON.stringify(snapshot(answers)),
         response === null ? null : JSON.stringify(response),
+        response === null ? null : JSON.stringify({ version: 1, answers }),
       ],
     )
   ).rows[0].result;
@@ -184,7 +186,7 @@ test("stale/foreign pointers and browser callers cannot reserve or finalize", as
       /permission denied/i,
     );
     await assert.rejects(
-      db.query("select public.finalize_recommendation_generation($1,$2,$2,null,null)", [
+      db.query("select public.finalize_recommendation_generation($1,$2,$2,null,null,null)", [
         owner,
         current,
       ]),
@@ -260,10 +262,11 @@ test("invalid saves roll back result insertion, eviction, status and refund; fai
   const id = await save(db);
   await role(db);
   for (let i = 0; i < 3; i++)
-    await db.query("select public.save_recommendation($1,$2::jsonb,$3::jsonb)", [
+    await db.query("select public.save_recommendation($1,$2::jsonb,$3::jsonb,$4::jsonb)", [
       owner,
       JSON.stringify(snapshot(questionnaire({ tripName: `Retained ${i}` }))),
       JSON.stringify(output),
+      JSON.stringify({ version: 1, answers: questionnaire({ tripName: `Retained ${i}` }) }),
     ]);
   const attempt = await admit(db, id);
   const before = await state(db);

@@ -7,6 +7,7 @@ import { createRequestClient } from "@/lib/supabase/server";
 import { isLostSessionError } from "@/lib/supabase/errors";
 import type { TravelProfile } from "@/modules/travel-profile/contract";
 import type { RecommendationResponse } from "./contract";
+import { recommendationFormSchema } from "./read-contract";
 import { admissionSchema, finalizationSchema } from "./generation-contract";
 import type { AdmittedGeneration } from "./generation-contract";
 import { recommendationGenerationVersion } from "./resolution-contract";
@@ -108,6 +109,9 @@ export async function finalizeRecommendationGeneration(
     p_work_id: attempt.workId,
     p_snapshot: { tripName, departureDate, returnDate, destinations, interests },
     p_response: response,
+    // Save the same complete answers used for this attempt, never a later Form read.
+    p_recommendation_form:
+      response === null ? null : recommendationFormSchema.parse({ version: 1, answers: profile }),
   });
   if (error) throw new Error("Generation finalization failed");
   return finalizationSchema.parse(data);

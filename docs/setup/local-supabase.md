@@ -181,6 +181,12 @@ resetting the database:
 npm run supabase:migrate
 ```
 
+Stage 3.0's `20261230000000_recommendation_form.sql` deliberately
+clears pre-3.0 recommendation results before requiring complete profile snapshots.
+Forms, accounts, bookmarks and quota balances remain. This is a one-time result
+reset, not a full-stack reset; old results cannot be backfilled from the current
+Form. See the [snapshot reset procedure](../database/recommendation-storage.md#complete-saved-form-stage-30).
+
 The pinned CLI's migration command targets the current local stack. This helper
 never supplies a remote target and retains existing accounts and saved Forms.
 The #15 migration adds selective component updates and a Form timestamp trigger;

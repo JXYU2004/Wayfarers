@@ -143,8 +143,46 @@ it("finalizes the current-input snapshot without changing token balances", async
     p_work_id: sessionId,
     p_snapshot: { tripName, departureDate, returnDate, destinations, interests },
     p_response: null,
+    p_recommendation_form: null,
   });
   expect(mocks.session).not.toHaveBeenCalled();
+});
+
+it("saves every admitted form answer, including both notes, with the completed response", async () => {
+  const profile = {
+    ...confirmedProfile().answers,
+    styleNotes: "Quiet afternoons",
+    additionalInstructions: "Vegetarian meals",
+  };
+  const attempt = { ...claim, kind: "admitted" as const, ownerId: userId, requestId };
+  mocks.rpc.mockResolvedValue({
+    data: {
+      kind: "completed",
+      recommendation: {
+        id: sessionId,
+        createdAt: "2026-12-30T00:00:00Z",
+        tripName: profile.tripName,
+        response: example,
+      },
+    },
+    error: null,
+  });
+  await finalizeRecommendationGeneration(attempt, profile, example);
+  expect(mocks.rpc).toHaveBeenCalledWith(
+    "finalize_recommendation_generation",
+    expect.objectContaining({
+      p_recommendation_form: { version: 1, answers: profile },
+    }),
+  );
+  expect(mocks.session).not.toHaveBeenCalled();
+});
+
+it("rejects an incomplete full profile before writing a completed result", async () => {
+  const attempt = { ...claim, kind: "admitted" as const, ownerId: userId, requestId };
+  const profile = confirmedProfile().answers;
+  Reflect.deleteProperty(profile, "styleNotes");
+  await expect(finalizeRecommendationGeneration(attempt, profile, example)).rejects.toThrow();
+  expect(mocks.rpc).not.toHaveBeenCalled();
 });
 
 it("refunds the TS-calculated amount separately, in the original period, without retries", async () => {

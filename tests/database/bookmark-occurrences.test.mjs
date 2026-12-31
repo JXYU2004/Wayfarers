@@ -7,7 +7,9 @@ import { bootstrap, owner, stranger, questionnaire } from "./support/form-databa
 const directory = new URL("../../supabase/migrations/", import.meta.url);
 const names = (await readdir(directory)).filter((name) => name.endsWith(".sql")).sort();
 const scripts = await Promise.all(names.map((name) => readFile(new URL(name, directory), "utf8")));
-const extra = scripts.at(-1);
+// Test the bookmark migration itself, independent of newer migrations.
+const bookmarkMigration = names.indexOf("20261223010000_saved_place_occurrences.sql");
+const extra = scripts[bookmarkMigration];
 const output = JSON.parse(
   await readFile(
     new URL("../../docs/stage-2/recommendation-example.json", import.meta.url),
@@ -20,7 +22,7 @@ let generationNumber = 0;
 async function database(t, legacy = false) {
   const db = new PGlite();
   t.after(() => db.close());
-  await db.exec(bootstrap + scripts.slice(0, legacy ? -1 : undefined).join("\n"));
+  await db.exec(bootstrap + scripts.slice(0, legacy ? bookmarkMigration : undefined).join("\n"));
   return db;
 }
 async function role(db, id = owner) {
@@ -29,19 +31,24 @@ async function role(db, id = owner) {
 }
 async function generation(db, user = owner, response = output) {
   await db.exec("reset role");
-  const { tripName, departureDate, returnDate, destinations, interests } = questionnaire();
+  const answers = questionnaire({ tripName: `Spring holiday ${++generationNumber}` });
+  const { tripName, departureDate, returnDate, destinations, interests } = answers;
   return (
-    await db.query("select public.save_recommendation($1,$2::jsonb,$3::jsonb) as result", [
-      user,
-      JSON.stringify({
-        tripName: tripName + " " + ++generationNumber,
-        departureDate,
-        returnDate,
-        destinations,
-        interests,
-      }),
-      JSON.stringify(response),
-    ])
+    await db.query(
+      "select public.save_recommendation($1,$2::jsonb,$3::jsonb,$4::jsonb) as result",
+      [
+        user,
+        JSON.stringify({
+          tripName,
+          departureDate,
+          returnDate,
+          destinations,
+          interests,
+        }),
+        JSON.stringify(response),
+        JSON.stringify({ version: 1, answers }),
+      ],
+    )
   ).rows[0].result;
 }
 async function save(db, id, selected = place, key = category, index = 0, country = "Japan") {

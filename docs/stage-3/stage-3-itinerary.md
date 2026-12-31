@@ -1,9 +1,10 @@
 # Stage 3: itinerary generation and prompting-based refinement
 
-**Status: Planned.** This roadmap follows the structure of the
+**Status: Stage 3.0 implemented; subsequent stages planned.** This roadmap follows
+the structure of the
 [Stage 2 recommendations plan](../stage-2/stage-2-recommendations.md). It defines
 the implementation stages, their dependencies and completion criteria. It does not
-claim that Stage 3 contracts, UI, database operations or generation are implemented.
+claim that itinerary contracts, UI, database operations or generation are implemented.
 
 ## Current starting point
 
@@ -12,16 +13,16 @@ supplies generated places, retained recommendation history, independent bookmark
 and the existing generation, quota and recovery patterns.
 
 The saved Stage 1 Form contains only the owner's latest answers. A retained Stage
-2 recommendation has a limited snapshot (trip name, dates, destinations and
-interest scores), not the complete original profile. Historical notes and other
-preferences cannot be recovered from that snapshot. How initial itinerary
-generation obtains the original profile is addressed by planned Stage 3.0, which
-saves complete form answers with each new recommendation set. No full historical
-profile storage is claimed as implemented yet.
+2 recommendation retains its limited comparison snapshot (dates, destinations and
+interest scores) and, after Stage 3.0's migration, a versioned `recommendation_form`
+containing the complete form used for generation. Stage 3 retrieves that saved
+profile for a chosen recommendation rather than using the latest Form. See
+[the storage contract and reset procedure](../database/recommendation-storage.md#complete-saved-form-stage-30).
 
-There are no active users whose historical data needs preserving. Existing data
-may be reset when implementing 3.0 rather than building recovery or backfill for
-the incomplete old snapshots. Editing this roadmap does not perform that reset.
+There are no active users whose historical data needs preserving. Existing
+recommendation results are reset by the 3.0 migration rather than recovering or
+backfilling incomplete old snapshots. Forms, bookmarks and quota balances remain.
+The reset runs only when the migration is applied.
 
 The current place card has a bookmark control. It does not yet select a place for
 an itinerary. Bookmarking and itinerary selection serve different purposes and
@@ -142,17 +143,24 @@ it is not a second, conditional database-design phase.
 
 ## Stage 3.0: Save full form answers with each recommendation set
 
+**Status: Implemented.** The snapshot envelope is `{ version: 1, answers: profileSchema }`.
+Use `loadRecommendationForm(id)` for owner-checked server retrieval. The
+existing rename mutator updates both copies of the trip name; all other saved
+answers remain immutable. See the [storage contract](../database/recommendation-storage.md#complete-saved-form-stage-30).
+
 **Dependencies:** Existing Stage 1 form validation/save behavior and Stage 2
 recommendation generation, finalization, storage and owner-scoped retrieval.
 
-Keep the single current Stage 1 Form design. Add an immutable, versioned copy of
+Keep the single current Stage 1 Form design. Add a versioned copy of
 the complete validated form answers actually used for each successful recommendation
 generation, associated with that exact recommendation set and verified owner.
+Only the saved trip name may change through the recommendation rename mutator;
+all other saved answers and the snapshot version remain immutable.
 Include all current profile fields, particularly both additional-instruction
 fields (`styleNotes` and `additionalInstructions`), trip dates, transport, budget,
 travel pace, walking limits and other practical preferences.
 
-Add a `profile_snapshot` JSONB column to `public.recommendation`. Store the
+Add a `recommendation_form` JSONB column to `public.recommendation`. Store the
 snapshot version and complete form answers together in this column, using the
 existing Stage 1 profile contract to validate the answers. Define the exact
 versioned envelope in this stage. Preserve the existing limited comparison
@@ -170,7 +178,8 @@ existing duplicate-work, quota, failure and ownership guarantees.
 Provide owner-scoped retrieval of a chosen set's full profile for Stage 3. Initial
 itinerary generation must retrieve this persisted profile, including for an older
 retained set, rather than using browser-supplied answers or the latest Form.
-Later form saves and recommendation display-name edits do not rewrite the snapshot.
+Later form saves do not rewrite the snapshot. A recommendation display-name edit
+updates only its saved `tripName` alongside the column; all other answers remain unchanged.
 
 There are no active users, so reset existing data as needed when implementing the
 new storage instead of backfilling missing answers or building legacy recovery.
@@ -190,7 +199,8 @@ into existing itineraries.
    checks, and the relevant snapshot validation and immutability functions.
    Review the current trigger definitions before changing them: later migrations
    already permit recommendation display-name and managed access-time updates.
-   Those operations must continue working without permitting profile edits.
+   Those operations must continue working. Renaming updates the column and saved
+   `tripName` together; no other profile edits are permitted.
 2. Extend the recommendation writer and generation-finalization RPC together so
    successful saves require the complete snapshot. Update the current definitions
    of `save_recommendation` and `finalize_recommendation_generation` through the
@@ -226,6 +236,15 @@ full snapshots cannot produce a new completed set.
 Hand off the snapshot envelope/version, validated retrieval interface, updated
 writer contract and reset procedure. Record which checks use fixtures and which
 use a real local database. No paid AI call is required to verify this storage change.
+
+Verified on 31 December 2026 against the Stage 3.0 working diff based on `49e7660`:
+lint/typecheck, 656 unit tests, 253 offline database tests, 21 native PostgreSQL
+concurrency tests, 34 targeted browser regressions and 12 real local Supabase
+recommendation integration tests passed. The database, concurrency, browser and
+real integration suites were rerun after the final naming changes. Fixture checks
+made no Gemini calls; the integration run applied the final migration to a fresh
+named local stack, then stopped it, without changing `.env.local` or applying
+hosted migrations. This is scoped verification, not a full deployment audit.
 
 **Completion:** Each newly completed recommendation set has its exact complete
 original form answers, retrievable only by its owner. Saving different current
@@ -886,7 +905,7 @@ Verify the complete user journey and the important boundaries:
 
 | Boundary                     | Required observations                                                                                                                                            | Appropriate evidence                                                                         |
 | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| Recommendation full snapshot | Both note fields and every profile field survive round-trip, later Form replacement and display-name edits; invalid/foreign snapshots are rejected.              | Contract/unit checks, database rollback/ownership checks and a real local retrieval journey. |
+| Recommendation full snapshot | All profile fields survive round-trip and later Form replacement; renaming updates only both trip-name copies. Invalid/foreign snapshots are rejected. | Contract/unit checks, database rollback/ownership checks and a real local retrieval journey. |
 | Selection                    | Confirmed selection survives refresh; source switching does not merge sets; pending or failed writes cannot generate from a different selection unnoticed.       | Storage/API checks and browser interactions across two sets and two owners.                  |
 | Initial generation           | Exact original profile and selected occurrences reach the provider; omissions and malformed output fail; duplicate action delivery creates one admitted attempt. | Controlled provider/coordinator checks plus database admission/finalization concurrency.     |
 | Initial page                 | Direct navigation and refresh retrieve the requested itinerary; loading, missing, quota and retry states remain distinct; older readable output is preserved.    | Browser journey and desktop/tablet/mobile accessibility checks.                              |

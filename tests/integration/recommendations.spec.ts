@@ -95,6 +95,7 @@ async function finish(
     p_work_id: attempt.workId,
     p_snapshot: { tripName, departureDate, returnDate, destinations, interests },
     p_response: response,
+    p_recommendation_form: response === null ? null : { version: 1, answers },
   });
 }
 
@@ -105,6 +106,64 @@ async function balance(user: Owner) {
 }
 
 const answersFor = (data: TestData) => ({ ...validProfile(), styleNotes: data.marker });
+
+test("real recommendation snapshots preserve original answers and rename both stored names", async ({
+  page,
+  browser,
+}) => {
+  await withLocalTestData(page, async (data) => {
+    const user = await owner(page, data);
+    const form = await save(page, {
+      ...answersFor(data),
+      additionalInstructions: "Vegetarian meals; avoid stairs",
+    });
+    const completed = await finish(
+      trustedClient(),
+      await admit(trustedClient(), user, form.requestId),
+      form.answers,
+    );
+    const id = completed.recommendation.id;
+    const read = () => rpc(user.client, "read_my_recommendation_form", { p_id: id });
+    expect(await read()).toEqual({
+      ownerId: user.id,
+      recommendation: { id, recommendationForm: { version: 1, answers: form.answers } },
+    });
+    const access = await user.client
+      .from("recommendation")
+      .select("last_accessed_at")
+      .eq("id", id)
+      .single();
+    await save(page, {
+      ...form.answers,
+      budget: "premium",
+      additionalInstructions: "Changed instructions",
+    });
+    expect((await read()).recommendation.recommendationForm.answers).toEqual(form.answers);
+    const after = await user.client
+      .from("recommendation")
+      .select("last_accessed_at")
+      .eq("id", id)
+      .single();
+    expect(after.error).toBeNull();
+    expect(after.data).toEqual(access.data);
+    await rpc(user.client, "update_recommendation_component", {
+      p_id: id,
+      p_component: "trip_name",
+      p_value: "Renamed itinerary source",
+    });
+    expect((await read()).recommendation.recommendationForm.answers).toEqual({
+      ...form.answers,
+      tripName: "Renamed itinerary source",
+    });
+    const context = await browser.newContext();
+    try {
+      const other = await owner(await context.newPage(), data);
+      expect(await rpc(other.client, "read_my_recommendation_form", { p_id: id })).toBeNull();
+    } finally {
+      await context.close();
+    }
+  });
+});
 
 test("real recommendation APIs enforce authentication, owner isolation and trusted RPC permissions", async ({
   page,
