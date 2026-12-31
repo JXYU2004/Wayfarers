@@ -53,13 +53,60 @@ name against all retained recommendations, using ` (2)`, ` (3)`, etc. This does
 not reserve names for pending generation. `snapshot_version = 1` identifies this exact
 country/date/eight-score snapshot definition; unsupported versions are rejected.
 The UPDATE trigger preserves identity, creation time, snapshot version, comparison
-inputs and generated content. Only the display name and managed access timestamp
-may change; only loading a chosen result updates its access timestamp.
+inputs and generated content. Only the display name (including its copy in the
+full profile below) and managed access timestamp may change; only loading a chosen
+result updates its access timestamp.
+
+## Complete saved form (Stage 3.0)
+
+[`20261230000000_recommendation_form.sql`](../../supabase/migrations/20261230000000_recommendation_form.sql)
+adds required `recommendation_form` JSONB alongside the existing comparison columns:
+
+```json
+{ "version": 1, "answers": { "tripName": "Spring holiday", "...": "all Stage 1 answers" } }
+```
+
+`answers` uses Stage 1's existing `profileSchema`, including `styleNotes` and
+`additionalInstructions`. The database reuses Stage 1's component validator and
+checks that the complete profile agrees with the comparison snapshot. The version
+here describes the complete profile envelope; the existing `snapshot_version`
+still describes the limited comparison columns.
+
+The generation coordinator already passes its admitted profile to
+`finalizeRecommendationGeneration()`. That caller now supplies the complete
+versioned profile to SQL as `p_recommendation_form`; it does not reload the latest
+Form after Gemini returns. The updated finalization RPC takes this sixth argument
+and saves it with the completed result in the same transaction. Failure finalization
+passes a null response and needs no profile snapshot. Cancellation, expiry,
+reservations and separate token refunds retain their existing behavior.
+
+`loadRecommendationForm(id)` in `src/modules/recommendations/read.ts` calls
+`read_my_recommendation_form(p_id uuid)` using the verified owner's session.
+It returns `{ kind: "loaded", recommendation: { id, recommendationForm } }`, validating
+the complete answers through Stage 1's schema. Missing, evicted and inaccessible
+IDs return a loaded null; malformed data, Auth and database failures stay distinct
+failures. This read does not touch LRU recency. Existing latest-result and history
+response formats do not gain the full profile.
+
+Saving a different current Form cannot change these historical answers.
+`update_recommendation_component()` still accepts only `trip_name`; it updates
+that column and `recommendation_form.answers.tripName` in one statement, including
+collision resolution. Every other saved answer, the envelope version and all
+generated content remain immutable.
+
+**Data reset:** Applying this migration deletes existing recommendations because
+their complete original answers cannot be recovered. Forms, accounts, bookmarks
+and quota balances survive. Existing request-to-result links become null through
+the existing foreign key; request resolution handles those missing results as it
+does eviction. No current Form is copied into an older recommendation. Apply the
+migration and updated application together: the old three-argument writer and
+five-argument finalizer are removed. This repository change does not apply hosted
+migrations. Saved itineraries will copy their own inputs in Stage 3.4.
 
 ## Three-set LRU retention
 
 Trusted servers call `public.save_recommendation(p_user_id uuid, p_snapshot jsonb,
-p_response jsonb)`, granted only to `service_role`. Browser roles cannot execute it,
+p_response jsonb, p_recommendation_form jsonb)`, granted only to `service_role`. Browser roles cannot execute it,
 and direct table writes remain revoked. The server must first verify the requesting
 user and supply that identity as `p_user_id`; the Auth foreign key checks that the
 owner exists, and the function never trusts an owner embedded in input JSON. The

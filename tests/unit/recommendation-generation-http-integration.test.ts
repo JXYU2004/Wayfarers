@@ -142,6 +142,7 @@ beforeEach(() => {
         return Promise.resolve({ data: { kind: "failed" }, error: null });
       }
       expect(params.p_response).toEqual(example);
+      expect(params.p_recommendation_form).toEqual({ version: 1, answers: profile });
       expect(params.p_snapshot).toEqual({
         tripName: profile.tripName,
         departureDate: profile.departureDate,

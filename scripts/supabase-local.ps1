@@ -55,7 +55,7 @@ if ($Action -eq 'stop') {
   return
 }
 if ($Action -eq 'migrate') {
-  Write-Output 'Applied pending migrations to the local Supabase stack. Existing data is retained.'
+  Write-Output 'Applied pending migrations to the local Supabase stack.'
   return
 }
 $state = ($output -join "`n") | ConvertFrom-Json

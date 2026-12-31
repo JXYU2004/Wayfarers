@@ -1,0 +1,36 @@
+{
+  "days": [
+    {
+      "date": "2027-04-03",
+      "activities": {
+        "morning": ["Explore the palace buildings and gardens at Nijo Castle, Kyoto."],
+        "afternoon": ["Take a relaxed walk through Kyoto Botanical Gardens."],
+        "evening": []
+      },
+      "food": {
+        "breakfast": null,
+        "lunch": "Explore the food stalls at Nishiki Market, Kyoto.",
+        "dinner": null,
+        "others": []
+      },
+      "accommodations": ["Stay near Kyoto Station for convenient transport."],
+      "additional_remarks": ["Confirm ticket availability and opening hours before visiting."]
+    },
+    {
+      "date": "2027-04-04",
+      "activities": {
+        "morning": ["Leave time for a relaxed breakfast and packing."],
+        "afternoon": ["Travel to the airport with time for check-in."],
+        "evening": []
+      },
+      "food": {
+        "breakfast": "Have breakfast near your accommodation.",
+        "lunch": null,
+        "dinner": null,
+        "others": []
+      },
+      "accommodations": [],
+      "additional_remarks": []
+    }
+  ]
+}

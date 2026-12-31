@@ -1,9 +1,11 @@
 # Stage 3: itinerary generation and prompting-based refinement
 
-**Status: Planned.** This roadmap follows the structure of the
+**Status: Stages 3.0 and 3.1 implemented; Stages 3.2–3.9 planned.** This roadmap follows
+the structure of the
 [Stage 2 recommendations plan](../stage-2/stage-2-recommendations.md). It defines
 the implementation stages, their dependencies and completion criteria. It does not
-claim that Stage 3 contracts, UI, database operations or generation are implemented.
+claim that itinerary UI, database operations or generation are implemented. Stage
+3.1 supplies shared contracts, documentation, a worked example and contract tests.
 
 ## Current starting point
 
@@ -12,21 +14,22 @@ supplies generated places, retained recommendation history, independent bookmark
 and the existing generation, quota and recovery patterns.
 
 The saved Stage 1 Form contains only the owner's latest answers. A retained Stage
-2 recommendation has a limited snapshot (trip name, dates, destinations and
-interest scores), not the complete original profile. Historical notes and other
-preferences cannot be recovered from that snapshot. How initial itinerary
-generation obtains the original profile is addressed by planned Stage 3.0, which
-saves complete form answers with each new recommendation set. No full historical
-profile storage is claimed as implemented yet.
+2 recommendation retains its limited comparison snapshot (dates, destinations and
+interest scores) and, after Stage 3.0's migration, a versioned `recommendation_form`
+containing the complete form used for generation. Stage 3 retrieves that saved
+profile for a chosen recommendation rather than using the latest Form. See
+[the storage contract and reset procedure](../database/recommendation-storage.md#complete-saved-form-stage-30).
 
-There are no active users whose historical data needs preserving. Existing data
-may be reset when implementing 3.0 rather than building recovery or backfill for
-the incomplete old snapshots. Editing this roadmap does not perform that reset.
+There are no active users whose historical data needs preserving. Existing
+recommendation results are reset by the 3.0 migration rather than recovering or
+backfilling incomplete old snapshots. Forms, bookmarks and quota balances remain.
+The reset runs only when the migration is applied.
 
 The current place card has a bookmark control. It does not yet select a place for
 an itinerary. Bookmarking and itinerary selection serve different purposes and
-must remain distinguishable. Pinning is deferred: every selected place must be
-included in the itinerary for this version.
+must remain distinguishable. Pinning is deferred. Selected places are supplied to
+the AI with a prompt rule to include them wherever physically feasible; omissions
+are accepted when the selection cannot fit a feasible itinerary.
 
 Stage 3 turns chosen places and travel preferences into an itinerary, then lets
 the user refine that itinerary through written instructions. The existing
@@ -38,15 +41,18 @@ where the user can discuss the plan and request changes.
 
 - Each itinerary originates from one recommendation set: one complete generated
   collection across its categories. All user-selected places must belong to that
-  same set; selections cannot combine separate recommendation generations. This
-  does not define how many itineraries may be created from one set.
+  same set; selections cannot combine separate recommendation generations. Stage
+  3.1 defines one itinerary per set, with reselection creating a new version of it.
 - Save the complete form answers used for each recommendation generation with
   that recommendation set. Keep those historical answers unchanged when the
   owner's current form changes.
-- Every selected place is required. There is no separate pin control or optional
-  selected-place status in this version.
-- AI may suggest additional places to fill gaps while retaining every selected
-  place. Distinguish those additions from the user's selections.
+- Prompt the AI to include all selected places wherever physically feasible. An
+  otherwise valid itinerary may omit places that cannot feasibly fit. Inclusion
+  is a prompt rule, with no hard output-coverage check or automatic rejection or
+  retry solely because selected places are absent. There is no separate pin control.
+- AI may suggest additional places to fill gaps while prioritising selected
+  places. Explain additions and feasibility limitations in the descriptive output
+  where useful.
 - Initial generation uses the source recommendation set's complete saved form
   answers and the places selected from that set. There is no additional-instructions
   input before generation; the Stage 1 instructions are already part of the snapshot.
@@ -75,7 +81,7 @@ the original recommendation or itinerary input snapshots.
 ## Intended user workflow
 
 1. Open one recommendation set and select places within it, across categories as
-   desired; every selected place must be included.
+   desired; the AI is prompted to include them wherever physically feasible.
 2. Choose **Generate itinerary** without entering additional instructions.
 3. Generate using that set's original complete form answers, validate and save the
    result with its own input snapshot, including AI suggestions where useful,
@@ -96,24 +102,24 @@ must not be treated as already implemented behavior.
 
 ## Implementation roadmap
 
-| Stage                                                                                                                     | Dependencies                                                                   | What to implement                                                                                                    |
-| ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
-| [3.0: Save full form answers with each recommendation set](#stage-30-save-full-form-answers-with-each-recommendation-set) | Existing Stage 1 form and Stage 2 generation/storage interfaces.               | Save and retrieve the complete original form with each generated recommendation set; reset incomplete existing data. |
-| [3.1: Define contracts](#stage-31-define-contracts)                                                                       | 3.0's saved-profile interface and existing Stage 1/2 public interfaces.        | Selection data, generation inputs, block-based itinerary output, chatbot messages and revision identity.             |
-| [3.2: Evaluate AI generation and refinement](#stage-32-evaluate-ai-generation-and-refinement)                             | 3.1; findings may require contract adjustments.                                | Initial-generation and chatbot prompts/provider; evaluate quality, latency and tokens.                               |
-| [3.3: Place selection and persistence](#stage-33-place-selection-and-persistence)                                         | 3.1.                                                                           | Selection controls, a Generate button, and owner-scoped persistence of selections.                                   |
-| [3.4: Itinerary and conversation storage](#stage-34-itinerary-and-conversation-storage)                                   | 3.0's saved-profile interface and 3.1; confirm output assumptions against 3.2. | Store owned copies of generation inputs, itineraries, revisions and chatbot history.                                 |
-| [3.5: Initial generation backend](#stage-35-initial-generation-backend)                                                   | 3.0 profile retrieval, 3.2 initial provider, 3.3 selections and 3.4 storage.   | Generate from the source set's original form; coordinate quota, validate every selected place and save.              |
-| [3.6: Dedicated itinerary page and initial milestone](#stage-36-dedicated-itinerary-page-and-initial-milestone)           | 3.1 for UI design; 3.3–3.5 for the working milestone.                          | Display the saved itinerary on its own page and verify selection → generation → display → refresh.                   |
-| [3.7: Chatbot discussion and refinement UI](#stage-37-chatbot-discussion-and-refinement-ui)                               | 3.1 and the 3.6 page; 3.8 for live wiring.                                     | Add a clear chatbot for discussion, change requests, replies and revision status.                                    |
-| [3.8: Chatbot and refinement backend integration](#stage-38-chatbot-and-refinement-backend-integration)                   | 3.2 chatbot provider, 3.4 storage and 3.5 generation/accounting foundation.    | Handle discussion and validated revisions, persisting messages and applying the agreed revision policy.              |
-| [3.9: Integrated verification](#stage-39-integrated-verification)                                                         | 3.0 and the connected work in 3.3–3.8.                                         | Verify the complete itinerary/chatbot journey, including persistence and recovery.                                   |
+| Stage                                                                                                                     | Dependencies                                                                   | What to implement                                                                                                     |
+| ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| [3.0: Save full form answers with each recommendation set](#stage-30-save-full-form-answers-with-each-recommendation-set) | Existing Stage 1 form and Stage 2 generation/storage interfaces.               | Save and retrieve the complete original form with each generated recommendation set; reset incomplete existing data.  |
+| [3.1: Define contracts](#stage-31-define-contracts)                                                                       | 3.0's saved-profile interface and existing Stage 1/2 public interfaces.        | Selection data, generation inputs, block-based itinerary output, chatbot messages and revision identity.              |
+| [3.2: Evaluate AI generation and refinement](#stage-32-evaluate-ai-generation-and-refinement)                             | 3.1; findings may require contract adjustments.                                | Initial-generation and chatbot prompts/provider; evaluate quality, latency and tokens.                                |
+| [3.3: Place selection and persistence](#stage-33-place-selection-and-persistence)                                         | 3.1.                                                                           | Selection controls, a Generate button, and owner-scoped persistence of selections.                                    |
+| [3.4: Itinerary and conversation storage](#stage-34-itinerary-and-conversation-storage)                                   | 3.0's saved-profile interface and 3.1; confirm output assumptions against 3.2. | Store owned copies of generation inputs, itineraries, revisions and chatbot history.                                  |
+| [3.5: Initial generation backend](#stage-35-initial-generation-backend)                                                   | 3.0 profile retrieval, 3.2 initial provider, 3.3 selections and 3.4 storage.   | Generate from the source set's original form; apply the inclusion prompt, coordinate quota, validate output and save. |
+| [3.6: Dedicated itinerary page and initial milestone](#stage-36-dedicated-itinerary-page-and-initial-milestone)           | 3.1 for UI design; 3.3–3.5 for the working milestone.                          | Display the saved itinerary on its own page and verify selection → generation → display → refresh.                    |
+| [3.7: Chatbot discussion and refinement UI](#stage-37-chatbot-discussion-and-refinement-ui)                               | 3.1 and the 3.6 page; 3.8 for live wiring.                                     | Add a clear chatbot for discussion, change requests, replies and revision status.                                     |
+| [3.8: Chatbot and refinement backend integration](#stage-38-chatbot-and-refinement-backend-integration)                   | 3.2 chatbot provider, 3.4 storage and 3.5 generation/accounting foundation.    | Handle discussion and validated revisions, persisting messages and applying the agreed revision policy.               |
+| [3.9: Integrated verification](#stage-39-integrated-verification)                                                         | 3.0 and the connected work in 3.3–3.8.                                         | Verify the complete itinerary/chatbot journey, including persistence and recovery.                                    |
 
 ### Delivery milestones
 
 **Milestone 1 — saved initial itinerary (through 3.6):** Select places, generate an
-itinerary from that set's complete original form answers containing every selected
-place, open its dedicated page, and refresh to retrieve the saved result. This
+itinerary from that set's complete original form answers and selection under the
+inclusion prompt, open its dedicated page, and refresh to retrieve the saved result. This
 milestone includes the 3.0 storage prerequisite and does not require the live chatbot.
 
 **Milestone 2 — discussion and refinement (3.7–3.9):** Use the itinerary page's
@@ -142,17 +148,24 @@ it is not a second, conditional database-design phase.
 
 ## Stage 3.0: Save full form answers with each recommendation set
 
+**Status: Implemented.** The snapshot envelope is `{ version: 1, answers: profileSchema }`.
+Use `loadRecommendationForm(id)` for owner-checked server retrieval. The
+existing rename mutator updates both copies of the trip name; all other saved
+answers remain immutable. See the [storage contract](../database/recommendation-storage.md#complete-saved-form-stage-30).
+
 **Dependencies:** Existing Stage 1 form validation/save behavior and Stage 2
 recommendation generation, finalization, storage and owner-scoped retrieval.
 
-Keep the single current Stage 1 Form design. Add an immutable, versioned copy of
+Keep the single current Stage 1 Form design. Add a versioned copy of
 the complete validated form answers actually used for each successful recommendation
 generation, associated with that exact recommendation set and verified owner.
+Only the saved trip name may change through the recommendation rename mutator;
+all other saved answers and the snapshot version remain immutable.
 Include all current profile fields, particularly both additional-instruction
 fields (`styleNotes` and `additionalInstructions`), trip dates, transport, budget,
 travel pace, walking limits and other practical preferences.
 
-Add a `profile_snapshot` JSONB column to `public.recommendation`. Store the
+Add a `recommendation_form` JSONB column to `public.recommendation`. Store the
 snapshot version and complete form answers together in this column, using the
 existing Stage 1 profile contract to validate the answers. Define the exact
 versioned envelope in this stage. Preserve the existing limited comparison
@@ -170,7 +183,8 @@ existing duplicate-work, quota, failure and ownership guarantees.
 Provide owner-scoped retrieval of a chosen set's full profile for Stage 3. Initial
 itinerary generation must retrieve this persisted profile, including for an older
 retained set, rather than using browser-supplied answers or the latest Form.
-Later form saves and recommendation display-name edits do not rewrite the snapshot.
+Later form saves do not rewrite the snapshot. A recommendation display-name edit
+updates only its saved `tripName` alongside the column; all other answers remain unchanged.
 
 There are no active users, so reset existing data as needed when implementing the
 new storage instead of backfilling missing answers or building legacy recovery.
@@ -190,7 +204,8 @@ into existing itineraries.
    checks, and the relevant snapshot validation and immutability functions.
    Review the current trigger definitions before changing them: later migrations
    already permit recommendation display-name and managed access-time updates.
-   Those operations must continue working without permitting profile edits.
+   Those operations must continue working. Renaming updates the column and saved
+   `tripName` together; no other profile edits are permitted.
 2. Extend the recommendation writer and generation-finalization RPC together so
    successful saves require the complete snapshot. Update the current definitions
    of `save_recommendation` and `finalize_recommendation_generation` through the
@@ -227,6 +242,15 @@ Hand off the snapshot envelope/version, validated retrieval interface, updated
 writer contract and reset procedure. Record which checks use fixtures and which
 use a real local database. No paid AI call is required to verify this storage change.
 
+Verified on 31 December 2026 against the Stage 3.0 working diff based on `49e7660`:
+lint/typecheck, 656 unit tests, 253 offline database tests, 21 native PostgreSQL
+concurrency tests, 34 targeted browser regressions and 12 real local Supabase
+recommendation integration tests passed. The database, concurrency, browser and
+real integration suites were rerun after the final naming changes. Fixture checks
+made no Gemini calls; the integration run applied the final migration to a fresh
+named local stack, then stopped it, without changing `.env.local` or applying
+hosted migrations. This is scoped verification, not a full deployment audit.
+
 **Completion:** Each newly completed recommendation set has its exact complete
 original form answers, retrievable only by its owner. Saving different current
 preferences leaves an older retained set's answers intact. Matched generation,
@@ -235,23 +259,33 @@ Stage 3 work can rely on the saved-profile interface.
 
 ## Stage 3.1: Define contracts
 
+**Status: Implemented.** Shared Zod schemas and inferred types are in
+[`src/modules/itinerary/contract.ts`](../../src/modules/itinerary/contract.ts).
+The [contract decisions](itinerary-contracts.md) and
+[worked itinerary](itinerary-example.json) document the eight interfaces, daily
+format, null conventions, one-itinerary/reselection policy and prompt-based
+inclusion rule. Enforcement of ownership, persisted versions and work coordination
+belongs to later implementation stages.
+
 **Dependencies:** Stage 3.0's complete saved-profile interface, the existing
 [travel-profile contract](../stage-1/personalisation-inputs.md) and
 [recommendation/bookmark interfaces](../stage-2/selection-bookmarks-history-ui.md).
 
 Define the shared input/output shapes before parallel implementation:
 
-- A selected place's identity and relevant place details. Every selected place
-  must be included; bookmarking alone does not select it. Pin state is deferred.
+- A selected place's identity and relevant place details. The AI is prompted to
+  include selections wherever physically feasible; bookmarking alone does not
+  select a place. Pin state is deferred.
 - The source recommendation set identity associated with a selection and its
   itinerary. All user-selected places must come from that set; AI additions are
   recorded separately.
 - Initial generation inputs: the source recommendation set, its complete original
   form answers from 3.0 and selected places, with no additional user instructions.
-- A complete itinerary response organised by date/day and morning, afternoon and
-  evening blocks, with place references for rendering and checking inclusion of
-  every selected place. Define further itinerary detail here.
-- A distinction between selected places and AI additions that fill gaps.
+- A complete itinerary response organised by date/day, with descriptive activity
+  entries grouped into morning, afternoon and evening, food, accommodations and
+  additional remarks. Output place-reference mapping and an inclusion verifier
+  are not required by this contract.
+- Descriptive output that can explain AI additions and feasibility limitations.
 - Chatbot input identifying the itinerary and base revision, together with the
   user's message; define discussion replies and replies that apply a revised
   itinerary. Validated, saved revisions automatically become current.
@@ -282,36 +316,38 @@ field names. Use runtime schemas and inferred types for values crossing a browse
 database or provider boundary; keep provider-only instructions and server work
 metadata out of presentation contracts.
 
-| Contract         | Details to settle in 3.1                                                                                                                                                                                                                          |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Selection        | Source set UUID, stable category/occurrence references, confirmed selection version, place details and duplicate handling. Names alone do not identify places.                                                                                    |
-| Initial action   | Source set and confirmed selection identity, action/request identity, retry meaning and the outcome of an empty selection. The server retrieves the original profile.                                                                             |
-| Itinerary        | Itinerary/revision identities, dates and ordered days, morning/afternoon/evening blocks, selected-place references and distinguishable AI additions. Decide optional descriptions, durations, transfer notes and empty-block representation here. |
-| Chat action      | Itinerary UUID, intended base revision, message identity and text, with limits and duplicate-submit behavior. The server supplies saved context.                                                                                                  |
-| Chat result      | A discussion reply or a reply with a complete revised itinerary; define clarification/infeasibility outcomes, persistence status and current revision identity. A discussion reply must not manufacture a revision.                               |
-| Browser outcomes | Consistent completed, in-progress, invalid/stale input, insufficient allowance, unavailable content and recoverable-failure meanings. Dates and reset boundaries must not be guessed.                                                             |
+| Contract         | Established shape and behavior                                                                                                                                                                                                        |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Selection        | One recommendation UUID and nonempty category/index references. The server verifies membership and loads place details; duplicate physical-visit handling remains later work.                                                         |
+| Initial action   | Initial generation uses source set, confirmed selection version and action UUID. Reselection uses the existing itinerary/version and new selection version. Delivery retries reuse the action UUID.                                   |
+| Itinerary        | Ordered distinct dates with activities, food, accommodations and additional remarks. Activity blocks contain descriptive text; empty arrays and nullable meals are explicit. Revision identity belongs to the action/result metadata. |
+| Chat action      | Itinerary UUID, intended version, action UUID and nonblank message. The server supplies saved context; token/message budgets remain Stage 3.2 work.                                                                                   |
+| Chat result      | A discussion reply or a reply with a complete revised itinerary; define clarification/infeasibility outcomes, persistence status and current revision identity. A discussion reply must not manufacture a revision.                   |
+| Browser outcomes | Consistent completed, in-progress, invalid/stale input, insufficient allowance, unavailable content and recoverable-failure meanings. Dates and reset boundaries must not be guessed.                                                 |
 
 Keep structural validation separate from rules requiring persisted context. For
 example, a schema can validate a place reference's shape, while the server must
-check its membership in the verified source set. Check selected-place coverage
-by stable references; decide whether repeated source occurrences require separate
-visits or can map to one scheduled place. Country information must come from
-verified stored data or an explicit agreed resolution rule.
+check its membership in the verified source set. Input source references remain
+important for ownership and selection identity; the descriptive output does not
+need a reference map or a selected-place coverage validator. Whether repeated
+source occurrences represent one physical visit remains later work. Country
+information must come from verified stored data or an explicit agreed resolution rule.
 
 ### Worked examples and decisions
 
 Provide examples of an initial itinerary, a question with no itinerary change,
-a successful activity move, and a date-changing revision. Also show a missing
-required place, an infeasible selection, a duplicate submission and an outdated
+a successful activity move, and a date-changing revision. Also show accepted
+feasibility-driven omissions, an infeasible request, a duplicate submission and an outdated
 base revision. Each example should identify the source inputs, expected response
 kind, saved revision effect and what the user sees. They define expected behavior
 for 3.2's evaluation and 3.6–3.8's integration.
 
-Settle how regeneration from the same recommendation set relates to an existing
-itinerary and how chat requests to remove required selected places are handled.
-Do not silently implement multi-itinerary creation, historical-version restoration,
-or selected-place removal as consequences of retaining revisions. Recording these
-decisions does not introduce pinning, initial extra instructions or form sync.
+Stage 3.1 defines one itinerary per recommendation set: reselection updates it
+through a new version, and there is no standalone regenerate-from-scratch action.
+Selected-place inclusion is guided by prompts, subject to feasibility, rather than
+a hard acceptance gate. Do not infer a historical-version restoration UI from
+retaining revisions. These decisions introduce no pinning, initial extra
+instructions or form sync.
 
 **Completion:** Shared contracts and worked examples are agreed for selection,
 initial generation, itinerary display and refinement. Frontend, backend and
@@ -329,8 +365,8 @@ schema to represent an itinerary.
 
 Evaluate initial generation from the source set's complete original form answers
 and selected places, without additional instructions. Check those original trip
-dates, preferences and Stage 1 notes, morning/afternoon/evening structure, inclusion
-of every selected place, and useful AI additions.
+dates, preferences and Stage 1 notes, morning/afternoon/evening structure,
+application of the inclusion prompt where feasible, and useful AI additions.
 
 Evaluate subsequent chatbot discussion and written change requests, such as slowing
 one day down or moving an activity. Discussion-only replies should not require a
@@ -341,8 +377,11 @@ form save must not be silently incorporated into an existing itinerary's chat.
 
 Inspect feasibility as well as JSON shape: overloaded days, repeated visits,
 unreasonable transfers and unsupported factual claims need review. Decide how to
-report a request that cannot fit every selected place or other constraints. The
-AI must not silently omit a selected place to make an itinerary appear feasible.
+explain a request that cannot fit every selected place or other constraints.
+Prompt for selected places to be included wherever physically feasible and accept
+otherwise valid plans with feasibility-driven omissions. Evaluate omissions as
+quality observations; do not add a hard coverage gate or omission-only retry loop.
+An explanation of a material omission is useful, but is not a separate acceptance gate.
 
 Record request size, input/output/total tokens, latency and provider failures.
 Passing an earlier itinerary or conversation may increase input usage; do not
@@ -358,21 +397,21 @@ requirements. Reuse the approach documented in the
 prompts and output validators so existing recommendation experiments keep their
 meaning. Offline mode validates fixtures and contracts without contacting Gemini.
 
-| Case                                        | What to inspect                                                                                                                              |
-| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| Small, feasible selection                   | Every selected place is scheduled, the original dates are followed initially, and blocks leave appropriate travel/free time.                 |
-| Gaps in the selection                       | Added suggestions are identified, relevant to the profile and compatible with the required selected places.                                  |
-| Dense or geographically dispersed selection | The provider reports infeasibility or limitations through the agreed contract instead of hiding omissions or inventing effortless transfers. |
-| Repeated names/occurrences                  | Coverage follows the agreed identity rule, without accidental duplicate visits or merging different places by name.                          |
-| Nonempty Stage 1 notes                      | Travel-style instructions, practical instructions, walking limits, transport and exclusions survive prompt preparation.                      |
-| Discussion and clarification                | The assistant can explain the existing plan or ask a question without generating a replacement itinerary.                                    |
-| Activity and date changes                   | The change is reflected in the returned complete itinerary, with consistent days/blocks and relevant requirements preserved.                 |
-| Several conversation turns                  | The current revision is followed; older conversation does not undo newer accepted changes or import newer Form answers.                      |
+| Case                                        | What to inspect                                                                                                                                                  |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Small, feasible selection                   | Every selected place is scheduled, the original dates are followed initially, and blocks leave appropriate travel/free time.                                     |
+| Gaps in the selection                       | Added suggestions are relevant to the profile and compatible with prioritising selected places.                                                                  |
+| Dense or geographically dispersed selection | The prompt prioritises feasible planning; an otherwise valid plan omitting places that cannot fit is accepted. Review the reasoning without forcing extra calls. |
+| Repeated names/occurrences                  | Review accidental duplicate visits and merging different places by name; source references identify inputs, without imposing output coverage.                    |
+| Nonempty Stage 1 notes                      | Travel-style instructions, practical instructions, walking limits, transport and exclusions survive prompt preparation.                                          |
+| Discussion and clarification                | The assistant can explain the existing plan or ask a question without generating a replacement itinerary.                                                        |
+| Activity and date changes                   | The change is reflected in the returned complete itinerary, with consistent days/blocks and relevant requirements preserved.                                     |
+| Several conversation turns                  | The current revision is followed; older conversation does not undo newer accepted changes or import newer Form answers.                                          |
 
 For each live observation, record the fixture, prompt/schema versions, configured
 model, context strategy, input size, latency, available usage counts and outcome.
-Separate deterministic contract/coverage failures from human review of pacing,
-travel feasibility and factual claims. Successful parsing is not evidence that
+Separate deterministic contract failures from human review of selected-place
+inclusion, pacing, travel feasibility and factual claims. Successful parsing is not evidence that
 opening hours, transport schedules or prices were verified.
 
 ### Provider interface and context choice
@@ -402,7 +441,7 @@ prompt, itinerary storage and completed itinerary UI.
 
 Add selection controls to the recommendation experience without changing what
 the existing bookmark heart means. Show the selected places clearly, explain that
-all will be included, and provide the Generate button. There is no pin control or
+the AI plans around them subject to feasibility, and provide the Generate button. There is no pin control or
 additional-instructions input for initial generation.
 
 Scope selections to their source recommendation set. Users may select across
@@ -564,9 +603,10 @@ Coordinate the initial generation process:
 3. Build and count the complete provider input using the agreed Stage 3 budgets.
 4. Recheck the intended inputs when admitting work and reserving allowance; keep
    database transactions separate from the provider call.
-5. Generate and validate the itinerary, including every selected place and the
-   agreed day/block structure, then persist it with its input snapshot. AI additions
-   may fill gaps but must not replace selected places.
+5. Generate using the inclusion prompt and validate the agreed day/block
+   structure, then persist the itinerary with its input snapshot. AI additions may
+   fill gaps; feasibility-driven omission of selected places is accepted without
+   a hard output-coverage check.
 6. Finalise the attempt and account for known usage, preserving previous results
    when generation, validation or saving fails.
 
@@ -583,8 +623,9 @@ interact with active work before enabling those interactions.
 
 Identify work using the verified owner, source set, confirmed selection version
 and initial-generation action. Repeated delivery of the same action follows its
-existing attempt or saved result; an intentional fresh generation must follow the
-regeneration policy settled in 3.1 rather than being mistaken for a duplicate.
+existing attempt or saved result. Stage 3.1 defines one itinerary per source set,
+with reselection updating that itinerary rather than a standalone fresh-generation
+action. Apply that policy rather than creating another initial itinerary for a new action UUID.
 Neither a recommendation request ID nor matching place names is sufficient to
 identify this Stage 3 action.
 
@@ -594,9 +635,10 @@ the required source data remains available. Atomically claim work and reserve
 allowance, then call the provider outside the transaction. Competing callers must
 resolve the same admitted work instead of making additional provider calls.
 
-Validate structure and selected-place coverage after generation. An infeasible
-result is handled through the agreed result contract; missing required places
-cannot be accepted merely because the JSON parses. Save the completed itinerary
+Validate the output structure after generation. Selection inclusion belongs in
+the provider prompt; do not reject, retry or mark an otherwise valid plan failed
+solely because it omits selected places that cannot feasibly fit. No output
+reference map or coverage validator is required. Save the completed itinerary
 and its original inputs through 3.4, then finalize the attempt and settle usage
 under the chosen accounting policy. Recheck work identity/expiry so a cancelled,
 expired or superseded attempt cannot publish a late result.
@@ -644,7 +686,7 @@ Reuse the existing visual theme, responsive conventions and accessible controls.
 Refreshing saved content should use retrieval rather than generation.
 
 Verify the first complete journey before live chatbot integration: select and
-persist places, generate an itinerary containing every selected place, display it
+persist places, generate an itinerary using the feasibility-aware inclusion prompt, display it
 on its own page, and refresh to retrieve the same saved output without another AI
 call. Include ownership, duplicate-click, quota and failure recovery checks relevant
 to this journey, preserving selections and previous output when an attempt fails.
@@ -667,8 +709,9 @@ must not itself initiate a provider call.
 ### Rendering and first milestone evidence
 
 Render ordered dates/days and the agreed blocks, including empty/free-time blocks
-and any transfer notes supported by the contract. Use clear labels for required
-selections and AI suggestions. Keep long place names, notes and practical
+and any practical remarks supported by the contract. Make the selection and AI
+suggestions understandable without promising all selected places will appear.
+Keep long place names, notes and practical
 constraints readable at narrow widths. Decide how the page exposes original trip
 context and source-set provenance without implying that later Form changes were
 applied.
@@ -681,8 +724,9 @@ page loads persisted owned content.
 
 For the milestone handoff, record a journey starting from an older retained
 recommendation set after the current Form has changed. Confirm the generated
-itinerary uses that set's original notes/preferences, includes the complete
-selection and survives refresh without generation. Record desktop, tablet and
+itinerary uses that set's original notes/preferences, receives the confirmed
+selection in its prompt and survives refresh without generation. Include an
+accepted plan with infeasible selected places omitted. Record desktop, tablet and
 mobile checks, quota/failure recovery and any unresolved deployment prerequisites.
 This is the first complete delivery checkpoint before live chatbot integration.
 
@@ -702,8 +746,9 @@ leaves the current itinerary in place.
 
 Display validated, successfully saved revisions automatically without a separate
 approval action, preserving previous successful versions. Allow one active chatbot
-request per itinerary. Keep selected-place requirements understandable when users
-ask for changes; the AI must not silently remove required selections.
+request per itinerary. Explain that selected places guide the AI through its
+prompt and that feasibility may require omissions; the UI must not promise hard
+inclusion or treat an omitted place alone as a generation failure.
 
 Allow users to discuss and change dates through the chatbot without saving a new
 Stage 1 form. Make significant itinerary changes understandable in the assistant's
@@ -773,8 +818,8 @@ itinerary or transcript as authoritative.
 
 Build the chatbot prompt with the agreed current itinerary/context and user
 message. Apply the same counting, admission, duplicate-work and usage-accounting
-rules as initial generation. Resolve requests conflicting with required selections
-according to the contract instead of silently dropping selected places.
+rules as initial generation. Apply the same prompt-based inclusion rule to
+refinements: prioritise selections where feasible, with no hard output-coverage gate.
 
 Permit date changes through the conversation without requiring a new form or
 equality to the original snapshot's dates. Continue to validate the revised date,
@@ -816,9 +861,10 @@ change; define their exact response shapes in 3.1.
 
 For a discussion/clarification reply, validate and save the associated conversation
 without creating or advancing an itinerary revision. For a revision reply, validate
-the complete itinerary, date/day/block consistency, place references and required
-selection coverage. Handle conflicting removal requests under the explicit 3.1
-rule rather than guessing permission from a generic request to simplify a day.
+the complete itinerary and date/day/block consistency. Selected-place inclusion
+is a prompt instruction subject to feasibility, so missing selected places alone
+do not invalidate the revision. An omission-only coverage check or retry is not
+part of acceptance; preserve the normal output validation and work/version checks.
 
 Commit the accepted reply, any revision and current-revision advancement through
 3.4's operations, guarded by the work identity and expected base revision. Return
@@ -869,8 +915,9 @@ Verify the complete user journey and the important boundaries:
 - Selection persistence and separation from bookmarks and Form saving.
 - One source recommendation set per itinerary, selections across its categories,
   and rejection of selections combined from separate sets.
-- Initial generation without extra instructions, matched input snapshots,
-  inclusion of every selected place and distinguishable AI additions.
+- Initial generation without extra instructions, matched input snapshots, the
+  selected-place inclusion prompt and acceptance of feasibility-driven omissions.
+  AI suggestions can fill gaps in the plan.
 - The dedicated itinerary page and morning/afternoon/evening structure.
 - Saved itinerary, revision and chatbot conversation retrieval after refresh.
 - Discussion without itinerary changes, automatic adoption of validated saved
@@ -884,17 +931,17 @@ Verify the complete user journey and the important boundaries:
 
 ### Verification matrix
 
-| Boundary                     | Required observations                                                                                                                                            | Appropriate evidence                                                                         |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| Recommendation full snapshot | Both note fields and every profile field survive round-trip, later Form replacement and display-name edits; invalid/foreign snapshots are rejected.              | Contract/unit checks, database rollback/ownership checks and a real local retrieval journey. |
-| Selection                    | Confirmed selection survives refresh; source switching does not merge sets; pending or failed writes cannot generate from a different selection unnoticed.       | Storage/API checks and browser interactions across two sets and two owners.                  |
-| Initial generation           | Exact original profile and selected occurrences reach the provider; omissions and malformed output fail; duplicate action delivery creates one admitted attempt. | Controlled provider/coordinator checks plus database admission/finalization concurrency.     |
-| Initial page                 | Direct navigation and refresh retrieve the requested itinerary; loading, missing, quota and retry states remain distinct; older readable output is preserved.    | Browser journey and desktop/tablet/mobile accessibility checks.                              |
-| Chat discussion              | Questions/clarifications save messages without advancing the revision; refreshing does not repeat the call.                                                      | Provider-result validation, storage associations and browser conversation reads.             |
-| Chat revisions               | Activity/date changes become current after successful saving; original input snapshots and Stage 1 Form stay unchanged.                                          | Contract/semantic checks, transaction checks and an end-to-end revision journey.             |
-| Competing/recovered work     | Two tabs cannot admit simultaneous chat turns; stale bases, expired work and late responses cannot overwrite or duplicate accepted results.                      | Real database concurrency, controlled transport failures and cross-tab browser checks.       |
-| Ownership and retention      | Owners cannot access each other's records; source recommendation eviction leaves itinerary inputs, revisions and chat usable.                                    | Owner-scoped database/API checks and an eviction/reload journey.                             |
-| Existing workflows           | Form saves/drafts, recommendation generation/history, bookmarks, cancellation and quota settlement retain their agreed behavior.                                 | Targeted regression checks and combined checkpoint runs.                                     |
+| Boundary                     | Required observations                                                                                                                                                                                              | Appropriate evidence                                                                         |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
+| Recommendation full snapshot | All profile fields survive round-trip and later Form replacement; renaming updates only both trip-name copies. Invalid/foreign snapshots are rejected.                                                             | Contract/unit checks, database rollback/ownership checks and a real local retrieval journey. |
+| Selection                    | Confirmed selection survives refresh; source switching does not merge sets; pending or failed writes cannot generate from a different selection unnoticed.                                                         | Storage/API checks and browser interactions across two sets and two owners.                  |
+| Initial generation           | Exact original profile, selected occurrences and inclusion instruction reach the provider; feasibility-driven omissions are accepted, malformed output fails, and duplicate delivery creates one admitted attempt. | Controlled provider/coordinator checks plus database admission/finalization concurrency.     |
+| Initial page                 | Direct navigation and refresh retrieve the requested itinerary; loading, missing, quota and retry states remain distinct; older readable output is preserved.                                                      | Browser journey and desktop/tablet/mobile accessibility checks.                              |
+| Chat discussion              | Questions/clarifications save messages without advancing the revision; refreshing does not repeat the call.                                                                                                        | Provider-result validation, storage associations and browser conversation reads.             |
+| Chat revisions               | Activity/date changes become current after successful saving; original input snapshots and Stage 1 Form stay unchanged.                                                                                            | Contract/semantic checks, transaction checks and an end-to-end revision journey.             |
+| Competing/recovered work     | Two tabs cannot admit simultaneous chat turns; stale bases, expired work and late responses cannot overwrite or duplicate accepted results.                                                                        | Real database concurrency, controlled transport failures and cross-tab browser checks.       |
+| Ownership and retention      | Owners cannot access each other's records; source recommendation eviction leaves itinerary inputs, revisions and chat usable.                                                                                      | Owner-scoped database/API checks and an eviction/reload journey.                             |
+| Existing workflows           | Form saves/drafts, recommendation generation/history, bookmarks, cancellation and quota settlement retain their agreed behavior.                                                                                   | Targeted regression checks and combined checkpoint runs.                                     |
 
 ### Checkpoints and reporting
 
@@ -935,15 +982,11 @@ rules, while the existing Stage 1 and Stage 2 flows remain functional.
 - **3.1/3.3:** Duplicate-place handling, when selection changes are persisted and
   selection display/retrieval when switching recommendation sets. Every itinerary's
   user-selected places must belong to one source set.
-- **3.1/3.2:** Itinerary detail within morning/afternoon/evening blocks,
-  scheduling/timezone representation, and handling of infeasible requests.
-- **3.1/3.7/3.8:** Handling chatbot requests that conflict with required selected
-  places. The original-date restriction and preference-sync questions are settled:
-  dates may change through chat, and existing itineraries do not adopt later forms.
+- **3.2:** Scheduling/timezone assumptions and quality review of infeasible
+  requests. The daily output shape is defined in 3.1. Inclusion is prompt-based,
+  and otherwise valid plans may omit places that cannot feasibly fit.
 - **3.2/3.5:** Provider/context/output budgets and whether allowance is shared
   with Stage 2; no Stage 3 numerical limits are fixed by this outline.
 - **3.4:** Itinerary/revision/conversation retention and the records kept for
   unsuccessful attempts.
-- **3.1/3.4:** Whether one recommendation set can have multiple itineraries and
-  how another initial generation from that same set relates to an existing itinerary.
 - **3.5/3.8:** Edits, concurrent actions and cancellation during generation or chat.

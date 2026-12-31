@@ -5,12 +5,9 @@ import { PGlite } from "@electric-sql/pglite";
 import { bootstrap, owner, stranger, questionnaire } from "./support/form-database.mjs";
 
 const directory = new URL("../../supabase/migrations/", import.meta.url);
-const chain = await Promise.all(
-  (await readdir(directory))
-    .filter((name) => name.endsWith(".sql"))
-    .sort()
-    .map((name) => readFile(new URL(name, directory), "utf8")),
-);
+const names = (await readdir(directory)).filter((name) => name.endsWith(".sql")).sort();
+const chain = await Promise.all(names.map((name) => readFile(new URL(name, directory), "utf8")));
+const recommendationFormMigration = names.indexOf("20261230000000_recommendation_form.sql");
 const output = JSON.parse(
   await readFile(
     new URL("../../docs/stage-2/recommendation-example.json", import.meta.url),
@@ -60,13 +57,14 @@ test("Stage 2 naming and Stage 2.5 generation with the complete migration chain"
     await role("service_role");
     const { tripName, departureDate, returnDate, destinations, interests } = form.answers;
     return value(
-      "select public.finalize_recommendation_generation($1,$2,$3,$4::jsonb,$5::jsonb) as result",
+      "select public.finalize_recommendation_generation($1,$2,$3,$4::jsonb,$5::jsonb,p_recommendation_form => $6::jsonb) as result",
       [
         owner,
         form.id,
         attempt.workId,
         JSON.stringify({ tripName, departureDate, returnDate, destinations, interests }),
         response === null ? null : JSON.stringify(response),
+        response === null ? null : JSON.stringify({ version: 1, answers: form.answers }),
       ],
     );
   }
@@ -183,6 +181,10 @@ test("Stage 2 naming and Stage 2.5 generation with the complete migration chain"
         await value("select public.load_my_recommendation($1) as result", [results[1].id]),
         null,
       );
+      assert.equal(
+        await value("select public.read_my_recommendation_form($1) as result", [results[1].id]),
+        null,
+      );
       assert.deepEqual(
         (
           await db.query("select status,result_id from public.recommendation_request where id=$1", [
@@ -231,6 +233,137 @@ test("Stage 2 naming and Stage 2.5 generation with the complete migration chain"
   );
 
   await scenario(
+    "full profiles survive Form replacement and renaming without changing other answers",
+    async () => {
+      const original = await save(
+        questionnaire({
+          styleNotes: "Quiet afternoons",
+          additionalInstructions: "Vegetarian meals",
+        }),
+      );
+      const result = await complete(original);
+      await role();
+      const access = await value(
+        "select last_accessed_at as result from public.recommendation where id=$1",
+        [result.id],
+      );
+      const read = () =>
+        value("select public.read_my_recommendation_form($1) as result", [result.id]);
+      assert.deepEqual((await read()).recommendation, {
+        id: result.id,
+        recommendationForm: { version: 1, answers: original.answers },
+      });
+      assert.deepEqual(
+        await value("select last_accessed_at as result from public.recommendation where id=$1", [
+          result.id,
+        ]),
+        access,
+      );
+      await save(
+        questionnaire({
+          tripName: "Another trip",
+          budget: "premium",
+          styleNotes: "Different notes",
+        }),
+      );
+      assert.deepEqual((await read()).recommendation.recommendationForm.answers, original.answers);
+
+      const renamed = await value(
+        "select public.update_recommendation_component($1,'trip_name',$2::jsonb) as result",
+        [result.id, JSON.stringify("Renamed holiday")],
+      );
+      assert.equal(renamed.trip_name, "Renamed holiday");
+      assert.deepEqual(renamed.recommendation_form, {
+        version: 1,
+        answers: { ...original.answers, tripName: "Renamed holiday" },
+      });
+      await rejected(
+        () =>
+          value(
+            "select public.update_recommendation_component($1,'recommendation_form',$2::jsonb) as result",
+            [result.id, JSON.stringify(renamed.recommendation_form)],
+          ),
+        "22023",
+      );
+      await role("authenticated", stranger);
+      assert.equal(await read(), null);
+      await role("anon");
+      await rejected(read, "42501");
+
+      await role("service_role");
+      await rejected(
+        () => value("select public.save_recommendation($1,null,null,null) as result", [owner]),
+        "22023",
+      );
+      await db.exec("reset role");
+      await rejected(
+        () =>
+          db.query(
+            "update public.recommendation set recommendation_form=jsonb_set(recommendation_form,'{answers,budget}','\"luxury\"') where id=$1",
+            [result.id],
+          ),
+        "22023",
+      );
+    },
+  );
+
+  await scenario(
+    "invalid or mismatched full profiles roll back completion and preserve the retained sets",
+    async () => {
+      const original = await save();
+      await complete(original);
+      const current = await save(questionnaire({ tripName: "Next trip" }));
+      const attempt = await admit(current);
+      const { tripName, departureDate, returnDate, destinations, interests } = current.answers;
+      const comparison = { tripName, departureDate, returnDate, destinations, interests };
+      await db.exec("reset role");
+      const before = await value(
+        "select jsonb_agg(to_jsonb(r) order by id) as result from public.recommendation r",
+      );
+      const missingNotes = { ...current.answers };
+      delete missingNotes.additionalInstructions;
+      for (const snapshot of [
+        null,
+        { version: 2, answers: current.answers },
+        { version: 1, answers: missingNotes },
+        { version: 1, answers: { ...current.answers, budget: "invalid" } },
+        { version: 1, answers: { ...current.answers, interests: { ...interests, food: 0 } } },
+      ]) {
+        await role("service_role");
+        await rejected(
+          () =>
+            value(
+              "select public.finalize_recommendation_generation($1,$2,$3,$4::jsonb,$5::jsonb,$6::jsonb) as result",
+              [
+                owner,
+                current.id,
+                attempt.workId,
+                JSON.stringify(comparison),
+                JSON.stringify(output),
+                JSON.stringify(snapshot),
+              ],
+            ),
+          "22023",
+        );
+        await db.exec("reset role");
+        assert.deepEqual(
+          await value(
+            "select jsonb_agg(to_jsonb(r) order by id) as result from public.recommendation r",
+          ),
+          before,
+        );
+        assert.equal(
+          await value("select status as result from public.recommendation_request where id=$1", [
+            current.id,
+          ]),
+          "in-progress",
+        );
+      }
+      assert.deepEqual(await finish(current, attempt, null), { kind: "failed" });
+    },
+  );
+
+  await scenario(
     "recommendation rename collisions roll back results and allow charged failure settlement",
     async () => {
       const first = await save();
@@ -260,5 +393,62 @@ test("Stage 2 naming and Stage 2.5 generation with the complete migration chain"
       assert.equal(await value("select tokens_left as result from public.ai_token_quota"), 26300);
       assert.deepEqual(await finish(second, attemptB, null), { kind: "already-finalized" });
     },
+  );
+});
+
+test("full-profile migration clears incomplete results while preserving Forms, bookmarks and quota", async (t) => {
+  const db = new PGlite();
+  t.after(() => db.close());
+  await db.exec(bootstrap + chain.slice(0, recommendationFormMigration).join("\n"));
+  const answers = questionnaire();
+  const { tripName, departureDate, returnDate, destinations, interests } = answers;
+  await db.query("select set_config('request.jwt.claim.sub',$1,false)", [owner]);
+  await db.query("select * from public.insert_or_update_form($1::jsonb)", [
+    JSON.stringify(answers),
+  ]);
+  const old = (
+    await db.query("select public.save_recommendation($1,$2::jsonb,$3::jsonb) as result", [
+      owner,
+      JSON.stringify({ tripName, departureDate, returnDate, destinations, interests }),
+      JSON.stringify(output),
+    ])
+  ).rows[0].result;
+  await db.query("select public.save_my_place('Japan',$1::jsonb,$2,'nature_and_scenery',0)", [
+    JSON.stringify(output.categories.nature_and_scenery[0]),
+    old.id,
+  ]);
+  const before = (
+    await db.query(
+      "select (select jsonb_agg(f) from public.form f) as forms, (select jsonb_agg(s) from public.saved_places s) as bookmarks, (select jsonb_agg(q) from public.ai_token_quota q) as quota",
+    )
+  ).rows[0];
+  await db.exec(chain[recommendationFormMigration]);
+  assert.equal(
+    (await db.query("select count(*)::int as count from public.recommendation")).rows[0].count,
+    0,
+  );
+  assert.deepEqual(
+    (
+      await db.query(
+        "select (select jsonb_agg(f) from public.form f) as forms, (select jsonb_agg(s) from public.saved_places s) as bookmarks, (select jsonb_agg(q) from public.ai_token_quota q) as quota",
+      )
+    ).rows[0],
+    before,
+  );
+  assert.equal(
+    (
+      await db.query(
+        "select to_regprocedure('public.save_recommendation(uuid,jsonb,jsonb)') as writer, to_regprocedure('public.finalize_recommendation_generation(uuid,uuid,uuid,jsonb,jsonb)') as finalizer",
+      )
+    ).rows[0].writer,
+    null,
+  );
+  assert.equal(
+    (
+      await db.query(
+        "select to_regprocedure('public.finalize_recommendation_generation(uuid,uuid,uuid,jsonb,jsonb)') as finalizer",
+      )
+    ).rows[0].finalizer,
+    null,
   );
 });
