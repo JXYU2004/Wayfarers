@@ -101,29 +101,33 @@ returns the action to follow and nullable itinerary/version metadata.
 `invalid-input` has nullable field errors; `allowance-exhausted` has a timestamp or
 `resetAt: null`; `failed` explicitly states whether retry is supported.
 
-| Case                                 | Result and effect required of later integration                                                                                            |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| Initial generation                   | Validate item 3, generate item 4, save the first version and return `completed`.                                                           |
-| Question without a change            | Return `{ reply, itinerary: null }`; save the reply without a new itinerary version.                                                       |
-| Move an activity                     | Return a reply and complete revised itinerary, then save the next version of the same itinerary.                                           |
-| Change dates                         | Accept valid new dates/day ordering; preserve the original saved form.                                                                     |
-| Reselect places                      | Submit `reselection` with the current `versionNumber` and new selection version; retain the previous successful plan if the update fails.  |
-| Duplicate delivery                   | Reuse the same action's work/result. UUID validation alone does not enforce idempotence.                                                   |
-| Outdated version                     | Return `stale-version`; do not overwrite a newer accepted plan.                                                                            |
-| Infeasible or invalid generated plan | Preserve previous saved content and return an appropriate safe failure or discussion response; quality checks belong to later integration. |
+| Case                                | Result and effect required of later integration                                                                                           |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Initial generation                  | Validate item 3, generate item 4, save the first version and return `completed`.                                                          |
+| Question without a change           | Return `{ reply, itinerary: null }`; save the reply without a new itinerary version.                                                      |
+| Move an activity                    | Return a reply and complete revised itinerary, then save the next version of the same itinerary.                                          |
+| Change dates                        | Accept valid new dates/day ordering; preserve the original saved form.                                                                    |
+| Reselect places                     | Submit `reselection` with the current `versionNumber` and new selection version; retain the previous successful plan if the update fails. |
+| Duplicate delivery                  | Reuse the same action's work/result. UUID validation alone does not enforce idempotence.                                                  |
+| Outdated version                    | Return `stale-version`; do not overwrite a newer accepted plan.                                                                           |
+| Selected places cannot feasibly fit | Accept an otherwise valid itinerary with those places omitted; selected-place inclusion is a prompt rule, not an output-validation gate.  |
+| Invalid generated plan              | Preserve previous saved content and return an appropriate safe failure or discussion response; structural validation still applies.       |
 
-## Selected-place inclusion: clarification pending
+## Selected-place inclusion: prompt rule
 
-During discussion, selection was described as a pool of suggestions for AI to
-choose from. The current [roadmap](stage-3-itinerary.md) instead explicitly requires
-every selected place and output coverage checks using stable references. At the
-user's request, those roadmap requirements are left unchanged pending clarification.
+Prompt the AI to include all selected places wherever physically feasible. If
+the selected places cannot fit a feasible itinerary, an otherwise valid plan that
+omits them is accepted. This is the agreed inclusion policy in the
+[roadmap](stage-3-itinerary.md); it is no longer pending clarification.
 
-This implementation follows the agreed text-based output: it adds no output
-reference map or verifier that requires every selected place to appear. Such a
-checker could reject omissions but could not guarantee that repeated AI calls
-would produce a feasible plan; it would need defined failure/infeasibility behavior.
-Do not claim the roadmap's coverage requirement is fulfilled by these contracts.
+The descriptive output needs no selected-place reference map or coverage checker.
+Do not reject a result, mark it failed or retry generation solely because selected
+places are missing. The existing structural, ownership, version and persistence
+checks still apply. Stage 3.2 will craft and evaluate the prompt; later integration
+uses that instruction without adding a hard selected-place inclusion gate.
+
+Review inclusion and feasibility as generation-quality observations. Explanations
+of significant omissions are useful, but are not an additional acceptance gate.
 
 The contract also does not deduce whether identical names or source occurrences
 represent one physical visit. Source/duplicate handling remains explicit later
@@ -137,4 +141,6 @@ and local documentation links were checked. The tests exercise the hand-authored
 example, both action/input variants, null conventions, malformed data and outcomes.
 Existing application routes and database operations do not consume these contracts
 yet, so browser/database integration was not rerun for this schema-only change.
-No paid AI calls were made. This does not close the pending coverage-policy question.
+No paid AI calls were made. The selected-place inclusion policy was subsequently
+clarified as a prompt rule allowing feasibility-driven omissions; that documentation
+clarification does not change the runtime schemas or the scope of these recorded checks.

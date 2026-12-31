@@ -20,17 +20,17 @@ The [complete profile request example](stage-1/personalisation-example.json) acc
 
 ## Stage 2: place discovery and AI
 
-| Guide                                                                      | Covers                                                                                                                                        |
-| -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| [Place discovery and AI plan](stage-2/stage-2-recommendations.md)          | Stage 2.1–2.6 roadmap; storage, backend generation/token accounting, automatic browser flow, return/cross-tab checks and retrieval consistency are implemented; historical context is legacy. |
-| [Automatic recommendation workflow](stage-2/automatic-generation-ui.md) | Browser generation/display decisions, retry guards, return/cross-tab checks and retrieval consistency, save blocking and cancellation database support; cancellation workflow/UI remains planned. |
-| [Fresh-generation decision](stage-2/fresh-generation-decision.md) | Current-form-only generation direction; retained legacy comparator, historical preparation and unchanged database snapshot insertion. |
-| [Recommendation requests](stage-2/recommendation-requests.md) | Implemented #45 Form request pointer, atomic change tracking, current-request API, version compatibility and trusted lifecycle contract. |
-| [Snapshot comparison policy](stage-2/snapshot-comparison-policy.md)      | Legacy Stage 2.5.1 context selector, scoring formulas, calibration cases and offline tests; retained unchanged for future improvements. |
-| [Gemini terminal runner](stage-2/gemini-runner.md)                         | Standalone Stage 2.2 generation, offline validation, diagnostics and request limits.                                                          |
-| [AI token quota table](stage-2/token-allowance.md)                         | Quota schema, defaults, permissions and implemented Stage 2.5.3 reservation/refund behavior. |
-| [Original Gemini evaluation](stage-2/gemini-evaluation.md)                 | Four owner-reported live experiments and their quality limitations.                                                                           |
-| [Token optimisation evaluation](stage-2/gemini-optimisation-evaluation.md) | Separately recorded A + B experiment, verification and Stage 2.2 completion review.                                                           |
+| Guide                                                                      | Covers                                                                                                                                                                                            |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Place discovery and AI plan](stage-2/stage-2-recommendations.md)          | Stage 2.1–2.6 roadmap; storage, backend generation/token accounting, automatic browser flow, return/cross-tab checks and retrieval consistency are implemented; historical context is legacy.     |
+| [Automatic recommendation workflow](stage-2/automatic-generation-ui.md)    | Browser generation/display decisions, retry guards, return/cross-tab checks and retrieval consistency, save blocking and cancellation database support; cancellation workflow/UI remains planned. |
+| [Fresh-generation decision](stage-2/fresh-generation-decision.md)          | Current-form-only generation direction; retained legacy comparator, historical preparation and unchanged database snapshot insertion.                                                             |
+| [Recommendation requests](stage-2/recommendation-requests.md)              | Implemented #45 Form request pointer, atomic change tracking, current-request API, version compatibility and trusted lifecycle contract.                                                          |
+| [Snapshot comparison policy](stage-2/snapshot-comparison-policy.md)        | Legacy Stage 2.5.1 context selector, scoring formulas, calibration cases and offline tests; retained unchanged for future improvements.                                                           |
+| [Gemini terminal runner](stage-2/gemini-runner.md)                         | Standalone Stage 2.2 generation, offline validation, diagnostics and request limits.                                                                                                              |
+| [AI token quota table](stage-2/token-allowance.md)                         | Quota schema, defaults, permissions and implemented Stage 2.5.3 reservation/refund behavior.                                                                                                      |
+| [Original Gemini evaluation](stage-2/gemini-evaluation.md)                 | Four owner-reported live experiments and their quality limitations.                                                                                                                               |
+| [Token optimisation evaluation](stage-2/gemini-optimisation-evaluation.md) | Separately recorded A + B experiment, verification and Stage 2.2 completion review.                                                                                                               |
 
 Start with the [AI integration roadmap](stage-2/stage-2-recommendations.md#ai-integration-roadmap). The [implemented Stage 2.1 contract](stage-2/stage-2-recommendations.md#using-the-implemented-contract-28) provides the fixed prompt, request preparation, response schema and worked example. [Four experiment profiles](stage-2/stage-2-recommendations.md#experiment-profiles-29) cover contrasting preferences and destinations; Stage 2.2's standalone integration and evaluation are complete. Stage 2.5.1's historical selector and #46's historical preparation are retained as legacy code. Stage 2.5.2 also exposes [newest-completed metadata/content reads](database/recommendation-storage.md#newest-completed-read-api-stage-252-44), saved-change resolution and request-checked Form loading; it does not generate results or connect the sample dashboard.
 
@@ -40,10 +40,10 @@ The [implemented #45 tracking](stage-2/recommendation-requests.md) compares agai
 
 ## Stage 3: itinerary and refinement
 
-| Guide | Covers |
-| --- | --- |
-| [Itinerary roadmap](stage-3/stage-3-itinerary.md) | Stage 3 implementation stages, dependencies and completion criteria. |
-| [Itinerary contracts and decisions](stage-3/itinerary-contracts.md) | The eight contract boundaries, null conventions, itinerary format, reselection policy and pending selected-place inclusion clarification. |
+| Guide                                                               | Covers                                                                                                                                                                      |
+| ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Itinerary roadmap](stage-3/stage-3-itinerary.md)                   | Stage 3 implementation stages, dependencies and completion criteria.                                                                                                        |
+| [Itinerary contracts and decisions](stage-3/itinerary-contracts.md) | The eight contract boundaries, null conventions, itinerary format, reselection policy and prompt-based selected-place inclusion with feasibility-driven omissions accepted. |
 
 ## Database
 
