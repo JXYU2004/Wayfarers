@@ -45,6 +45,11 @@ The [implemented #45 tracking](stage-2/recommendation-requests.md) compares agai
 | [Itinerary roadmap](stage-3/stage-3-itinerary.md)                   | Stage 3 implementation stages, dependencies and completion criteria.                                                                                                        |
 | [Itinerary contracts and decisions](stage-3/itinerary-contracts.md) | The eight contract boundaries, null conventions, itinerary format, reselection policy and prompt-based selected-place inclusion with feasibility-driven omissions accepted. |
 
+The [itinerary page UI](stage-3/itinerary-page-ui.md) documents the sample-only
+`/itinerary/preview` route, component inputs, responsive layout and #79 verification.
+The [itinerary UI states](stage-3/itinerary-ui-states.md) cover the controlled
+`/itinerary/preview/states` examples, callbacks and remaining live integration work.
+
 ## Database
 
 Read these guides in order when following the Form persistence implementation.
