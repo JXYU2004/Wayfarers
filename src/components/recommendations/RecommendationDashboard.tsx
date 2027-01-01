@@ -21,6 +21,11 @@ function sectionId(category: RecommendationCategory) {
   return `discover-${category}`;
 }
 
+type NavigationTarget = {
+  destination: number | null;
+  settledY: number | null;
+};
+
 export function RecommendationDashboard({
   recommendations: latestRecommendations,
   preferences,
@@ -64,7 +69,8 @@ export function RecommendationDashboard({
   );
   const [active, setActive] = useState(categories[0].id);
   const sidebarRef = useRef<HTMLElement>(null);
-  const navigationTarget = useRef<RecommendationCategory | null>(null);
+  const navigationTarget = useRef<NavigationTarget | null>(null);
+  const navigationFrame = useRef(0);
   const cancelDialog = useRef<HTMLDialogElement>(null);
   const keepGeneratingButton = useRef<HTMLButtonElement>(null);
   const destinations = library.selected?.destinations ?? preferences.destinations;
@@ -85,9 +91,22 @@ export function RecommendationDashboard({
   useEffect(() => {
     let frame = 0;
     let settleTimer = 0;
+    let touchStart: { x: number; y: number } | null = null;
     function updateActive() {
       frame = 0;
-      if (navigationTarget.current || view !== "recommendations") return;
+      if (view !== "recommendations") return;
+      const target = navigationTarget.current;
+      if (target) {
+        if (target.settledY === null) {
+          if (target.destination !== null && Math.abs(window.scrollY - target.destination) <= 2)
+            target.settledY = window.scrollY;
+          return;
+        }
+        // A clamped anchor can be at the document bottom without being the last
+        // category. Duplicate scroll/resize events must preserve that choice.
+        if (Math.abs(window.scrollY - target.settledY) <= 2) return;
+        navigationTarget.current = null;
+      }
       const firstSection = document.getElementById(sectionId(categories[0].id));
       // Use the same offset as anchor navigation, including the compact sticky bar.
       const offset = firstSection ? parseFloat(getComputedStyle(firstSection).scrollMarginTop) : 24;
@@ -105,51 +124,126 @@ export function RecommendationDashboard({
     function onScroll() {
       if (!frame) frame = requestAnimationFrame(updateActive);
       window.clearTimeout(settleTimer);
+      const target = navigationTarget.current;
       settleTimer = window.setTimeout(() => {
-        if (navigationTarget.current) navigationTarget.current = null;
-        else updateActive();
+        // Scope completion to this navigation, including browsers that stop a
+        // smooth scroll short after a layout change. Never release a newer one.
+        if (target && navigationTarget.current === target && target.destination !== null)
+          target.settledY = window.scrollY;
       }, 140);
     }
+    function onResize() {
+      const target = navigationTarget.current;
+      // Responsive reflow can clamp/anchor the document to a different Y without
+      // a new scroll intention. Preserve the explicit category through reflow.
+      if (target && target.settledY !== null) target.settledY = window.scrollY;
+      onScroll();
+    }
+    function interruptNavigation() {
+      navigationTarget.current = null;
+      cancelAnimationFrame(navigationFrame.current);
+      navigationFrame.current = 0;
+    }
+    function onWheel(event: WheelEvent) {
+      if (event.deltaY !== 0) interruptNavigation();
+    }
+    function onTouchStart(event: TouchEvent) {
+      const touch = event.touches[0];
+      touchStart = touch ? { x: touch.clientX, y: touch.clientY } : null;
+    }
+    function onTouchMove(event: TouchEvent) {
+      const touch = event.touches[0];
+      if (
+        touch &&
+        touchStart &&
+        Math.abs(touch.clientY - touchStart.y) > Math.abs(touch.clientX - touchStart.x)
+      )
+        interruptNavigation();
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.defaultPrevented) return;
+      const element = event.target instanceof HTMLElement ? event.target : null;
+      if (element?.closest('input, textarea, select, [contenteditable="true"]')) return;
+      if (event.key === " " && element?.closest("button")) return;
+      if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key))
+        interruptNavigation();
+    }
+    function onPointerDown() {
+      if (navigationTarget.current?.settledY === null) interruptNavigation();
+    }
     window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll);
+    window.addEventListener("resize", onResize);
+    window.addEventListener("wheel", onWheel, { passive: true });
+    window.addEventListener("touchstart", onTouchStart, { passive: true });
+    window.addEventListener("touchmove", onTouchMove, { passive: true });
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("pointerdown", onPointerDown, { passive: true });
     return () => {
       cancelAnimationFrame(frame);
       window.clearTimeout(settleTimer);
       window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onScroll);
+      window.removeEventListener("resize", onResize);
+      window.removeEventListener("wheel", onWheel);
+      window.removeEventListener("touchstart", onTouchStart);
+      window.removeEventListener("touchmove", onTouchMove);
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("pointerdown", onPointerDown);
     };
   }, [categories, view]);
+
+  useEffect(() => () => cancelAnimationFrame(navigationFrame.current), []);
 
   // Keep the active mobile tab visible without moving the document vertically.
   useEffect(() => {
     const nav = sidebarRef.current?.querySelector("nav");
-    const item = nav?.querySelector<HTMLElement>(`[data-category="${active}"]`);
-    if (!nav || !item || nav.scrollWidth <= nav.clientWidth) return;
-    if (
-      item.offsetLeft < nav.scrollLeft ||
-      item.offsetLeft + item.offsetWidth > nav.scrollLeft + nav.clientWidth
-    ) {
-      nav.scrollTo({ left: item.offsetLeft - (nav.clientWidth - item.offsetWidth) / 2 });
+    function revealActive() {
+      const item = nav?.querySelector<HTMLElement>(`[data-category="${active}"]`);
+      if (!nav || !item || nav.scrollWidth <= nav.clientWidth) return;
+      if (
+        item.offsetLeft < nav.scrollLeft ||
+        item.offsetLeft + item.offsetWidth > nav.scrollLeft + nav.clientWidth
+      ) {
+        nav.scrollTo({ left: item.offsetLeft - (nav.clientWidth - item.offsetWidth) / 2 });
+      }
     }
+    revealActive();
+    window.addEventListener("resize", revealActive);
+    return () => window.removeEventListener("resize", revealActive);
   }, [active]);
 
   function navigateTo(category: RecommendationCategory) {
     setView("recommendations");
-    navigationTarget.current = category;
+    const target: NavigationTarget = { destination: null, settledY: null };
+    navigationTarget.current = target;
+    cancelAnimationFrame(navigationFrame.current);
     setActive(category);
     setExpanded((current) => new Set(current).add(category));
-    requestAnimationFrame(() => {
+    navigationFrame.current = requestAnimationFrame(() => {
+      navigationFrame.current = 0;
+      if (navigationTarget.current !== target) return;
+      const section = document.getElementById(sectionId(category));
+      if (!section) {
+        navigationTarget.current = null;
+        return;
+      }
+      const offset = parseFloat(getComputedStyle(section).scrollMarginTop) || 0;
+      target.destination = Math.max(
+        0,
+        Math.min(
+          window.scrollY + section.getBoundingClientRect().top - offset,
+          document.documentElement.scrollHeight - window.innerHeight,
+        ),
+      );
       document.getElementById(`toggle-${category}`)?.focus({ preventScroll: true });
-      document.getElementById(sectionId(category))?.scrollIntoView({
+      section.scrollIntoView({
         behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
           ? "instant"
           : "smooth",
         block: "start",
       });
-      // Clear even when the section was already at the scroll target.
-      window.setTimeout(() => {
-        if (navigationTarget.current === category) navigationTarget.current = null;
-      }, 1200);
+      // Instant/reduced-motion navigation and an already reached anchor may not
+      // produce a scroll event. Keep the choice until the document moves again.
+      if (Math.abs(window.scrollY - target.destination) <= 2) target.settledY = window.scrollY;
     });
   }
 
