@@ -501,6 +501,7 @@
   .main {
     padding-top: 10px;
   }
+  .main,
   .day,
   .chatPlaceholder {
     scroll-margin-top: 150px;

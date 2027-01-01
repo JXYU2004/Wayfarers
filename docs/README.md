@@ -47,6 +47,8 @@ The [implemented #45 tracking](stage-2/recommendation-requests.md) compares agai
 
 The [itinerary page UI](stage-3/itinerary-page-ui.md) documents the sample-only
 `/itinerary/preview` route, component inputs, responsive layout and #79 verification.
+The [itinerary UI states](stage-3/itinerary-ui-states.md) cover the controlled
+`/itinerary/preview/states` examples, callbacks and remaining live integration work.
 
 ## Database
 

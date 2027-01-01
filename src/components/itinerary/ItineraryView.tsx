@@ -1,14 +1,18 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { BedDouble, MessageCircle } from "lucide-react";
 import { BrandMark, Icon } from "@/components/ui/Icon";
 import type { Itinerary } from "@/modules/itinerary/contract";
 import styles from "./itinerary.module.css";
 
 type ItineraryViewProps = {
-  itinerary: Itinerary;
+  itinerary: Itinerary | null;
   title: string;
   destination: string;
   preview?: boolean;
+  previewMessage?: string;
+  previewControls?: ReactNode;
+  children?: ReactNode;
 };
 
 const activities = [
@@ -50,16 +54,24 @@ export function ItineraryView({
   title,
   destination,
   preview = false,
+  previewMessage = "You’re viewing a sample plan for layout review. It hasn’t been generated or saved for your trip.",
+  previewControls,
+  children,
 }: ItineraryViewProps) {
-  const range = new Intl.DateTimeFormat("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    timeZone: "UTC",
-  }).formatRange(
-    calendarDate(itinerary.days[0].date),
-    calendarDate(itinerary.days[itinerary.days.length - 1].date),
-  );
+  // Node and browser ICU versions use different range spacing during hydration.
+  const range = itinerary
+    ? new Intl.DateTimeFormat("en-GB", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        timeZone: "UTC",
+      })
+        .formatRange(
+          calendarDate(itinerary.days[0].date),
+          calendarDate(itinerary.days[itinerary.days.length - 1].date),
+        )
+        .replace(/\s/g, " ")
+    : null;
 
   return (
     <div className={styles.page}>
@@ -83,7 +95,7 @@ export function ItineraryView({
         </div>
         <nav className={styles.dayNavigation} aria-label="Itinerary days">
           <span className={styles.navigationLabel}>AT A GLANCE</span>
-          {itinerary.days.map((day, index) => (
+          {itinerary?.days.map((day, index) => (
             <a key={day.date} className={styles.dayLink} href={`#day-${day.date}`}>
               <span className={styles.dayNumber}>{String(index + 1).padStart(2, "0")}</span>
               <span>
@@ -95,6 +107,15 @@ export function ItineraryView({
               <Icon name="arrowRight" size={14} />
             </a>
           ))}
+          {!itinerary && (
+            <a className={styles.dayLink} href="#itinerary-state">
+              <Icon name="route" size={18} />
+              <span>
+                <strong>Itinerary overview</strong>
+                <span>Your next steps</span>
+              </span>
+            </a>
+          )}
           <a className={`${styles.dayLink} ${styles.chatLink}`} href="#itinerary-chat">
             <MessageCircle size={18} strokeWidth={1.6} aria-hidden="true" />
             <span>
@@ -127,13 +148,17 @@ export function ItineraryView({
                 <Icon name="mapPin" size={16} />
                 {destination}
               </span>
-              <span>
-                <Icon name="calendar" size={16} />
-                {range}
-              </span>
-              <span>
-                {itinerary.days.length} {itinerary.days.length === 1 ? "day" : "days"}
-              </span>
+              {itinerary && (
+                <>
+                  <span>
+                    <Icon name="calendar" size={16} />
+                    {range}
+                  </span>
+                  <span>
+                    {itinerary.days.length} {itinerary.days.length === 1 ? "day" : "days"}
+                  </span>
+                </>
+              )}
             </div>
           </div>
           {preview && <span className={styles.previewBadge}>Sample itinerary</span>}
@@ -142,111 +167,115 @@ export function ItineraryView({
         {preview && (
           <div role="note" aria-label="Sample preview" className={styles.previewNotice}>
             <Icon name="info" size={18} />
-            <p>
-              You’re viewing a sample plan for layout review. It hasn’t been generated or saved for
-              your trip.
-            </p>
+            <p>{previewMessage}</p>
           </div>
         )}
 
-        <section aria-label="Daily itinerary" className={styles.plan}>
-          <div className={styles.columnHeadings} aria-hidden="true">
-            <span>DAY &amp; DATE</span>
-            <span>ACTIVITIES</span>
-            <span>FOOD &amp; DRINK</span>
-            <span>ACCOMMODATION</span>
-            <span>PRACTICAL NOTES</span>
-          </div>
-          {itinerary.days.map((day, index) => (
-            <article
-              key={day.date}
-              id={`day-${day.date}`}
-              className={styles.day}
-              aria-labelledby={`day-heading-${day.date}`}
-              tabIndex={-1}
-            >
-              <header className={styles.dateCell}>
-                <span className={styles.dateNumber}>{dateLabel(day.date, { day: "2-digit" })}</span>
-                <div>
-                  <h2 id={`day-heading-${day.date}`}>Day {index + 1}</h2>
-                  <time dateTime={day.date}>
-                    {dateLabel(day.date, { weekday: "short", day: "numeric", month: "short" })}
-                  </time>
-                </div>
-              </header>
+        {previewControls}
+        {children}
 
-              <section
-                className={`${styles.cell} ${styles.activities}`}
-                aria-label={`Day ${index + 1} activities`}
+        {itinerary && (
+          <section aria-label="Daily itinerary" className={styles.plan}>
+            <div className={styles.columnHeadings} aria-hidden="true">
+              <span>DAY &amp; DATE</span>
+              <span>ACTIVITIES</span>
+              <span>FOOD &amp; DRINK</span>
+              <span>ACCOMMODATION</span>
+              <span>PRACTICAL NOTES</span>
+            </div>
+            {itinerary.days.map((day, index) => (
+              <article
+                key={day.date}
+                id={`day-${day.date}`}
+                className={styles.day}
+                aria-labelledby={`day-heading-${day.date}`}
+                tabIndex={-1}
               >
-                <h3 className={styles.cellTitle}>
-                  <Icon name="sun" size={17} />
-                  Activities
-                </h3>
-                <dl className={styles.blocks}>
-                  {activities.map(([key, label]) => (
-                    <div key={key}>
-                      <dt>{label}</dt>
-                      <dd>
-                        <Entries entries={day.activities[key]} empty="No activities planned." />
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-              </section>
+                <header className={styles.dateCell}>
+                  <span className={styles.dateNumber}>
+                    {dateLabel(day.date, { day: "2-digit" })}
+                  </span>
+                  <div>
+                    <h2 id={`day-heading-${day.date}`}>Day {index + 1}</h2>
+                    <time dateTime={day.date}>
+                      {dateLabel(day.date, { weekday: "short", day: "numeric", month: "short" })}
+                    </time>
+                  </div>
+                </header>
 
-              <section
-                className={`${styles.cell} ${styles.food}`}
-                aria-label={`Day ${index + 1} food and drink`}
-              >
-                <h3 className={styles.cellTitle}>
-                  <Icon name="utensils" size={17} />
-                  Food &amp; drink
-                </h3>
-                <dl className={styles.blocks}>
-                  {meals.map(([key, label]) => (
-                    <div key={key}>
-                      <dt>{label}</dt>
-                      <dd>
-                        {day.food[key] ?? <span className={styles.empty}>No suggestion.</span>}
-                      </dd>
-                    </div>
-                  ))}
-                  {day.food.others.length > 0 && (
-                    <div>
-                      <dt>Other stops</dt>
-                      <dd>
-                        <Entries entries={day.food.others} empty="" />
-                      </dd>
-                    </div>
-                  )}
-                </dl>
-              </section>
+                <section
+                  className={`${styles.cell} ${styles.activities}`}
+                  aria-label={`Day ${index + 1} activities`}
+                >
+                  <h3 className={styles.cellTitle}>
+                    <Icon name="sun" size={17} />
+                    Activities
+                  </h3>
+                  <dl className={styles.blocks}>
+                    {activities.map(([key, label]) => (
+                      <div key={key}>
+                        <dt>{label}</dt>
+                        <dd>
+                          <Entries entries={day.activities[key]} empty="No activities planned." />
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                </section>
 
-              <section
-                className={`${styles.cell} ${styles.stay}`}
-                aria-label={`Day ${index + 1} accommodation`}
-              >
-                <h3 className={styles.cellTitle}>
-                  <BedDouble size={17} strokeWidth={1.6} aria-hidden="true" />
-                  Accommodation
-                </h3>
-                <Entries entries={day.accommodations} empty="No accommodation listed." />
-              </section>
+                <section
+                  className={`${styles.cell} ${styles.food}`}
+                  aria-label={`Day ${index + 1} food and drink`}
+                >
+                  <h3 className={styles.cellTitle}>
+                    <Icon name="utensils" size={17} />
+                    Food &amp; drink
+                  </h3>
+                  <dl className={styles.blocks}>
+                    {meals.map(([key, label]) => (
+                      <div key={key}>
+                        <dt>{label}</dt>
+                        <dd>
+                          {day.food[key] ?? <span className={styles.empty}>No suggestion.</span>}
+                        </dd>
+                      </div>
+                    ))}
+                    {day.food.others.length > 0 && (
+                      <div>
+                        <dt>Other stops</dt>
+                        <dd>
+                          <Entries entries={day.food.others} empty="" />
+                        </dd>
+                      </div>
+                    )}
+                  </dl>
+                </section>
 
-              <section
-                className={`${styles.cell} ${styles.notes}`}
-                aria-label={`Day ${index + 1} practical notes`}
-              >
-                <h3 className={styles.cellTitle}>
-                  <Icon name="info" size={17} />
-                  Practical notes
-                </h3>
-                <Entries entries={day.additional_remarks} empty="No extra notes." />
-              </section>
-            </article>
-          ))}
-        </section>
+                <section
+                  className={`${styles.cell} ${styles.stay}`}
+                  aria-label={`Day ${index + 1} accommodation`}
+                >
+                  <h3 className={styles.cellTitle}>
+                    <BedDouble size={17} strokeWidth={1.6} aria-hidden="true" />
+                    Accommodation
+                  </h3>
+                  <Entries entries={day.accommodations} empty="No accommodation listed." />
+                </section>
+
+                <section
+                  className={`${styles.cell} ${styles.notes}`}
+                  aria-label={`Day ${index + 1} practical notes`}
+                >
+                  <h3 className={styles.cellTitle}>
+                    <Icon name="info" size={17} />
+                    Practical notes
+                  </h3>
+                  <Entries entries={day.additional_remarks} empty="No extra notes." />
+                </section>
+              </article>
+            ))}
+          </section>
+        )}
 
         <section
           id="itinerary-chat"
