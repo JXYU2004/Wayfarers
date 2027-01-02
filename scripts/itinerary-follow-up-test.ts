@@ -174,9 +174,7 @@ export async function runFollowUpExperiment(
 
     const session = createFollowUpSession(
       {
-        recommendationForm: first.input.recommendationForm!,
-        selectedPlaces: first.input.selectedPlaces!,
-        itinerary: first.input.itinerary!,
+        itinerary: first.input.itinerary,
       },
       { maxCalls, generate: trackedGenerate, onDiagnostics: observe },
     );

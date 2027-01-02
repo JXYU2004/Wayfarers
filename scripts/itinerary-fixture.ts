@@ -27,7 +27,7 @@ export function prepareItineraryFixture(value: unknown) {
     selectedPlaces: fixture.selection.selectedPlaces.map((reference) => {
       const place = fixture.source.recommendations.categories[reference.category][reference.index];
       if (!place) throw new Error("Fixture occurrence is unavailable");
-      return { reference, place };
+      return place;
     }),
   });
   return { input, output: fixture.output };

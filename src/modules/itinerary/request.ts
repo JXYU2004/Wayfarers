@@ -1,12 +1,12 @@
 import { z } from "zod";
 import {
   itineraryGenerationInputSchema,
-  itinerarySchema,
+  itineraryGenerationResponseSchema,
   type ItineraryGenerationInput,
 } from "./contract";
 import { getInitialItineraryPrompt, type InitialItineraryPromptId } from "./prompt";
 
-export const initialItineraryResponseJsonSchema = z.toJSONSchema(itinerarySchema);
+export const initialItineraryResponseJsonSchema = z.toJSONSchema(itineraryGenerationResponseSchema);
 
 /** Pure preparation, shared by the offline experiment and the server-only provider. */
 export function prepareInitialItineraryRequest(

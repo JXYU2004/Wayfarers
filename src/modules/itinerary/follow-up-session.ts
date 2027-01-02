@@ -1,9 +1,8 @@
 import {
   itineraryChatResponseSchema,
-  itineraryGenerationInputSchema,
   itinerarySchema,
   type Itinerary,
-  type ItineraryGenerationInput,
+  type ItineraryChatInput,
 } from "./contract";
 import {
   FOLLOW_UP_SETTINGS,
@@ -15,7 +14,6 @@ import {
 import {
   measureFollowUpRequest,
   prepareFollowUpRequest,
-  type ItineraryChatInput,
 } from "./follow-up-request";
 
 // A provisional experiment ceiling. Every submitted provider attempt, even a failure, counts.
@@ -26,7 +24,7 @@ export type FollowUpSessionResult =
   | { kind: "rejected"; reason: "closed" | "busy" | "blank-message" | "call-limit" };
 
 export function createFollowUpSession(
-  seed: ItineraryGenerationInput & { itinerary: Itinerary },
+  seed: { itinerary: Itinerary },
   options: {
     maxCalls: number;
     generate: GenerateItineraryFollowUp;
@@ -39,10 +37,6 @@ export function createFollowUpSession(
     options.maxCalls > MAX_EXPERIMENT_CALLS
   )
     throw new Error(`Choose an experiment call limit from 1 to ${MAX_EXPERIMENT_CALLS}.`);
-  const original = itineraryGenerationInputSchema.parse({
-    recommendationForm: seed.recommendationForm,
-    selectedPlaces: seed.selectedPlaces,
-  });
   let itinerary = itinerarySchema.parse(seed.itinerary);
   const conversation: ItineraryChatInput["conversation"] = [];
   let attempts = 0;
@@ -68,7 +62,6 @@ export function createFollowUpSession(
       if (!text) return { kind: "rejected", reason: "blank-message" };
       if (attempts >= options.maxCalls) return { kind: "rejected", reason: "call-limit" };
       const input: ItineraryChatInput = structuredClone({
-        ...original,
         kind: "chat",
         itinerary,
         conversation,

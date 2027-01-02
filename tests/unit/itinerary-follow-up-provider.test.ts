@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import baseline from "../../docs/stage-3/experiments/initial-baseline.json" with { type: "json" };
 import { prepareItineraryFixture } from "../../scripts/itinerary-fixture";
 import { generateItineraryFollowUp } from "@/modules/itinerary/follow-up-server";
-import type { ItineraryFollowUpInput } from "@/modules/itinerary/contract";
+import type { ItineraryChatInput } from "@/modules/itinerary/contract";
 import { ApiError } from "@google/genai";
 import { FOLLOW_UP_SETTINGS } from "@/modules/itinerary/follow-up-provider-contract";
 import {
@@ -20,9 +20,8 @@ vi.mock("@google/genai", async (original) => ({
     }
   },
 }));
-const { input: original, output } = prepareItineraryFixture(baseline);
-const input: Extract<ItineraryFollowUpInput, { kind: "chat" }> = {
-  ...original,
+const { output } = prepareItineraryFixture(baseline);
+const input: ItineraryChatInput = {
   kind: "chat",
   itinerary: output,
   conversation: [],
@@ -67,7 +66,7 @@ it("returns a validated discussion and reports follow-up diagnostics without mut
   expect(request.config.httpOptions.retryOptions.attempts).toBe(1);
 });
 
-it("returns a complete date-changing revision without mutating the original form", async () => {
+it("returns a complete date-changing revision without mutating the supplied itinerary", async () => {
   const revised = structuredClone(output);
   revised.days[0].date = "2027-04-04";
   revised.days[1].date = "2027-04-05";
@@ -236,16 +235,11 @@ it("accepts omissions, explicit absent context and throwing diagnostic observers
   ).toEqual(revised);
   sdk.generate.mockResolvedValue({
     candidates: [{ finishReason: "STOP" }],
-    text: JSON.stringify({ reply: "Please supply your current plan.", itinerary: null }),
+    text: JSON.stringify({ reply: "Which day would you like to change?", itinerary: null }),
   });
   expect(
-    await generateItineraryFollowUp({
-      ...input,
-      recommendationForm: null,
-      selectedPlaces: null,
-      itinerary: null,
-    }),
-  ).toEqual({ reply: "Please supply your current plan.", itinerary: null });
+    await generateItineraryFollowUp(input),
+  ).toEqual({ reply: "Which day would you like to change?", itinerary: null });
 });
 
 it("prepares all context without duplicating the message and measures UTF-8 request bytes", () => {

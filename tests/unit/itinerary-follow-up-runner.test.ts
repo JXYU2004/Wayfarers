@@ -76,9 +76,7 @@ it("lets a user clarify, revise, inspect and exit through terminal mode", async 
     { role: "assistant", text: "Keep the same dates or move the trip?" },
   ]);
   expect(generate.mock.calls[2][0].itinerary).toEqual(revised.itinerary);
-  expect(generate.mock.calls[2][0].recommendationForm).toEqual(
-    prepareFollowUpFixture("discussion").input.recommendationForm,
-  );
+  expect(generate.mock.calls[2][0]).not.toHaveProperty("recommendationForm");
   const display = stdout.mock.calls.flat().join("");
   expect(display).toContain("Updated itinerary:");
   expect(display).toContain("in-memory changes discarded");

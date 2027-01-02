@@ -3,7 +3,7 @@ import { loadEnvFile } from "node:process";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { itinerarySchema } from "../src/modules/itinerary/contract";
+import { itineraryGenerationResponseSchema } from "../src/modules/itinerary/contract";
 import {
   INITIAL_ITINERARY_PROMPT_VERSION,
   getInitialItineraryPrompt,
@@ -175,7 +175,7 @@ export async function runItineraryTest(
         if (parsed.success && parsed.data.promptVersion === promptVersion) provider = parsed.data;
       },
     });
-    const validated = itinerarySchema.safeParse(output);
+    const validated = itineraryGenerationResponseSchema.safeParse(output);
     if (!validated.success) throw new ItineraryGenerationError("invalid-response");
     stdout(JSON.stringify(validated.data, null, 2) + "\n");
     outcome = "success";
