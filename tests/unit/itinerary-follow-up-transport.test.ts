@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { prepareFollowUpFixture } from "../../scripts/itinerary-follow-up-fixture";
 import { generateItineraryFollowUp } from "@/modules/itinerary/follow-up-server";
+import { prepareReselectionFixture } from "../../scripts/itinerary-reselection-fixture";
 import {
   followUpResponseJsonSchema,
   prepareFollowUpRequest,
@@ -79,5 +80,36 @@ it.each([
     outcome: code,
     httpStatus: status,
     usage: null,
+  });
+});
+
+it("sends reselection as a structured event through exactly one intercepted SDK request", async () => {
+  const f = prepareReselectionFixture("reselection-disjoint"),
+    onDiagnostics = vi.fn();
+  transport.mockResolvedValue(
+    Response.json({
+      candidates: [
+        {
+          content: { role: "model", parts: [{ text: JSON.stringify(f.output) }] },
+          finishReason: "STOP",
+        },
+      ],
+      usageMetadata: { totalTokenCount: 55 },
+    }),
+  );
+  expect(await generateItineraryFollowUp(f.input, { onDiagnostics })).toEqual(f.output);
+  expect(transport).toHaveBeenCalledOnce();
+  const body = JSON.parse(transport.mock.calls[0][1].body);
+  expect(JSON.parse(body.contents[0].parts[0].text)).toEqual(f.input);
+  expect(body.systemInstruction.parts[0].text).toBe(prepareFollowUpRequest(f.input).instructions);
+  expect(body.generationConfig).toMatchObject({
+    maxOutputTokens: 8192,
+    responseJsonSchema: followUpResponseJsonSchema,
+  });
+  expect(body.generationConfig).not.toHaveProperty("candidateCount");
+  expect(onDiagnostics.mock.calls[0][0]).toMatchObject({
+    promptVersion: "itinerary-reselection-v1",
+    outcome: "success",
+    usage: { totalTokenCount: 55 },
   });
 });

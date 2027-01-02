@@ -1,0 +1,87 @@
+{
+  "itinerary": {
+    "days": [
+      {
+        "date": "2027-04-04",
+        "activities": {
+          "morning": [
+            "Explore the palace buildings and gardens at Nijo Castle, Kyoto."
+          ],
+          "afternoon": [
+            "Take a relaxed walk through Kyoto Botanical Gardens, allowing time for a break and transport."
+          ],
+          "evening": []
+        },
+        "food": {
+          "breakfast": null,
+          "lunch": "Explore Nishiki Market, Kyoto, and confirm suitable vegetarian options and ingredients.",
+          "dinner": "Quiet vegetarian dinner near Kyoto Station.",
+          "others": []
+        },
+        "accommodations": [
+          "Stay near Kyoto Station for convenient transport."
+        ],
+        "additional_remarks": [
+          "Confirm ticket availability, opening hours and realistic transfer times before visiting."
+        ]
+      },
+      {
+        "date": "2027-04-05",
+        "activities": {
+          "morning": [
+            "Leave time for a relaxed breakfast and packing."
+          ],
+          "afternoon": [
+            "Travel to Kansai International Airport with time for check-in and extra travel buffer."
+          ],
+          "evening": []
+        },
+        "food": {
+          "breakfast": "Have breakfast near your accommodation.",
+          "lunch": null,
+          "dinner": null,
+          "others": []
+        },
+        "accommodations": [],
+        "additional_remarks": [
+          "Confirm the airport route and departure requirements before travelling."
+        ]
+      }
+    ]
+  },
+  "selectedPlaces": [
+    {
+      "reference": {
+        "category": "food_and_drinks",
+        "index": 0
+      },
+      "place": {
+        "place_name": "Nishiki Market, Kyoto",
+        "tags": [
+          "market",
+          "food"
+        ],
+        "description": "A food market to explore at your own pace.",
+        "personalised_reason": "Look for suitable vegetarian dishes and confirm ingredients with vendors."
+      }
+    }
+  ],
+  "recommendationId": "11111111-1111-4111-8111-111111111111",
+  "conversation": [
+    {
+      "role": "user",
+      "text": "Move the trip one day later and keep dinner quiet near Kyoto Station."
+    },
+    {
+      "role": "assistant",
+      "text": "The current plan is 4–5 April with a quiet station-area dinner."
+    },
+    {
+      "role": "assistant",
+      "text": "I have updated the itinerary to reflect your new place selection focusing on Nishiki Market, keeping the shifted dates of 4-5 April 2027 and the vegetarian and station-adjacent preferences."
+    }
+  ],
+  "attempts": 1,
+  "remainingCalls": 0,
+  "closed": false
+}

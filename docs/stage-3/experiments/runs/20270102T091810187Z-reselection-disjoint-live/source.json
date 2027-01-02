@@ -1,0 +1,45 @@
+{
+  "recommendationId": "11111111-1111-4111-8111-111111111111",
+  "recommendations": {
+    "categories": {
+      "nature_and_scenery": [
+        {
+          "place_name": "Kyoto Botanical Gardens",
+          "tags": [
+            "gardens",
+            "relaxed"
+          ],
+          "description": "Gardens for a quiet outdoor walk in Kyoto.",
+          "personalised_reason": "Offers nature and photography with room for breaks."
+        }
+      ],
+      "food_and_drinks": [
+        {
+          "place_name": "Nishiki Market, Kyoto",
+          "tags": [
+            "market",
+            "food"
+          ],
+          "description": "A food market to explore at your own pace.",
+          "personalised_reason": "Look for suitable vegetarian dishes and confirm ingredients with vendors."
+        }
+      ],
+      "culture_and_heritage": [
+        {
+          "place_name": "Nijo Castle, Kyoto",
+          "tags": [
+            "history",
+            "gardens"
+          ],
+          "description": "Historic palace buildings and gardens in Kyoto.",
+          "personalised_reason": "Combines your cultural interests with garden photography."
+        }
+      ],
+      "attractions_and_sightseeing": [],
+      "adventure_and_activities": [],
+      "shopping_and_entertainment": [],
+      "relaxation_and_leisure": [],
+      "hidden_gems_and_local_experiences": []
+    }
+  }
+}

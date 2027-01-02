@@ -6,6 +6,10 @@ import type { ItineraryFollowUpInput } from "@/modules/itinerary/contract";
 import { ApiError } from "@google/genai";
 import { FOLLOW_UP_SETTINGS } from "@/modules/itinerary/follow-up-provider-contract";
 import {
+  prepareReselectionFixture,
+  reselectionCaseNames,
+} from "../../scripts/itinerary-reselection-fixture";
+import {
   measureFollowUpRequest,
   prepareFollowUpRequest,
 } from "@/modules/itinerary/follow-up-request";
@@ -83,6 +87,49 @@ it("returns a complete date-changing revision without mutating the original form
   expect(input).toEqual(before);
 });
 
+it.each(reselectionCaseNames)(
+  "accepts %s with null message and matching prompt diagnostics",
+  async (name) => {
+    const f = prepareReselectionFixture(name),
+      before = structuredClone(f.input),
+      onDiagnostics = vi.fn();
+    sdk.generate.mockResolvedValue({
+      candidates: [{ finishReason: "STOP" }],
+      text: JSON.stringify(f.output),
+    });
+    expect(await generateItineraryFollowUp(f.input, { onDiagnostics })).toEqual(f.output);
+    expect(f.input).toEqual(before);
+    expect(sdk.generate).toHaveBeenCalledOnce();
+    const request = sdk.generate.mock.calls[0][0];
+    expect(JSON.parse(request.contents[0].parts[0].text)).toEqual(f.input);
+    expect(request.config.systemInstruction).toBe(prepareFollowUpRequest(f.input).instructions);
+    expect(onDiagnostics.mock.calls[0][0]).toMatchObject({
+      promptVersion: "itinerary-reselection-v1",
+      outcome: "success",
+      inputSize: measureFollowUpRequest(prepareFollowUpRequest(f.input)),
+    });
+  },
+);
+
+it("retains reselection usage on invalid output without repair or retry", async () => {
+  const f = prepareReselectionFixture("reselection-disjoint"),
+    onDiagnostics = vi.fn();
+  sdk.generate.mockResolvedValue({
+    candidates: [{ finishReason: "STOP" }],
+    text: "invalid JSON",
+    usageMetadata: { totalTokenCount: 17 },
+  });
+  await expect(generateItineraryFollowUp(f.input, { onDiagnostics })).rejects.toMatchObject({
+    code: "invalid-json",
+  });
+  expect(sdk.generate).toHaveBeenCalledOnce();
+  expect(onDiagnostics.mock.calls[0][0]).toMatchObject({
+    promptVersion: "itinerary-reselection-v1",
+    outcome: "invalid-json",
+    usage: { totalTokenCount: 17 },
+  });
+});
+
 it.each([
   ["GEMINI_API_KEY", "", "missing-api-key"],
   ["GEMINI_MODEL", "", "missing-model"],
@@ -99,7 +146,7 @@ it.each([
 it.each([
   { ...input, message: " " },
   { ...input, selectedPlaces: [] },
-  { ...input, kind: "reselection", message: null },
+  { ...input, kind: "reselection", message: "invented chat instruction" },
 ])("rejects invalid or unsupported inputs without calling Gemini (%#)", async (invalid) => {
   await expect(generateItineraryFollowUp(invalid as unknown as typeof input)).rejects.toMatchObject(
     { code: "invalid-input" },

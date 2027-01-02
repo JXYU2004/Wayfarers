@@ -69,6 +69,15 @@ with v5 accepted by the user. Its known limitations are recorded in the
 The [follow-up itinerary experiment](stage-3/follow-up-itinerary-experiment.md)
 provides minimal offline examples and an authorised, in-memory terminal chat for
 discussion, clarification and itinerary revisions.
+The [reselection experiment](stage-3/reselection-itinerary-experiment.md) extends
+that provider with structured same-source place updates, three offline samples
+and preservation of the previous successful plan on failure.
+Its [live acceptance review](stage-3/reselection-itinerary-acceptance-review.md)
+records the three authorised responses, session-state preservation, offline
+failure replays and the user’s acceptance of #69 with documented limitations.
+The [reselection follow-up register](stage-3/reselection-itinerary-follow-up-work.md)
+records stronger routing samples, timing/access qualification and reply accuracy
+work, with context strategy and application integration kept in later stages.
 
 ## Database
 

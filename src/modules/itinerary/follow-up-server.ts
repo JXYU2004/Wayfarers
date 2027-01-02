@@ -6,7 +6,6 @@ import {
 } from "@/modules/recommendations/provider-diagnostics";
 import { itineraryChatResponseSchema } from "./contract";
 import { itineraryUsageSchema, safeItineraryModel } from "./provider-contract";
-import { FOLLOW_UP_PROMPT_VERSION } from "./follow-up-prompt";
 import {
   FOLLOW_UP_SETTINGS as settings,
   ItineraryFollowUpError,
@@ -17,6 +16,7 @@ import {
   followUpResponseJsonSchema,
   measureFollowUpRequest,
   prepareFollowUpRequest,
+  getFollowUpPromptVersion,
 } from "./follow-up-request";
 
 const blockedReasons = new Set([
@@ -49,7 +49,7 @@ function safeError(error: unknown): ItineraryFollowUpError {
   return new ItineraryFollowUpError("provider");
 }
 
-/** One stateless chat attempt; callers own context retrieval, persistence and admission. */
+/** One stateless follow-up attempt; callers own context retrieval, persistence and admission. */
 export const generateItineraryFollowUp: GenerateItineraryFollowUp = async (input, options = {}) => {
   const started = performance.now();
   const apiKey = process.env.GEMINI_API_KEY?.trim();
@@ -60,6 +60,7 @@ export const generateItineraryFollowUp: GenerateItineraryFollowUp = async (input
   let outcome: FollowUpDiagnostics["outcome"] = "success";
   let httpStatus: number | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const promptVersion = getFollowUpPromptVersion(input?.kind);
   const controller = new AbortController();
   try {
     let request: ReturnType<typeof prepareFollowUpRequest>;
@@ -145,7 +146,7 @@ export const generateItineraryFollowUp: GenerateItineraryFollowUp = async (input
     try {
       options.onDiagnostics?.({
         model,
-        promptVersion: FOLLOW_UP_PROMPT_VERSION,
+        promptVersion,
         inputSize,
         elapsedMs: Math.max(0, Math.round(performance.now() - started)),
         usage,

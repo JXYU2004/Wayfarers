@@ -1,0 +1,187 @@
+{
+  "sampleType": "hand-authored structural example; not a generated response or fallback",
+  "caseId": "reselection-disjoint",
+  "sourceFixture": "docs/stage-3/experiments/initial-baseline.json",
+  "sourceFixtureSha256": "d2ec74583b20a3c42090c1642cb608c30ee2caefa731cdd62d327d5cfe92fdfe",
+  "selectionBefore": {
+    "recommendationId": "11111111-1111-4111-8111-111111111111",
+    "selectedPlaces": [
+      {
+        "category": "culture_and_heritage",
+        "index": 0
+      },
+      {
+        "category": "food_and_drinks",
+        "index": 0
+      }
+    ]
+  },
+  "selectionAfter": {
+    "recommendationId": "11111111-1111-4111-8111-111111111111",
+    "selectedPlaces": [
+      {
+        "category": "nature_and_scenery",
+        "index": 0
+      }
+    ]
+  },
+  "input": {
+    "recommendationForm": {
+      "version": 1,
+      "answers": {
+        "destinations": ["Japan"],
+        "travellers": 1,
+        "companions": "solo",
+        "transport": "public",
+        "tripName": "Kyoto baseline experiment",
+        "departureDate": "2027-04-03",
+        "returnDate": "2027-04-04",
+        "startingLocation": "Kyoto Station, Japan",
+        "endingLocation": "Kansai International Airport, Japan",
+        "interests": {
+          "nature": 8,
+          "adventure": 4,
+          "culture": 9,
+          "food": 10,
+          "shopping": 5,
+          "photography": 7,
+          "relaxation": 6,
+          "hiddenGems": 9
+        },
+        "topInterests": ["food", "culture", "hiddenGems"],
+        "pace": "balanced",
+        "adventureLevel": "easy",
+        "touristPreference": "mixture",
+        "dailySchedule": "early",
+        "freeTime": "some",
+        "styleNotes": "Start around 8 am. Leave time for a long lunch and regular breaks.",
+        "budget": "midrange",
+        "accommodation": "hotels",
+        "dailyTravelTime": "1to2",
+        "walking": "moderate",
+        "visitedPlaces": "Tokyo and Nara on a previous trip. Happy to revisit Kyoto.",
+        "avoidActivities": "Theme parks and strenuous mountain hikes.",
+        "additionalInstructions": "Prefer vegetarian meals and hotels near a train station. Allow extra time for airport travel on the final day."
+      }
+    },
+    "selectedPlaces": [
+      {
+        "reference": {
+          "category": "nature_and_scenery",
+          "index": 0
+        },
+        "place": {
+          "place_name": "Kyoto Botanical Gardens",
+          "tags": ["gardens", "relaxed"],
+          "description": "Gardens for a quiet outdoor walk in Kyoto.",
+          "personalised_reason": "Offers nature and photography with room for breaks."
+        }
+      }
+    ],
+    "itinerary": {
+      "days": [
+        {
+          "date": "2027-04-04",
+          "activities": {
+            "morning": ["Explore the palace buildings and gardens at Nijo Castle, Kyoto."],
+            "afternoon": [
+              "Take a relaxed walk through Kyoto Botanical Gardens, allowing time for a break and transport."
+            ],
+            "evening": []
+          },
+          "food": {
+            "breakfast": null,
+            "lunch": "Explore Nishiki Market, Kyoto, and confirm suitable vegetarian options and ingredients.",
+            "dinner": "Quiet vegetarian dinner near Kyoto Station.",
+            "others": []
+          },
+          "accommodations": ["Stay near Kyoto Station for convenient transport."],
+          "additional_remarks": [
+            "Confirm ticket availability, opening hours and realistic transfer times before visiting."
+          ]
+        },
+        {
+          "date": "2027-04-05",
+          "activities": {
+            "morning": ["Leave time for a relaxed breakfast and packing."],
+            "afternoon": ["Travel to Kansai International Airport with time for check-in."],
+            "evening": []
+          },
+          "food": {
+            "breakfast": "Have breakfast near your accommodation.",
+            "lunch": null,
+            "dinner": null,
+            "others": []
+          },
+          "accommodations": [],
+          "additional_remarks": [
+            "Confirm the airport route and departure requirements before travelling."
+          ]
+        }
+      ]
+    },
+    "conversation": [
+      {
+        "role": "user",
+        "text": "Move the trip one day later and keep dinner quiet near Kyoto Station."
+      },
+      {
+        "role": "assistant",
+        "text": "The current plan is 4–5 April with a quiet station-area dinner."
+      }
+    ],
+    "kind": "reselection",
+    "message": null
+  },
+  "output": {
+    "reply": "I updated the same plan for the replacement priorities, preserving 4–5 April and the quiet vegetarian dinner.",
+    "itinerary": {
+      "days": [
+        {
+          "date": "2027-04-04",
+          "activities": {
+            "morning": [
+              "Visit a short suitable route at Kyoto Botanical Gardens, with time to rest."
+            ],
+            "afternoon": [],
+            "evening": []
+          },
+          "food": {
+            "breakfast": null,
+            "lunch": "Long vegetarian lunch near the chosen garden route.",
+            "dinner": "Quiet vegetarian dinner near Kyoto Station.",
+            "others": [
+              "Nishiki Market remains an optional food suggestion if convenient, rather than a selected priority."
+            ]
+          },
+          "accommodations": ["Stay near Kyoto Station for convenient transport."],
+          "additional_remarks": [
+            "Confirm opening/access details and choose transfers and walking compatible with the original preferences."
+          ]
+        },
+        {
+          "date": "2027-04-05",
+          "activities": {
+            "morning": [],
+            "afternoon": [],
+            "evening": []
+          },
+          "food": {
+            "breakfast": "Have breakfast near your accommodation.",
+            "lunch": null,
+            "dinner": null,
+            "others": []
+          },
+          "accommodations": [],
+          "additional_remarks": [
+            "Confirm the airport travel window and allow extra transfer buffer without inventing a departure time."
+          ]
+        }
+      ]
+    }
+  },
+  "requestSize": {
+    "characters": 6830,
+    "utf8Bytes": 6832
+  }
+}

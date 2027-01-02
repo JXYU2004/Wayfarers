@@ -1,12 +1,12 @@
 import { z } from "zod";
-import type { ItineraryChatResponse } from "./contract";
+import type { ItineraryChatResponse, ItineraryFollowUpInput } from "./contract";
 import {
   itineraryInputSizeSchema,
   itineraryProviderErrorCodeSchema,
   itineraryUsageSchema,
 } from "./provider-contract";
 import { FOLLOW_UP_PROMPT_VERSION } from "./follow-up-prompt";
-import type { ItineraryChatInput } from "./follow-up-request";
+import { RESELECTION_PROMPT_VERSION } from "./reselection-prompt";
 
 // Provisional experiment bounds, not measured production allowances. Revisit in 3.2.6.
 export const FOLLOW_UP_SETTINGS = Object.freeze({
@@ -32,7 +32,7 @@ export const followUpDiagnosticsSchema = z.object({
     .string()
     .regex(/^gemini-[a-z0-9][a-z0-9._-]{0,119}$/)
     .nullable(),
-  promptVersion: z.literal(FOLLOW_UP_PROMPT_VERSION),
+  promptVersion: z.enum([FOLLOW_UP_PROMPT_VERSION, RESELECTION_PROMPT_VERSION]),
   inputSize: itineraryInputSizeSchema.nullable(),
   elapsedMs: z.number().int().nonnegative(),
   usage: itineraryUsageSchema.nullable(),
@@ -41,6 +41,6 @@ export const followUpDiagnosticsSchema = z.object({
 });
 export type FollowUpDiagnostics = z.infer<typeof followUpDiagnosticsSchema>;
 export type GenerateItineraryFollowUp = (
-  input: ItineraryChatInput,
+  input: ItineraryFollowUpInput,
   options?: { onDiagnostics?: (diagnostics: FollowUpDiagnostics) => void },
 ) => Promise<ItineraryChatResponse>;

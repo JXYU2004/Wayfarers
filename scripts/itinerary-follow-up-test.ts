@@ -14,6 +14,7 @@ import {
 import {
   measureFollowUpRequest,
   prepareFollowUpRequest,
+  getFollowUpPromptVersion,
 } from "../src/modules/itinerary/follow-up-request";
 import {
   createFollowUpSession,
@@ -25,6 +26,13 @@ import {
   prepareFollowUpFixture,
   type FollowUpCaseName,
 } from "./itinerary-follow-up-fixture";
+import {
+  reselectionCaseNames,
+  prepareReselectionFixture,
+  type ReselectionCaseName,
+} from "./itinerary-reselection-fixture";
+
+const allCaseNames = [...followUpCaseNames, ...reselectionCaseNames];
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const help = `Wayfarers experimental itinerary follow-up
@@ -33,7 +41,11 @@ Offline (default): npm run --silent itinerary:follow-up
 One authorised live case: npm run --silent itinerary:follow-up -- --case discussion --live
 Authorised terminal chat: npm run --silent itinerary:follow-up -- --chat --live --max-calls 5
 
-Only two offline fixtures: discussion and date-change. Offline never loads credentials or Gemini.
+Default offline fixtures: discussion and date-change. Offline never loads credentials or Gemini.
+Reselection samples offline: npm run --silent itinerary:follow-up -- --reselection
+Single reselection case: npm run --silent itinerary:follow-up -- --case reselection-disjoint
+Reselection cases: reselection-add, reselection-remove, reselection-disjoint.
+--reselection is offline-only; an authorised live request requires one explicit --case.
 Live mode uses GEMINI_API_KEY and GEMINI_MODEL from the environment or root .env.local.
 Use live mode only after explicit authorisation for the case or bounded experimental session.
 Chat requires a call limit from 1 to ${MAX_EXPERIMENT_CALLS}; failures count, with no automatic retries.
@@ -73,12 +85,13 @@ export async function runFollowUpExperiment(
     ((value: string) => {
       process.stderr.write(value);
     });
+  let selectedPromptVersion: ReturnType<typeof getFollowUpPromptVersion> = FOLLOW_UP_PROMPT_VERSION;
   // Only validated low-cardinality diagnostics are logged; errors/arguments are never echoed.
   const record = (value: object) =>
     stderr(
       JSON.stringify({
         event: "itinerary-follow-up",
-        promptVersion: FOLLOW_UP_PROMPT_VERSION,
+        promptVersion: selectedPromptVersion,
         schemaVersion: "stage-3.1",
         ...value,
       }) + "\n",
@@ -92,6 +105,7 @@ export async function runFollowUpExperiment(
       allowPositionals: false,
       options: {
         chat: { type: "boolean" },
+        reselection: { type: "boolean" },
         live: { type: "boolean" },
         case: { type: "string" },
         "max-calls": { type: "string" },
@@ -104,26 +118,48 @@ export async function runFollowUpExperiment(
     }
     let maxCalls = 0;
     if (values.chat) {
-      if (!values.live || values.case || !/^[1-9]\d*$/.test(values["max-calls"] ?? ""))
+      if (
+        !values.live ||
+        values.case ||
+        values.reselection ||
+        !/^[1-9]\d*$/.test(values["max-calls"] ?? "")
+      )
         throw new Error();
       maxCalls = Number(values["max-calls"]);
       if (maxCalls > MAX_EXPERIMENT_CALLS) throw new Error();
       mode = "chat";
     } else {
       if (values["max-calls"] !== undefined) throw new Error();
-      if (values.case !== undefined && !followUpCaseNames.includes(values.case as FollowUpCaseName))
+      if (
+        values.case !== undefined &&
+        !allCaseNames.includes(values.case as (typeof allCaseNames)[number])
+      )
         throw new Error();
+      if (values.reselection && (values.case || values.live)) throw new Error();
       if (values.live && !values.case) throw new Error();
       mode = values.live ? "live" : "offline";
     }
     failure = "invalid-fixture";
-    const cases = (values.case ? [values.case] : [...followUpCaseNames]) as FollowUpCaseName[];
-    const fixtures = cases.map((caseId) => ({ caseId, ...prepareFollowUpFixture(caseId) }));
+    const cases = (
+      values.case
+        ? [values.case]
+        : values.reselection
+          ? [...reselectionCaseNames]
+          : [...followUpCaseNames]
+    ) as (typeof allCaseNames)[number][];
+    const fixtures = cases.map((caseId) => ({
+      caseId,
+      ...(reselectionCaseNames.includes(caseId as ReselectionCaseName)
+        ? prepareReselectionFixture(caseId as ReselectionCaseName)
+        : prepareFollowUpFixture(caseId as FollowUpCaseName)),
+    }));
+    selectedPromptVersion = getFollowUpPromptVersion(fixtures[0].input.kind);
     if (mode === "offline") {
       for (const fixture of fixtures)
         record({
           mode,
           caseId: fixture.caseId,
+          promptVersion: getFollowUpPromptVersion(fixture.input.kind),
           model: null,
           outcome: "fixture-validated",
           inputSize: measureFollowUpRequest(prepareFollowUpRequest(fixture.input)),
@@ -154,7 +190,7 @@ export async function runFollowUpExperiment(
     };
     const observe = (diagnostics: unknown) => {
       const parsed = followUpDiagnosticsSchema.safeParse(diagnostics);
-      if (parsed.success)
+      if (parsed.success && parsed.data.promptVersion === selectedPromptVersion)
         record({
           mode,
           caseId: mode === "live" ? first.caseId : null,

@@ -1,0 +1,16 @@
+{
+  "model": "gemini-3.5-flash-lite",
+  "promptVersion": "itinerary-reselection-v1",
+  "inputSize": {
+    "characters": 6843,
+    "utf8Bytes": 6845
+  },
+  "elapsedMs": 1478,
+  "usage": {
+    "promptTokenCount": 1002,
+    "candidatesTokenCount": 429,
+    "totalTokenCount": 1431
+  },
+  "outcome": "success",
+  "httpStatus": 200
+}

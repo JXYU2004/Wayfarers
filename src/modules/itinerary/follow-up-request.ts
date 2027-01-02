@@ -1,16 +1,26 @@
 import { z } from "zod";
-import { itineraryChatResponseSchema, itineraryFollowUpInputSchema } from "./contract";
-import { followUpPrompt } from "./follow-up-prompt";
+import {
+  itineraryChatResponseSchema,
+  itineraryFollowUpInputSchema,
+  type ItineraryFollowUpInput,
+} from "./contract";
+import { followUpPrompt, FOLLOW_UP_PROMPT_VERSION } from "./follow-up-prompt";
+import { reselectionPrompt, RESELECTION_PROMPT_VERSION } from "./reselection-prompt";
 
-// This operation handles typed chat only. Reselection is evaluated separately in 3.2.4.
 export const itineraryChatInputSchema = itineraryFollowUpInputSchema.options[0];
 export type ItineraryChatInput = z.infer<typeof itineraryChatInputSchema>;
+export const itineraryReselectionInputSchema = itineraryFollowUpInputSchema.options[1];
+export type ItineraryReselectionInput = z.infer<typeof itineraryReselectionInputSchema>;
+export function getFollowUpPromptVersion(kind: ItineraryFollowUpInput["kind"]) {
+  return kind === "reselection" ? RESELECTION_PROMPT_VERSION : FOLLOW_UP_PROMPT_VERSION;
+}
 export const followUpResponseJsonSchema = z.toJSONSchema(itineraryChatResponseSchema);
 
-export function prepareFollowUpRequest(input: ItineraryChatInput) {
+export function prepareFollowUpRequest(input: ItineraryFollowUpInput) {
+  const validated = itineraryFollowUpInputSchema.parse(input);
   return {
-    instructions: followUpPrompt,
-    input: JSON.stringify(itineraryChatInputSchema.parse(input)),
+    instructions: validated.kind === "reselection" ? reselectionPrompt : followUpPrompt,
+    input: JSON.stringify(validated),
   };
 }
 

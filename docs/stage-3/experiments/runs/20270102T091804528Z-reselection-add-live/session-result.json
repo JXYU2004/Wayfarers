@@ -1,0 +1,56 @@
+{
+  "kind": "response",
+  "response": {
+    "reply": "I have updated the itinerary according to your newly selected places while keeping the schedule shifted to 4-5 April 2027 and preserving your vegetarian meals, rest breaks, and station-area accommodation.",
+    "itinerary": {
+      "days": [
+        {
+          "date": "2027-04-04",
+          "activities": {
+            "morning": [
+              "Start around 8:00 AM and explore the historic palace buildings and gardens at Nijo Castle, Kyoto."
+            ],
+            "afternoon": [
+              "Take a relaxed walk through Kyoto Botanical Gardens, allowing ample time for photography and regular rest breaks."
+            ],
+            "evening": []
+          },
+          "food": {
+            "breakfast": "Vegetarian breakfast near Kyoto Station.",
+            "lunch": "Explore Nishiki Market, Kyoto, at your own pace for a long lunch, confirming suitable vegetarian dishes and ingredients with vendors.",
+            "dinner": "Quiet vegetarian dinner near Kyoto Station.",
+            "others": []
+          },
+          "accommodations": [
+            "Hotel near Kyoto Station for convenient public transport access."
+          ],
+          "additional_remarks": [
+            "Confirm ticket availability, opening hours and realistic transfer times before visiting."
+          ]
+        },
+        {
+          "date": "2027-04-05",
+          "activities": {
+            "morning": [
+              "Leave time for a relaxed breakfast and packing."
+            ],
+            "afternoon": [
+              "Travel from Kyoto to Kansai International Airport with extra time allowed for check-in and transit."
+            ],
+            "evening": []
+          },
+          "food": {
+            "breakfast": "Have a vegetarian breakfast near your accommodation.",
+            "lunch": null,
+            "dinner": null,
+            "others": []
+          },
+          "accommodations": [],
+          "additional_remarks": [
+            "Confirm the airport route and departure requirements before travelling."
+          ]
+        }
+      ]
+    }
+  }
+}

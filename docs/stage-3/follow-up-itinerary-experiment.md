@@ -85,13 +85,15 @@ further messages make no calls. The experiment does not save a transcript.
 ## Context, provider and diagnostics
 
 [`generateItineraryFollowUp`](../../src/modules/itinerary/follow-up-server.ts)
-is a reusable server-only operation accepting the `chat` variant of the existing
-`itineraryFollowUpInputSchema`. It returns the existing
+is a reusable server-only operation accepting the `chat` and `reselection` variants
+of the existing `itineraryFollowUpInputSchema`. It returns the existing
 `itineraryChatResponseSchema` shape, `{ reply, itinerary }`. The runner handles
 terminal/file concerns; the operation handles input validation, request
 preparation, one Gemini attempt, response validation and safe diagnostics. Later
 Stage 3.8 callers must supply owned context and coordinate admission/persistence.
-Reselection is deliberately not implemented here; it belongs to Stage 3.2.4.
+The separate [Stage 3.2.4 reselection experiment](reselection-itinerary-experiment.md)
+adds structured place updates, three offline samples and an in-memory reselection
+operation. The default two chat examples and interactive chat controls are unchanged.
 
 The baseline sends the complete original form, selected places, current itinerary,
 all successful prior turns and the separate latest message on every call. Prior
@@ -143,7 +145,8 @@ calling the provider ready for integration, record authorised human observations
 for explanations, activity/date changes, ambiguous and unrelated questions, and
 infeasible requests. Review preservation of preferences and accepted changes,
 travel feasibility and factual uncertainty. Valid JSON alone is insufficient.
-Long-conversation and reselection evaluation continue in 3.2.4–3.2.5; resource
+Reselection live evaluation and long-conversation context evaluation continue in
+3.2.4–3.2.5 respectively; resource
 settings and final provider readiness remain 3.2.6–3.2.7 work.
 
 Verified on **2 January 2027**, against the implementation diff based on

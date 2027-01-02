@@ -1,0 +1,121 @@
+{
+  "status": "offline-validated-awaiting-live-authorisation",
+  "validatedAt": "2027-01-02T09:11:34.919Z",
+  "liveReselectionCalls": 0,
+  "sampleOutputsAreHandAuthored": true,
+  "sourceHashes": {
+    "src/modules/itinerary/contract.ts": "aa58dffd409f45d6d5ec42adb580a2ef5725534f7b66b3c2411c4f196509db8e",
+    "src/modules/itinerary/follow-up-prompt.ts": "746915c19deb4aef2953d8f1526e76301be1367c2f4e5e06bb5a840bf6477e68",
+    "src/modules/itinerary/reselection-prompt.ts": "2390c580a67d51ab47e49ddc6fff41e22ef61f0539a1a39db7d422f5f3fc2938",
+    "src/modules/itinerary/reselection-source.ts": "7888cdae5d89f192503495a1f2daaba998647519ccc842145d71ece45015ad5d",
+    "src/modules/itinerary/follow-up-request.ts": "108334b80ba933eb3b5ed775e037fe40aa4c6ec71550e5ec1307d020c4428f1a",
+    "src/modules/itinerary/follow-up-provider-contract.ts": "11d1d3b76f92b2633a0b1710103977c6e1ce2e8ca6f9a6e84463e6c72a541c83",
+    "src/modules/itinerary/follow-up-server.ts": "dd4390f533bd412ba702585af1c337d55e4e32e9f991a128a1d35aafa9caaaa9",
+    "src/modules/itinerary/follow-up-session.ts": "ec426dcab62d265505a7af6a8471917bd10b8076d67b151d6395e1983ec844ca",
+    "scripts/itinerary-follow-up-test.ts": "824d8e3fad0cd28cd4a6605b0dcdeceb0b5f591ba4e385c15d8afc1087fa868b",
+    "scripts/itinerary-reselection-fixture.ts": "4a1c81886dadb911cf42b4f2d76f42c4086558050fe844d6a66ce88eb4230efe"
+  },
+  "cases": [
+    {
+      "event": "itinerary-follow-up",
+      "promptVersion": "itinerary-reselection-v1",
+      "schemaVersion": "stage-3.1",
+      "mode": "offline",
+      "caseId": "reselection-add",
+      "model": null,
+      "outcome": "fixture-validated",
+      "inputSize": {
+        "characters": 7449,
+        "utf8Bytes": 7451
+      },
+      "usage": null,
+      "providerElapsedMs": null
+    },
+    {
+      "event": "itinerary-follow-up",
+      "promptVersion": "itinerary-reselection-v1",
+      "schemaVersion": "stage-3.1",
+      "mode": "offline",
+      "caseId": "reselection-remove",
+      "model": null,
+      "outcome": "fixture-validated",
+      "inputSize": {
+        "characters": 6843,
+        "utf8Bytes": 6845
+      },
+      "usage": null,
+      "providerElapsedMs": null
+    },
+    {
+      "event": "itinerary-follow-up",
+      "promptVersion": "itinerary-reselection-v1",
+      "schemaVersion": "stage-3.1",
+      "mode": "offline",
+      "caseId": "reselection-disjoint",
+      "model": null,
+      "outcome": "fixture-validated",
+      "inputSize": {
+        "characters": 6830,
+        "utf8Bytes": 6832
+      },
+      "usage": null,
+      "providerElapsedMs": null
+    }
+  ],
+  "baseRevision": "af6b44f842039cbb3f7a8d05dead107aafb22324",
+  "includesUncommittedImplementation": true,
+  "verification": {
+    "focused": {
+      "passed": true,
+      "files": 7,
+      "tests": 132,
+      "log": "wayfarers-69-focused.log (local temporary directory)"
+    },
+    "broader": {
+      "command": "npm run verify:deployment -- unit types lint build",
+      "unit": {
+        "passed": true,
+        "files": 42,
+        "tests": 909
+      },
+      "types": "passed",
+      "lint": "passed",
+      "build": "passed",
+      "log": "wayfarers-69-verification.log (local temporary directory)"
+    },
+    "testHashes": {
+      "tests/unit/itinerary-follow-up-provider.test.ts": "700afbfea0cacf0c030d25daa6f7422527671e540ced0826a3e8e5435253af10",
+      "tests/unit/itinerary-follow-up-transport.test.ts": "97a176093775d669be6fdcf603a4342e5fbe923381b527b689d8f1d7083f354e",
+      "tests/unit/itinerary-follow-up-session.test.ts": "8edd43ba2da2334a235a8feb3a230d245032c7e705239b5c9b57796ad40b3b96",
+      "tests/unit/itinerary-follow-up-runner.test.ts": "5ad9df9a411bdaaa28c10a66cbfa98871fb817ca88a83bcbc3d21961af1cdcdb",
+      "tests/unit/itinerary-reselection.test.ts": "e598884b7fa7bd1e0717660b284dacaa3e66c122eda542fae62c00b4b606c6c1",
+      "tests/unit/itinerary-reselection-runner.test.ts": "4b286ab33741c676e97d8a84e2cecd4222151af730b8b26c6fbe80455be6ce92",
+      "tests/unit/itinerary-contract.test.ts": "0827370e84d18edcbc3c40c39ce1ec687b6874b7ec1f3180dc5d2f2d93160260"
+    },
+    "notRepeated": [
+      "browser",
+      "authenticated-browser",
+      "database",
+      "native-database-concurrency",
+      "local-Supabase-integration"
+    ],
+    "reason": "Standalone experiment only; no UI, public API contracts, ownership, SQL, database locking, dependencies or shared test infrastructure changed.",
+    "fullStageRegression": false,
+    "formattingNote": "Prettier-only formatting of a test after successful checks; executable behavior is unchanged and test results are reused."
+  },
+  "sampleSnapshotHashes": {
+    "docs/stage-3/experiments/reselection/reselection-add.json": "453c16f478ae9fd0ab1c334d55b829aee865314e432a206906ab97fd516a8b3d",
+    "docs/stage-3/experiments/reselection/reselection-remove.json": "b2b8aad7d21ea14d44ca4518f8d1e5bc096b0905a20caeaafc939dc98e648172",
+    "docs/stage-3/experiments/reselection/reselection-disjoint.json": "95af73d0b3bc23ef783d1e5203fed0da91046f4fd6206b6010f448d16617e1c0"
+  },
+  "unchangedInitialAndChatPromptHashes": {
+    "src/modules/itinerary/contract.ts": "aa58dffd409f45d6d5ec42adb580a2ef5725534f7b66b3c2411c4f196509db8e",
+    "src/modules/itinerary/follow-up-prompt.ts": "746915c19deb4aef2953d8f1526e76301be1367c2f4e5e06bb5a840bf6477e68",
+    "src/modules/itinerary/prompt.ts": "1e8cd66f9c29691577d8cf16fdc961525705bff98baad509c6f26e755815b524",
+    "src/modules/itinerary/prompts/initial-v1.ts": "52759683f07ac2836a8a2256ef83e7e017c149284ed4d45a0fcc0a8934549846",
+    "src/modules/itinerary/prompts/initial-v2.ts": "c502a72be9c460387822e5c000db5f3717c420a9cc8efa31c4213eafa65ae5d7",
+    "src/modules/itinerary/prompts/initial-v3.ts": "dad3faf5665ebc21a0776efceeb9f81ba89a44139d9af298d1739ae95cf6b4e2",
+    "src/modules/itinerary/prompts/initial-v4.ts": "1a7b89e225aec2bd5dbbf67c5357ff42271fa6ae0f49d253c61327811bb89027",
+    "src/modules/itinerary/prompts/initial-v5.ts": "cb44938b7d0be6730eb49e735ecaa05a62f7494b23f208fff149723d7e82027a"
+  }
+}
