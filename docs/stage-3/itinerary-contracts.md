@@ -31,8 +31,19 @@ is no copied form definition or change to the existing recommendation contracts.
 
 - A selection must contain at least one place. An empty local UI selection can
   exist while editing; it cannot be submitted through the selection contract.
-- Use one itinerary per recommendation set. Reselection updates that itinerary
-  through a new saved version; there is no standalone regenerate-from-scratch action.
+- Keep at most one saved itinerary per verified user. This policy was clarified
+  on 2 January 2027 and supersedes the earlier one-itinerary-per-recommendation-set
+  wording. Previous itineraries are replaced, not retained as a trip history.
+- Reselecting places from the current itinerary's source recommendation set
+  updates that same itinerary through a new saved version, retaining its
+  conversation. There is no standalone regenerate-from-scratch action.
+- Generating from a different recommendation set creates a fresh itinerary with
+  its own identity, original input snapshot and conversation. Replace the prior
+  itinerary only after the new result is validated and successfully saved.
+  Generating recommendations or editing selections alone does not replace it.
+  Failed replacement preserves the previous itinerary and conversation.
+- Returning to a previously used source after its itinerary was replaced starts
+  a new replacement; it does not restore an older saved itinerary.
 - `versionNumber` and `selectionVersion` are positive integers. `versionNumber`
   identifies the itinerary version the user is working from; `selectionVersion`
   identifies the confirmed selection being applied.
@@ -44,6 +55,31 @@ is no copied form definition or change to the existing recommendation contracts.
 - The schema validates these fields' structure. Deduplication, one-itinerary
   enforcement, matching persisted versions and atomic saving belong to 3.3–3.8.
   A discussion reply does not advance the version; a successfully saved revision does.
+
+The existing AI input/output schemas remain suitable for the provider experiments.
+The current browser `initial` action does not yet identify the itinerary being
+replaced. Before storage/backend integration, extend the action contract with an
+explicit expected-current identity/version (including the no-current case) and
+define matching stale/unavailable outcomes. Admission and finalization must reject
+outdated replacements or writes to a superseded itinerary. UUID validation or a
+unique-owner constraint alone does not prevent a late result replacing newer work.
+This documentation amendment does not implement that runtime contract or database
+enforcement; the follow-through belongs to the 3.1 contract amendment and 3.4–3.5.
+
+## JSON portability contract: planned amendment
+
+Implement itinerary-page export/import in Stage 3.6.3, with a versioned JSON file
+contract agreed before its storage/UI integration. Define whether the file carries
+only the current plan or also original requirements and selected-place context
+needed for later chat; do not silently promise restoration of conversation.
+Keep the file envelope separate from the provider's `itinerarySchema`.
+
+Imported file contents, owner IDs and source references do not establish access.
+An accepted import belongs to the verified current user and replaces that user's
+one saved itinerary through a validated, atomic operation. Invalid files or failed
+saves preserve the current itinerary. Export/import itself makes no model call
+and does not change the Stage 1 form or recommendation sets. The versioned file
+schema and import browser action are not implemented by the current contracts.
 
 ## Itinerary format
 
@@ -108,6 +144,8 @@ returns the action to follow and nullable itinerary/version metadata.
 | Move an activity                    | Return a reply and complete revised itinerary, then save the next version of the same itinerary.                                          |
 | Change dates                        | Accept valid new dates/day ordering; preserve the original saved form.                                                                    |
 | Reselect places                     | Submit `reselection` with the current `versionNumber` and new selection version; retain the previous successful plan if the update fails. |
+| Generate from another source set    | Validate and save a fresh itinerary, replacing the user's previous itinerary and its conversation only on success; retain no separate old trip. |
+| Return to a superseded source set   | Generate a fresh replacement using that set's original form; do not restore its old itinerary. |
 | Duplicate delivery                  | Reuse the same action's work/result. UUID validation alone does not enforce idempotence.                                                  |
 | Outdated version                    | Return `stale-version`; do not overwrite a newer accepted plan.                                                                           |
 | Selected places cannot feasibly fit | Accept an otherwise valid itinerary with those places omitted; selected-place inclusion is a prompt rule, not an output-validation gate.  |
