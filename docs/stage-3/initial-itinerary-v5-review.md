@@ -119,6 +119,13 @@ unchanged, and the prior passing checks were initially reused after source/test
 hash validation. Remote #68 work discovered before push is integrated and checked
 separately; it does not alter the saved request or historical run evidence.
 
+The [combined branch verification](experiments/reviews/initial-prompts-release-checks.json)
+records the update with remote #68 commit `75eb562`: all 880 unit tests in 40
+files, types, lint and production build passed. The four initial v5 fixtures and
+two follow-up examples also passed offline. Only the documentation index needed
+a conflict resolution, retaining both guides; neither experiment's executable
+code was changed during integration.
+
 Remaining caveats: the additional Nishiki Market opening/access check and explicit
 vendor-ingredient confirmation present in v4 are absent. Meals remain generic,
 and the lunch area is less explicit. Travel facts, access and route/walking
