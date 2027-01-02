@@ -49,6 +49,8 @@ The [itinerary page UI](stage-3/itinerary-page-ui.md) documents the sample-only
 `/itinerary/preview` route, component inputs, responsive layout and #79 verification.
 The [itinerary UI states](stage-3/itinerary-ui-states.md) cover the controlled
 `/itinerary/preview/states` examples, callbacks and remaining live integration work.
+The [initial itinerary experiment](stage-3/initial-itinerary-experiment.md) describes
+the offline runner, baseline prompt/provider and recorded authorised live baseline.
 
 ## Database
 
