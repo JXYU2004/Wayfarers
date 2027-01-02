@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import baseline from "../../docs/stage-3/experiments/initial-baseline.json" with { type: "json" };
-import { runItineraryTest } from "../../scripts/itinerary-test";
+import { runItineraryTest, itineraryExperimentCases } from "../../scripts/itinerary-test";
 import { prepareItineraryFixture } from "../../scripts/itinerary-fixture";
-import { INITIAL_ITINERARY_PROMPT_VERSION } from "@/modules/itinerary/prompt";
+import {
+  INITIAL_ITINERARY_PROMPT_VERSION,
+  getInitialItineraryPrompt,
+} from "@/modules/itinerary/prompt";
 import { ItineraryGenerationError } from "@/modules/itinerary/provider-contract";
 import {
   measureInitialItineraryRequest,
@@ -91,6 +94,14 @@ it.each([
   ["--unknown-secret-argument"],
   ["--case"],
   ["unexpected-secret-positional"],
+  ["--prompt", "../../.env.local", "--live"],
+  ["--prompt", "unknown-secret-argument"],
+  ["--all", "--live"],
+  ["--all", "--case", "baseline"],
+  ["--all", "--prompt", "v2", "--live"],
+  ["--all", "--prompt", "v3", "--live"],
+  ["--all", "--prompt", "v4", "--live"],
+  ["--all", "--prompt", "v5", "--live"],
 ])(
   "rejects unsupported arguments without echoing them or reading credentials (%#)",
   async (...args) => {
@@ -143,7 +154,10 @@ it("runs one case only after explicit live opt-in, preserving the complete origi
   });
   expect(await runItineraryTest(["--case", "baseline", "--live"], options)).toBe(0);
   expect(loadEnvironment).toHaveBeenCalledTimes(1);
-  expect(generate).toHaveBeenCalledExactlyOnceWith(input, { onDiagnostics: expect.any(Function) });
+  expect(generate).toHaveBeenCalledExactlyOnceWith(input, {
+    prompt: "v1",
+    onDiagnostics: expect.any(Function),
+  });
   expect(JSON.parse(stdout.mock.calls[0][0])).toEqual(output);
   expect(events()).toEqual([
     expect.objectContaining({
@@ -221,4 +235,107 @@ it("imports the provider only for a validated explicit live path, using a mocked
   expect(loadEnvironment).toHaveBeenCalledOnce();
   expect(JSON.parse(stdout.mock.calls[0][0])).toEqual(output);
   expect(fetch).not.toHaveBeenCalled();
+});
+
+it.each(["v1", "v2", "v3", "v4", "v5"] as const)(
+  "validates all four cases with %s offline, with one safe record per case",
+  async (prompt) => {
+    expect(
+      await runItineraryTest(["--all", "--prompt", prompt], { ...options, generate: undefined }),
+    ).toBe(0);
+    expect(events().map((event) => event.caseId)).toEqual(Object.keys(itineraryExperimentCases));
+    for (const event of events())
+      expect(event).toMatchObject({
+        mode: "offline",
+        model: null,
+        promptVersion: getInitialItineraryPrompt(prompt).version,
+        outcome: "fixture-validated",
+        usage: null,
+        providerElapsedMs: null,
+      });
+    expect(provider.generate).not.toHaveBeenCalled();
+    expect(loadEnvironment).not.toHaveBeenCalled();
+    expect(stdout).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+  },
+);
+
+it.each(["v2", "v3", "v4", "v5"] as const)(
+  "passes %s through the mocked live path and labels its diagnostics accurately",
+  async (prompt) => {
+    generate.mockImplementation(async (value, callbacks) => {
+      expect(callbacks.prompt).toBe(prompt);
+      callbacks.onDiagnostics({
+        ...diagnostics(),
+        promptVersion: getInitialItineraryPrompt(prompt).version,
+        inputSize: measureInitialItineraryRequest(prepareInitialItineraryRequest(value, prompt)),
+      });
+      return output;
+    });
+    expect(
+      await runItineraryTest(["--case", "baseline", "--prompt", prompt, "--live"], options),
+    ).toBe(0);
+    expect(generate).toHaveBeenCalledOnce();
+    expect(generate.mock.calls[0][0]).toEqual(input);
+    expect(events()[0]).toMatchObject({
+      caseId: "baseline",
+      promptVersion: getInitialItineraryPrompt(prompt).version,
+      providerElapsedMs: 12,
+      usage: { totalTokenCount: 123 },
+      outcome: "success",
+    });
+    expect(events()[0].inputSize).toEqual(
+      measureInitialItineraryRequest(prepareInitialItineraryRequest(input, prompt)),
+    );
+    expect(fetch).not.toHaveBeenCalled();
+  },
+);
+
+it.each([
+  ["v2", "v1"],
+  ["v3", "v2"],
+  ["v4", "v3"],
+  ["v5", "v4"],
+] as const)(
+  "does not attach %s experiment usage from a stale %s diagnostic",
+  async (prompt, stale) => {
+    generate.mockImplementation(async (_, callbacks) => {
+      callbacks.onDiagnostics({
+        ...diagnostics(),
+        promptVersion: getInitialItineraryPrompt(stale).version,
+        inputSize: measureInitialItineraryRequest(prepareInitialItineraryRequest(input, stale)),
+      });
+      return output;
+    });
+    expect(await runItineraryTest(["--prompt", prompt, "--live"], options)).toBe(0);
+    expect(events()[0]).toMatchObject({
+      promptVersion: getInitialItineraryPrompt(prompt).version,
+      providerElapsedMs: null,
+      usage: null,
+      outcome: "success",
+    });
+    expect(fetch).not.toHaveBeenCalled();
+  },
+);
+
+it("stops an offline batch at the failing case without loading credentials", async () => {
+  let reads = 0;
+  expect(
+    await runItineraryTest(["--all", "--prompt", "v2"], {
+      ...options,
+      readFixture: async () => {
+        reads++;
+        if (reads === 2) throw new Error("private fixture-read error");
+        return JSON.stringify(baseline);
+      },
+    }),
+  ).toBe(1);
+  expect(events().map((event) => [event.caseId, event.outcome])).toEqual([
+    ["baseline", "fixture-validated"],
+    ["relaxed-access", "invalid-fixture"],
+  ]);
+  expect(reads).toBe(2);
+  expect(generate).not.toHaveBeenCalled();
+  expect(loadEnvironment).not.toHaveBeenCalled();
+  expect(stderr.mock.calls.flat().join("")).not.toContain("private fixture-read error");
 });

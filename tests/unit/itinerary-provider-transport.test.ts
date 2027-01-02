@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import baseline from "../../docs/stage-3/experiments/initial-baseline.json" with { type: "json" };
 import { prepareItineraryFixture } from "../../scripts/itinerary-fixture";
 import { generateInitialItinerary } from "@/modules/itinerary/server";
+import { getInitialItineraryPrompt } from "@/modules/itinerary/prompt";
 import {
   prepareInitialItineraryRequest,
   initialItineraryResponseJsonSchema,
@@ -60,6 +61,28 @@ it("sends exactly one supported v1beta itinerary request through the installed S
   });
   expect(JSON.stringify(onDiagnostics.mock.calls)).not.toContain(fakeKey);
 });
+
+it.each(["v2", "v3", "v4", "v5"] as const)(
+  "sends %s through the actual SDK transport with one attempt and the correct version",
+  async (prompt) => {
+    const onDiagnostics = vi.fn();
+    expect(await generateInitialItinerary(input, { prompt, onDiagnostics })).toEqual(output);
+    expect(transport).toHaveBeenCalledTimes(1);
+    const body = JSON.parse(transport.mock.calls[0][1].body);
+    expect(body.systemInstruction.parts[0].text).toBe(
+      getInitialItineraryPrompt(prompt).instructions,
+    );
+    expect(body.generationConfig).toMatchObject({
+      maxOutputTokens: 8192,
+      responseJsonSchema: initialItineraryResponseJsonSchema,
+    });
+    expect(body.generationConfig).not.toHaveProperty("candidateCount");
+    expect(onDiagnostics.mock.calls[0][0]).toMatchObject({
+      promptVersion: getInitialItineraryPrompt(prompt).version,
+      outcome: "success",
+    });
+  },
+);
 
 it.each([
   [400, "API_KEY_INVALID", "authentication"],

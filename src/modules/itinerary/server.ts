@@ -15,7 +15,13 @@ import {
   type Itinerary,
   type ItineraryGenerationInput,
 } from "./contract";
-import { INITIAL_ITINERARY_PROMPT_VERSION } from "./prompt";
+import {
+  INITIAL_ITINERARY_PROMPT_VERSION,
+  initialItineraryPrompts,
+  getInitialItineraryPrompt,
+  type InitialItineraryPromptId,
+  type InitialItineraryPromptVersion,
+} from "./prompt";
 import {
   INITIAL_ITINERARY_PROVIDER_SETTINGS as settings,
   ItineraryGenerationError,
@@ -82,7 +88,10 @@ function safeError(error: unknown) {
 /** One explicit provider attempt. The caller owns admission, persistence and retries. */
 export async function generateInitialItinerary(
   input: ItineraryGenerationInput,
-  options: { onDiagnostics?: (diagnostics: ItineraryProviderDiagnostics) => void } = {},
+  options: {
+    prompt?: InitialItineraryPromptId;
+    onDiagnostics?: (diagnostics: ItineraryProviderDiagnostics) => void;
+  } = {},
 ): Promise<Itinerary> {
   const started = performance.now();
   const apiKey = process.env.GEMINI_API_KEY?.trim();
@@ -92,12 +101,17 @@ export async function generateInitialItinerary(
   let usage: ItineraryUsage | null = null;
   let httpStatus: number | null = null;
   let outcome: ItineraryProviderDiagnostics["outcome"] = "success";
+  let promptVersion: InitialItineraryPromptVersion = INITIAL_ITINERARY_PROMPT_VERSION;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const controller = new AbortController();
   try {
+    const prompt = options.prompt ?? "v1";
+    if (!Object.hasOwn(initialItineraryPrompts, prompt))
+      throw new ItineraryGenerationError("invalid-input");
+    promptVersion = getInitialItineraryPrompt(prompt).version;
     const validated = itineraryGenerationInputSchema.safeParse(input);
     if (!validated.success) throw new ItineraryGenerationError("invalid-input");
-    const request = prepareInitialItineraryRequest(validated.data);
+    const request = prepareInitialItineraryRequest(validated.data, prompt);
     inputSize = measureInitialItineraryRequest(request);
     if (!apiKey) throw new ItineraryGenerationError("missing-api-key");
     if (!rawModel) throw new ItineraryGenerationError("missing-model");
@@ -165,7 +179,7 @@ export async function generateInitialItinerary(
     clearTimeout(timer);
     const diagnostics: ItineraryProviderDiagnostics = {
       model,
-      promptVersion: INITIAL_ITINERARY_PROMPT_VERSION,
+      promptVersion,
       inputSize,
       elapsedMs: Math.max(0, Math.round(performance.now() - started)),
       usage,

@@ -1,0 +1,51 @@
+{
+  "days": [
+    {
+      "date": "2027-04-03",
+      "activities": {
+        "morning": [
+          "Begin with an early, unhurried start from Kyoto Station to explore Nijo Castle, enjoying the historic palace buildings and gardens.",
+          "Include regular rest breaks while touring the grounds."
+        ],
+        "afternoon": [
+          "Visit Nishiki Market to explore the food stalls at an unhurried pace.",
+          "Incorporate planned rest breaks during the afternoon."
+        ],
+        "evening": [
+          "Stroll through the surrounding neighbourhood near Kyoto Station to relax and observe the evening atmosphere."
+        ]
+      },
+      "food": {
+        "breakfast": "Enjoy a vegetarian breakfast at a hotel near Kyoto Station.",
+        "lunch": "Reserve a long, unhurried vegetarian lunch near Nishiki Market.",
+        "dinner": "Dine on vegetarian local specialities around Kyoto Station.",
+        "others": []
+      },
+      "accommodations": [
+        "Midrange hotel near Kyoto Station offering convenient access to public transport."
+      ],
+      "additional_remarks": [
+        "Please confirm opening hours and access details for Nijo Castle and Nishiki Market before visiting.",
+        "Ensure all food selections are vegetarian by checking ingredients with vendors."
+      ]
+    },
+    {
+      "date": "2027-04-04",
+      "activities": {
+        "morning": [],
+        "afternoon": [],
+        "evening": []
+      },
+      "food": {
+        "breakfast": "Vegetarian breakfast at the hotel.",
+        "lunch": null,
+        "dinner": null,
+        "others": []
+      },
+      "accommodations": [],
+      "additional_remarks": [
+        "Allow a generous extra buffer for travel to Kansai International Airport, and confirm the exact travel window and train schedule before departure."
+      ]
+    }
+  ]
+}

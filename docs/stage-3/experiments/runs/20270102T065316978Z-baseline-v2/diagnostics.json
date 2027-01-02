@@ -1,0 +1,28 @@
+{
+  "event": "itinerary-experiment",
+  "caseId": "baseline",
+  "mode": "live",
+  "model": "gemini-3.5-flash-lite",
+  "promptVersion": "initial-itinerary-v2",
+  "schemaVersion": "stage-3.1",
+  "inputSize": {
+    "characters": 6977,
+    "utf8Bytes": 6977
+  },
+  "elapsedMs": 2445,
+  "providerElapsedMs": 2023,
+  "usage": {
+    "promptTokenCount": 1053,
+    "candidatesTokenCount": 445,
+    "totalTokenCount": 1498
+  },
+  "httpStatus": 200,
+  "outcome": "success",
+  "settings": {
+    "apiVersion": "v1beta",
+    "timeoutMs": 60000,
+    "maxOutputTokens": 8192,
+    "attempts": 1,
+    "automaticContinuation": false
+  }
+}

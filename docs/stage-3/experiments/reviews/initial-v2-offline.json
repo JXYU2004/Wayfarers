@@ -1,0 +1,219 @@
+{
+  "baseRevision": "1e01943629a803713f3523783cba95e3c52bd877",
+  "includesUncommittedImplementation": true,
+  "validatedAt": "2027-01-02T06:49:40.271Z",
+  "status": "offline-validated-awaiting-live-authorisation",
+  "candidatePromptVersion": "initial-itinerary-v2",
+  "defaultPromptVersion": "initial-itinerary-v1",
+  "archivedV1SourceSha256": "52759683f07ac2836a8a2256ef83e7e017c149284ed4d45a0fcc0a8934549846",
+  "matchesOriginalV1Source": true,
+  "sourceHashes": {
+    "src/modules/itinerary/prompt.ts": "daad3474bbdc8068fd6d366a86cec2ce29ea70ebd68a95fb6720e6d4dfb216c6",
+    "src/modules/itinerary/prompts/initial-v1.ts": "52759683f07ac2836a8a2256ef83e7e017c149284ed4d45a0fcc0a8934549846",
+    "src/modules/itinerary/prompts/initial-v2.ts": "c502a72be9c460387822e5c000db5f3717c420a9cc8efa31c4213eafa65ae5d7",
+    "src/modules/itinerary/request.ts": "98cf88b4b9d31c3baa600abe57a5275b0755354c23a6d016d5726da446606595",
+    "src/modules/itinerary/provider-contract.ts": "84e38b239d97aa50cd28a2d13cc3450e85a2f676feab976a65ae52c9394dff5e",
+    "src/modules/itinerary/server.ts": "919f7a5586d22f70fb51f8306e8e10916547b27fc1d412d535a4b7637193a480",
+    "scripts/itinerary-test.ts": "232e1d428b1308a9b979e1cf0590ff4a38eaf1d29385b29a79c67704411c2a1d",
+    "scripts/itinerary-fixture.ts": "7723f2bd98511c562b64800c83890d920ef6666bff77b2f949af8c9199bde7eb",
+    "docs/stage-3/experiments/initial-baseline.json": "d2ec74583b20a3c42090c1642cb608c30ee2caefa731cdd62d327d5cfe92fdfe",
+    "docs/stage-3/experiments/initial-relaxed-access.json": "eb030c3d1426f7de85c4124cfc55833a5317400993a362195d2eea78d2a40614",
+    "docs/stage-3/experiments/initial-dispersed-selection.json": "46dbf7b0c2ba9cdbc5e6ea3f1912d25361bd4262b4882bb240596e260c7969a9",
+    "docs/stage-3/experiments/initial-sparse-repeated-names.json": "9d7493e004cee92e8dbd9737d418cd6b116b5e30483ecf8fe6e87e2cd286622f"
+  },
+  "liveV2Calls": 0,
+  "records": [
+    {
+      "event": "itinerary-experiment",
+      "caseId": "baseline",
+      "mode": "offline",
+      "model": null,
+      "promptVersion": "initial-itinerary-v1",
+      "schemaVersion": "stage-3.1",
+      "inputSize": {
+        "characters": 5549,
+        "utf8Bytes": 5549
+      },
+      "elapsedMs": 35,
+      "providerElapsedMs": null,
+      "usage": null,
+      "httpStatus": null,
+      "outcome": "fixture-validated",
+      "settings": {
+        "apiVersion": "v1beta",
+        "timeoutMs": 60000,
+        "maxOutputTokens": 8192,
+        "attempts": 1,
+        "automaticContinuation": false
+      }
+    },
+    {
+      "event": "itinerary-experiment",
+      "caseId": "relaxed-access",
+      "mode": "offline",
+      "model": null,
+      "promptVersion": "initial-itinerary-v1",
+      "schemaVersion": "stage-3.1",
+      "inputSize": {
+        "characters": 5719,
+        "utf8Bytes": 5719
+      },
+      "elapsedMs": 2,
+      "providerElapsedMs": null,
+      "usage": null,
+      "httpStatus": null,
+      "outcome": "fixture-validated",
+      "settings": {
+        "apiVersion": "v1beta",
+        "timeoutMs": 60000,
+        "maxOutputTokens": 8192,
+        "attempts": 1,
+        "automaticContinuation": false
+      }
+    },
+    {
+      "event": "itinerary-experiment",
+      "caseId": "dispersed-selection",
+      "mode": "offline",
+      "model": null,
+      "promptVersion": "initial-itinerary-v1",
+      "schemaVersion": "stage-3.1",
+      "inputSize": {
+        "characters": 6948,
+        "utf8Bytes": 6948
+      },
+      "elapsedMs": 2,
+      "providerElapsedMs": null,
+      "usage": null,
+      "httpStatus": null,
+      "outcome": "fixture-validated",
+      "settings": {
+        "apiVersion": "v1beta",
+        "timeoutMs": 60000,
+        "maxOutputTokens": 8192,
+        "attempts": 1,
+        "automaticContinuation": false
+      }
+    },
+    {
+      "event": "itinerary-experiment",
+      "caseId": "sparse-repeated-names",
+      "mode": "offline",
+      "model": null,
+      "promptVersion": "initial-itinerary-v1",
+      "schemaVersion": "stage-3.1",
+      "inputSize": {
+        "characters": 5707,
+        "utf8Bytes": 5707
+      },
+      "elapsedMs": 2,
+      "providerElapsedMs": null,
+      "usage": null,
+      "httpStatus": null,
+      "outcome": "fixture-validated",
+      "settings": {
+        "apiVersion": "v1beta",
+        "timeoutMs": 60000,
+        "maxOutputTokens": 8192,
+        "attempts": 1,
+        "automaticContinuation": false
+      }
+    },
+    {
+      "event": "itinerary-experiment",
+      "caseId": "baseline",
+      "mode": "offline",
+      "model": null,
+      "promptVersion": "initial-itinerary-v2",
+      "schemaVersion": "stage-3.1",
+      "inputSize": {
+        "characters": 6977,
+        "utf8Bytes": 6977
+      },
+      "elapsedMs": 37,
+      "providerElapsedMs": null,
+      "usage": null,
+      "httpStatus": null,
+      "outcome": "fixture-validated",
+      "settings": {
+        "apiVersion": "v1beta",
+        "timeoutMs": 60000,
+        "maxOutputTokens": 8192,
+        "attempts": 1,
+        "automaticContinuation": false
+      }
+    },
+    {
+      "event": "itinerary-experiment",
+      "caseId": "relaxed-access",
+      "mode": "offline",
+      "model": null,
+      "promptVersion": "initial-itinerary-v2",
+      "schemaVersion": "stage-3.1",
+      "inputSize": {
+        "characters": 7147,
+        "utf8Bytes": 7147
+      },
+      "elapsedMs": 3,
+      "providerElapsedMs": null,
+      "usage": null,
+      "httpStatus": null,
+      "outcome": "fixture-validated",
+      "settings": {
+        "apiVersion": "v1beta",
+        "timeoutMs": 60000,
+        "maxOutputTokens": 8192,
+        "attempts": 1,
+        "automaticContinuation": false
+      }
+    },
+    {
+      "event": "itinerary-experiment",
+      "caseId": "dispersed-selection",
+      "mode": "offline",
+      "model": null,
+      "promptVersion": "initial-itinerary-v2",
+      "schemaVersion": "stage-3.1",
+      "inputSize": {
+        "characters": 8376,
+        "utf8Bytes": 8376
+      },
+      "elapsedMs": 3,
+      "providerElapsedMs": null,
+      "usage": null,
+      "httpStatus": null,
+      "outcome": "fixture-validated",
+      "settings": {
+        "apiVersion": "v1beta",
+        "timeoutMs": 60000,
+        "maxOutputTokens": 8192,
+        "attempts": 1,
+        "automaticContinuation": false
+      }
+    },
+    {
+      "event": "itinerary-experiment",
+      "caseId": "sparse-repeated-names",
+      "mode": "offline",
+      "model": null,
+      "promptVersion": "initial-itinerary-v2",
+      "schemaVersion": "stage-3.1",
+      "inputSize": {
+        "characters": 7135,
+        "utf8Bytes": 7135
+      },
+      "elapsedMs": 2,
+      "providerElapsedMs": null,
+      "usage": null,
+      "httpStatus": null,
+      "outcome": "fixture-validated",
+      "settings": {
+        "apiVersion": "v1beta",
+        "timeoutMs": 60000,
+        "maxOutputTokens": 8192,
+        "attempts": 1,
+        "automaticContinuation": false
+      }
+    }
+  ]
+}

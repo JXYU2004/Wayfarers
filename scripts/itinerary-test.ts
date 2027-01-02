@@ -4,7 +4,13 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { itinerarySchema } from "../src/modules/itinerary/contract";
-import { INITIAL_ITINERARY_PROMPT_VERSION } from "../src/modules/itinerary/prompt";
+import {
+  INITIAL_ITINERARY_PROMPT_VERSION,
+  getInitialItineraryPrompt,
+  initialItineraryPrompts,
+  type InitialItineraryPromptId,
+  type InitialItineraryPromptVersion,
+} from "../src/modules/itinerary/prompt";
 import {
   INITIAL_ITINERARY_PROVIDER_SETTINGS,
   ItineraryGenerationError,
@@ -20,8 +26,13 @@ import type { generateInitialItinerary } from "../src/modules/itinerary/server";
 import { prepareItineraryFixture } from "./itinerary-fixture";
 
 const repositoryRoot = fileURLToPath(new URL("../", import.meta.url));
-const fixtures = { baseline: "docs/stage-3/experiments/initial-baseline.json" } as const;
-type CaseName = keyof typeof fixtures;
+export const itineraryExperimentCases = {
+  baseline: "docs/stage-3/experiments/initial-baseline.json",
+  "relaxed-access": "docs/stage-3/experiments/initial-relaxed-access.json",
+  "dispersed-selection": "docs/stage-3/experiments/initial-dispersed-selection.json",
+  "sparse-repeated-names": "docs/stage-3/experiments/initial-sparse-repeated-names.json",
+} as const;
+type CaseName = keyof typeof itineraryExperimentCases;
 type RunnerFailure = "invalid-arguments" | "invalid-fixture" | "environment";
 class RunnerError extends Error {
   constructor(readonly code: RunnerFailure) {
@@ -34,9 +45,14 @@ const help = `Wayfarers initial-itinerary experiment
 Usage:
   npm run --silent itinerary:test
   npm run --silent itinerary:test -- --case baseline
-  npm run --silent itinerary:test -- --case baseline --live
+  npm run --silent itinerary:test -- --case baseline --prompt v5
+  npm run --silent itinerary:test -- --all --prompt v5
+  npm run --silent itinerary:test -- --case baseline --prompt v5 --live
 
-Default: validate the baseline input, prepared request and output fixture offline.
+Cases: baseline, relaxed-access, dispersed-selection, sparse-repeated-names
+Prompts: v1 (preserved default), v2/v3/v4 (preserved candidates), v5 (unreviewed candidate)
+Default: validate baseline input, the v1 request and the output fixture offline.
+--all validates all four cases offline; combining --all with --live is rejected.
 Offline mode does not load .env.local, construct a Gemini client or make requests.
 --live makes one real Gemini generation request; use only after explicit authorisation.
 Live mode loads root .env.local and uses GEMINI_API_KEY and GEMINI_MODEL.
@@ -82,6 +98,8 @@ export async function runItineraryTest(
   let provider: ItineraryProviderDiagnostics | null = null;
   let outcome: string = "invalid-arguments";
   let experiment = true;
+  let prompt: InitialItineraryPromptId = "v1";
+  let promptVersion: InitialItineraryPromptVersion = INITIAL_ITINERARY_PROMPT_VERSION;
   try {
     let values;
     try {
@@ -89,6 +107,8 @@ export async function runItineraryTest(
         args,
         options: {
           case: { type: "string" },
+          prompt: { type: "string" },
+          all: { type: "boolean" },
           live: { type: "boolean" },
           help: { type: "boolean" },
         },
@@ -104,16 +124,33 @@ export async function runItineraryTest(
       return 0;
     }
     mode = values.live ? "live" : "offline";
+    const requestedPrompt = values.prompt ?? "v1";
+    if (!Object.hasOwn(initialItineraryPrompts, requestedPrompt))
+      throw new RunnerError("invalid-arguments");
+    prompt = requestedPrompt as InitialItineraryPromptId;
+    promptVersion = getInitialItineraryPrompt(prompt).version;
+    if (values.all) {
+      if (values.live || values.case !== undefined) throw new RunnerError("invalid-arguments");
+      experiment = false;
+      // Reuse the bounded single-case path; no live flag can reach these calls.
+      for (const name of Object.keys(itineraryExperimentCases)) {
+        const result = await runItineraryTest(["--case", name, "--prompt", prompt], options);
+        if (result !== 0) return result;
+      }
+      return 0;
+    }
     const name = values.case ?? "baseline";
-    if (!Object.hasOwn(fixtures, name)) throw new RunnerError("invalid-arguments");
+    if (!Object.hasOwn(itineraryExperimentCases, name)) throw new RunnerError("invalid-arguments");
     caseId = name as CaseName;
     let prepared: ReturnType<typeof prepareItineraryFixture>;
     try {
       const text = await (options.readFixture ?? ((file) => readFile(file, "utf8")))(
-        resolve(repositoryRoot, fixtures[caseId]),
+        resolve(repositoryRoot, itineraryExperimentCases[caseId]),
       );
       prepared = prepareItineraryFixture(JSON.parse(text));
-      inputSize = measureInitialItineraryRequest(prepareInitialItineraryRequest(prepared.input));
+      inputSize = measureInitialItineraryRequest(
+        prepareInitialItineraryRequest(prepared.input, prompt),
+      );
     } catch {
       throw new RunnerError("invalid-fixture");
     }
@@ -132,9 +169,10 @@ export async function runItineraryTest(
       options.generate ??
       (await import("../src/modules/itinerary/server")).generateInitialItinerary;
     const output = await generate(prepared.input, {
+      prompt,
       onDiagnostics: (diagnostics) => {
         const parsed = itineraryProviderDiagnosticsSchema.safeParse(diagnostics);
-        if (parsed.success) provider = parsed.data;
+        if (parsed.success && parsed.data.promptVersion === promptVersion) provider = parsed.data;
       },
     });
     const validated = itinerarySchema.safeParse(output);
@@ -165,7 +203,7 @@ export async function runItineraryTest(
           caseId,
           mode,
           model,
-          promptVersion: INITIAL_ITINERARY_PROMPT_VERSION,
+          promptVersion,
           schemaVersion: "stage-3.1",
           inputSize,
           elapsedMs: Math.max(0, Math.round(performance.now() - started)),

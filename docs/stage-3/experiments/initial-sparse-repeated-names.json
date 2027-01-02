@@ -1,0 +1,199 @@
+{
+  "source": {
+    "recommendationId": "44444444-4444-4444-8444-444444444444",
+    "recommendationForm": {
+      "version": 1,
+      "answers": {
+        "tripName": "Sparse Tokyo and Kyoto museum sample",
+        "destinations": ["Japan"],
+        "departureDate": "2027-05-01",
+        "returnDate": "2027-05-06",
+        "travellers": 1,
+        "companions": "solo",
+        "startingLocation": "Tokyo Station, Japan",
+        "endingLocation": "Kyoto Station, Japan",
+        "transport": "public",
+        "interests": {
+          "nature": 8,
+          "adventure": 2,
+          "culture": 10,
+          "food": 9,
+          "shopping": 5,
+          "photography": 7,
+          "relaxation": 6,
+          "hiddenGems": 9
+        },
+        "topInterests": ["culture", "food", "nature"],
+        "pace": "balanced",
+        "adventureLevel": "easy",
+        "touristPreference": "mixture",
+        "dailySchedule": "flexible",
+        "freeTime": "some",
+        "styleNotes": "Allow time for food and nature alongside the museums, with some unplanned blocks. Avoid unnecessary repeat visits.",
+        "budget": "midrange",
+        "accommodation": "hotels",
+        "dailyTravelTime": "flexible",
+        "walking": "moderate",
+        "visitedPlaces": "First visits to Tokyo and Kyoto.",
+        "avoidActivities": "Strenuous hikes and forced shopping stops.",
+        "additionalInstructions": "Prefer vegetarian meals and sensible geographic grouping. The two selected occurrences have the same short display name but describe different museums; use their city and description."
+      }
+    },
+    "recommendations": {
+      "categories": {
+        "nature_and_scenery": [],
+        "food_and_drinks": [],
+        "culture_and_heritage": [
+          {
+            "place_name": "National Museum",
+            "tags": ["Tokyo", "museum"],
+            "description": "Tokyo National Museum in Tokyo; this source occurrence is distinct from the Kyoto museum.",
+            "personalised_reason": "A cultural anchor during the Tokyo part of the journey."
+          },
+          {
+            "place_name": "National Museum",
+            "tags": ["Kyoto", "museum"],
+            "description": "Kyoto National Museum in Kyoto; this source occurrence is distinct from the Tokyo museum.",
+            "personalised_reason": "A cultural anchor during the Kyoto part of the journey."
+          }
+        ],
+        "attractions_and_sightseeing": [],
+        "adventure_and_activities": [],
+        "shopping_and_entertainment": [],
+        "relaxation_and_leisure": [],
+        "hidden_gems_and_local_experiences": []
+      }
+    }
+  },
+  "selection": {
+    "recommendationId": "44444444-4444-4444-8444-444444444444",
+    "selectedPlaces": [
+      {
+        "category": "culture_and_heritage",
+        "index": 0
+      },
+      {
+        "category": "culture_and_heritage",
+        "index": 1
+      }
+    ]
+  },
+  "output": {
+    "days": [
+      {
+        "date": "2027-05-01",
+        "activities": {
+          "morning": ["Orient yourself around the Tokyo base at a flexible pace."],
+          "afternoon": ["Take a gentle walk in the Ueno area if arrival arrangements allow."],
+          "evening": []
+        },
+        "food": {
+          "breakfast": null,
+          "lunch": null,
+          "dinner": "Find a suitable vegetarian dinner near the Tokyo base.",
+          "others": []
+        },
+        "accommodations": ["Consider a Tokyo hotel with convenient onward transport."],
+        "additional_remarks": [
+          "Arrival time and hotel access are not supplied; keep the first-day plan flexible."
+        ]
+      },
+      {
+        "date": "2027-05-02",
+        "activities": {
+          "morning": ["Visit Tokyo National Museum, using the Tokyo source occurrence."],
+          "afternoon": [],
+          "evening": []
+        },
+        "food": {
+          "breakfast": null,
+          "lunch": "Choose a vegetarian lunch near the museum area.",
+          "dinner": null,
+          "others": []
+        },
+        "accommodations": ["Remain at the Tokyo base."],
+        "additional_remarks": ["Confirm museum opening and ticket arrangements."]
+      },
+      {
+        "date": "2027-05-03",
+        "activities": {
+          "morning": [
+            "Explore a nature or garden option in Tokyo suited to the walking preference."
+          ],
+          "afternoon": ["Leave time for an unplanned food or neighbourhood stop."],
+          "evening": []
+        },
+        "food": {
+          "breakfast": null,
+          "lunch": "Choose a vegetarian meal along the local route.",
+          "dinner": null,
+          "others": []
+        },
+        "accommodations": ["Remain at the Tokyo base."],
+        "additional_remarks": [
+          "Confirm the chosen garden and route rather than assuming availability."
+        ]
+      },
+      {
+        "date": "2027-05-04",
+        "activities": {
+          "morning": [
+            "Allow time for the Tokyo-to-Kyoto transfer without assuming an exact train departure."
+          ],
+          "afternoon": [
+            "Settle into the Kyoto area once travel and accommodation arrangements permit."
+          ],
+          "evening": []
+        },
+        "food": {
+          "breakfast": null,
+          "lunch": "Choose suitable food for the transfer day.",
+          "dinner": null,
+          "others": []
+        },
+        "accommodations": ["Consider a Kyoto Station-area hotel."],
+        "additional_remarks": [
+          "Check train reservations, travel time and luggage arrangements before travelling."
+        ]
+      },
+      {
+        "date": "2027-05-05",
+        "activities": {
+          "morning": ["Visit Kyoto National Museum, using the separate Kyoto source occurrence."],
+          "afternoon": [],
+          "evening": []
+        },
+        "food": {
+          "breakfast": null,
+          "lunch": "Have a vegetarian lunch near the day's route.",
+          "dinner": null,
+          "others": []
+        },
+        "accommodations": ["Remain at the Kyoto base."],
+        "additional_remarks": [
+          "The repeated short source name identifies two different city-specific museums; confirm the Kyoto venue's visit details."
+        ]
+      },
+      {
+        "date": "2027-05-06",
+        "activities": {
+          "morning": [
+            "Keep a short local activity optional before the journey ends at Kyoto Station."
+          ],
+          "afternoon": [],
+          "evening": []
+        },
+        "food": {
+          "breakfast": "Have breakfast near the Kyoto base.",
+          "lunch": null,
+          "dinner": null,
+          "others": []
+        },
+        "accommodations": [],
+        "additional_remarks": [
+          "Onward departure time is not supplied; preserve a flexible final-day window."
+        ]
+      }
+    ]
+  }
+}

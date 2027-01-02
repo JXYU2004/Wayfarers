@@ -60,6 +60,11 @@ metadata are kept outside its five-field daily structure.
 [`prepareInitialItineraryRequest`](../../src/modules/itinerary/request.ts) is pure
 and shared by offline checks and the provider. The baseline prompt is versioned as
 `initial-itinerary-v1` in [`prompt.ts`](../../src/modules/itinerary/prompt.ts).
+The exact v1 text is now archived in
+[`prompts/initial-v1.ts`](../../src/modules/itinerary/prompts/initial-v1.ts).
+V1 remains the default. The separate [#67 prompt review](initial-itinerary-prompt-review.md)
+adds explicit `--prompt v2` selection and four offline cases; the original
+baseline fixture and recorded live observation below are unchanged.
 
 [`generateInitialItinerary(input, { onDiagnostics })`](../../src/modules/itinerary/server.ts)
 is server-only and returns a validated `Itinerary`. It constructs its SDK client
@@ -183,8 +188,8 @@ Verified on the #66 working diff based on `10baecd`:
 Browser/database/integration suites were not repeated because this standalone
 slice does not change those flows. The unit/build results are offline verification;
 the separate single live observation above is not a full stage regression or a
-complete model evaluation. #66 is ready for completion review; the issue has not
-been closed automatically.
+complete model evaluation. The implementation and live baseline were committed
+as `1e01943`; #66 was subsequently closed as completed after review.
 
 #67 can tune the initial prompt and add representative cases using this runner.
 #68 can add a separate follow-up prompt/provider operation using the existing chat

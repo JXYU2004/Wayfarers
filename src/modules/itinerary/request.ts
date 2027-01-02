@@ -4,14 +4,17 @@ import {
   itinerarySchema,
   type ItineraryGenerationInput,
 } from "./contract";
-import { initialItineraryPrompt } from "./prompt";
+import { getInitialItineraryPrompt, type InitialItineraryPromptId } from "./prompt";
 
 export const initialItineraryResponseJsonSchema = z.toJSONSchema(itinerarySchema);
 
 /** Pure preparation, shared by the offline experiment and the server-only provider. */
-export function prepareInitialItineraryRequest(input: ItineraryGenerationInput) {
+export function prepareInitialItineraryRequest(
+  input: ItineraryGenerationInput,
+  prompt: InitialItineraryPromptId = "v1",
+) {
   return {
-    instructions: initialItineraryPrompt,
+    instructions: getInitialItineraryPrompt(prompt).instructions,
     input: JSON.stringify(itineraryGenerationInputSchema.parse(input)),
   };
 }

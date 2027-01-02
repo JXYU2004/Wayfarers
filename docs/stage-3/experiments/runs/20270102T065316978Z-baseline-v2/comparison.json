@@ -1,0 +1,80 @@
+{
+  "v1Run": "../2027-01-02T061943Z-baseline",
+  "v2Run": ".",
+  "sameFixture": true,
+  "sameModel": true,
+  "sameProviderSettings": true,
+  "structuralValidation": "passed",
+  "measurements": {
+    "providerElapsedMs": {
+      "v1": 1926,
+      "v2": 2023,
+      "delta": 97,
+      "percentChange": 5
+    },
+    "inputCharacters": {
+      "v1": 5549,
+      "v2": 6977,
+      "delta": 1428,
+      "percentChange": 25.7
+    },
+    "inputTokens": {
+      "v1": 797,
+      "v2": 1053,
+      "delta": 256,
+      "percentChange": 32.1
+    },
+    "outputTokens": {
+      "v1": 524,
+      "v2": 445,
+      "delta": -79,
+      "percentChange": -15.1
+    },
+    "totalTokens": {
+      "v1": 1321,
+      "v2": 1498,
+      "delta": 177,
+      "percentChange": 13.4
+    },
+    "activityEntries": {
+      "v1": 10,
+      "v2": 5,
+      "delta": -5,
+      "percentChange": -50
+    }
+  },
+  "observations": [
+    {
+      "area": "Structure and preferences",
+      "assessment": "Preserved",
+      "detail": "Both dates and selected Nijo Castle/Nishiki Market visits appear. Vegetarian preferences, a station-area hotel and extra airport transfer time remain represented."
+    },
+    {
+      "area": "Concision and meal duplication",
+      "assessment": "Improved in this sample",
+      "detail": "Activity entries fell from ten to five. Ordinary lunches and dinners are no longer repeated as separate activities; output tokens fell by 79."
+    },
+    {
+      "area": "Hotel assumption",
+      "assessment": "Improved in this sample",
+      "detail": "The explicit first-morning hotel check-in instruction from v1 is absent."
+    },
+    {
+      "area": "Timing",
+      "assessment": "Unresolved",
+      "detail": "V2 still links an 8 am start to the Nijo Castle visit and says to depart early for the airport, despite missing opening/flight information. The opening-hours reminder present in v1 is absent."
+    },
+    {
+      "area": "Specificity",
+      "assessment": "Mixed",
+      "detail": "Both selected visits remain named, but v1 named Pontocho Alley in the evening while v2 offers a generic station-neighbourhood/free-time suggestion. Meal venues remain generic."
+    }
+  ],
+  "recommendation": "Keep v1 as the default. Review the v2 result with the user before a further timing/specificity revision or any additional live cases.",
+  "limitations": [
+    "One output per prompt; these observations do not establish repeatable quality, latency or token savings.",
+    "Token totals are not a priced monetary-cost comparison.",
+    "Opening hours, schedules and travel facts were not independently verified.",
+    "The other three v2 cases have offline validation only; no live call was made for them."
+  ]
+}

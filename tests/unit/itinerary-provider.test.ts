@@ -7,7 +7,10 @@ import {
   INITIAL_ITINERARY_PROVIDER_SETTINGS as settings,
   type ItineraryProviderDiagnostics,
 } from "@/modules/itinerary/provider-contract";
-import { INITIAL_ITINERARY_PROMPT_VERSION } from "@/modules/itinerary/prompt";
+import {
+  INITIAL_ITINERARY_PROMPT_VERSION,
+  getInitialItineraryPrompt,
+} from "@/modules/itinerary/prompt";
 import {
   initialItineraryResponseJsonSchema,
   measureInitialItineraryRequest,
@@ -53,6 +56,34 @@ afterEach(() => {
 });
 
 describe("initial itinerary provider", () => {
+  it.each(["v2", "v3", "v4", "v5"] as const)(
+    "uses the explicit %s candidate with matching request metrics and diagnostic version",
+    async (prompt) => {
+      const onDiagnostics = vi.fn();
+      expect(await generateInitialItinerary(input, { prompt, onDiagnostics })).toEqual(output);
+      const prepared = prepareInitialItineraryRequest(input, prompt);
+      expect(sdk.generate).toHaveBeenCalledOnce();
+      expect(sdk.generate.mock.calls[0][0].config.systemInstruction).toBe(
+        getInitialItineraryPrompt(prompt).instructions,
+      );
+      expect(sdk.generate.mock.calls[0][0].contents[0].parts[0].text).toBe(prepared.input);
+      expect(onDiagnostics.mock.calls[0][0]).toMatchObject({
+        promptVersion: getInitialItineraryPrompt(prompt).version,
+        inputSize: measureInitialItineraryRequest(prepared),
+        outcome: "success",
+      });
+    },
+  );
+
+  it("rejects an unknown prompt before any client construction without echoing its value", async () => {
+    const onDiagnostics = vi.fn();
+    await expect(
+      generateInitialItinerary(input, { prompt: "private-prompt-value" as "v2", onDiagnostics }),
+    ).rejects.toMatchObject({ code: "invalid-input" });
+    expect(sdk.construct).not.toHaveBeenCalled();
+    expect(onDiagnostics).toHaveBeenCalledOnce();
+    expect(JSON.stringify(onDiagnostics.mock.calls)).not.toContain("private-prompt-value");
+  });
   it("lazily makes one supported request and reports metrics separately from the unchanged itinerary shape", async () => {
     expect(sdk.construct).not.toHaveBeenCalled();
     const onDiagnostics = vi.fn();

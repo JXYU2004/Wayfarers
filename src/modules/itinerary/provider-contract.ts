@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { INITIAL_ITINERARY_PROMPT_VERSION } from "./prompt";
+import { INITIAL_ITINERARY_PROMPT_VERSIONS } from "./prompt";
 
 // Provisional bounded experiment settings; Stage 3.2.6 evaluates production limits.
 export const INITIAL_ITINERARY_PROVIDER_SETTINGS = Object.freeze({
@@ -71,7 +71,7 @@ export const itineraryProviderDiagnosticsSchema = z.object({
     .string()
     .regex(/^gemini-[a-z0-9][a-z0-9._-]{0,119}$/)
     .nullable(),
-  promptVersion: z.literal(INITIAL_ITINERARY_PROMPT_VERSION),
+  promptVersion: z.enum(INITIAL_ITINERARY_PROMPT_VERSIONS),
   inputSize: itineraryInputSizeSchema.nullable(),
   elapsedMs: count,
   usage: itineraryUsageSchema.nullable(),
