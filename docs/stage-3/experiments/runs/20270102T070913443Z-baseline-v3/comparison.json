@@ -1,0 +1,162 @@
+{
+  "v1Run": "../2027-01-02T061943Z-baseline",
+  "v2Run": "../20270102T065316978Z-baseline-v2",
+  "v3Run": ".",
+  "sameFixture": true,
+  "sameModel": true,
+  "sameProviderSettings": true,
+  "structuralValidation": "passed",
+  "preservedHistoricalFilesUnchanged": true,
+  "measurements": {
+    "providerElapsedMs": {
+      "v1": 1926,
+      "v2": 2023,
+      "v3": 1621,
+      "v3VersusV1": {
+        "delta": -305,
+        "percentChange": -15.8
+      },
+      "v3VersusV2": {
+        "delta": -402,
+        "percentChange": -19.9
+      }
+    },
+    "runnerElapsedMs": {
+      "v1": 2748,
+      "v2": 2445,
+      "v3": 1954,
+      "v3VersusV1": {
+        "delta": -794,
+        "percentChange": -28.9
+      },
+      "v3VersusV2": {
+        "delta": -491,
+        "percentChange": -20.1
+      }
+    },
+    "inputCharacters": {
+      "v1": 5549,
+      "v2": 6977,
+      "v3": 8094,
+      "v3VersusV1": {
+        "delta": 2545,
+        "percentChange": 45.9
+      },
+      "v3VersusV2": {
+        "delta": 1117,
+        "percentChange": 16
+      }
+    },
+    "inputTokens": {
+      "v1": 797,
+      "v2": 1053,
+      "v3": 1274,
+      "v3VersusV1": {
+        "delta": 477,
+        "percentChange": 59.8
+      },
+      "v3VersusV2": {
+        "delta": 221,
+        "percentChange": 21
+      }
+    },
+    "outputTokens": {
+      "v1": 524,
+      "v2": 445,
+      "v3": 241,
+      "v3VersusV1": {
+        "delta": -283,
+        "percentChange": -54
+      },
+      "v3VersusV2": {
+        "delta": -204,
+        "percentChange": -45.8
+      }
+    },
+    "totalTokens": {
+      "v1": 1321,
+      "v2": 1498,
+      "v3": 1515,
+      "v3VersusV1": {
+        "delta": 194,
+        "percentChange": 14.7
+      },
+      "v3VersusV2": {
+        "delta": 17,
+        "percentChange": 1.1
+      }
+    },
+    "activityEntries": {
+      "v1": 10,
+      "v2": 5,
+      "v3": 3,
+      "v3VersusV1": {
+        "delta": -7,
+        "percentChange": -70
+      },
+      "v3VersusV2": {
+        "delta": -2,
+        "percentChange": -40
+      }
+    }
+  },
+  "observations": [
+    {
+      "area": "Structure and selected visits",
+      "assessment": "Preserved in this sample",
+      "v1": "Both trip dates and selected Nijo Castle/Nishiki Market visits appear.",
+      "v2": "Both dates and both selected visits appear.",
+      "v3": "Both dates and both selected visits remain. Vegetarian meals and a midrange Kyoto Station hotel area are represented. No coverage gate was added."
+    },
+    {
+      "area": "Unsupported morning timing and arrival",
+      "assessment": "Improved in this sample",
+      "v1": "Assumes arrival and hotel check-in, then an 8 am castle visit.",
+      "v2": "Assumes arrival and still links an 8 am start to the castle visit; no explicit check-in.",
+      "v3": "Starts from Kyoto Station with an unhurried start; no arrival event, early hotel check-in or fixed castle clock time is asserted. The early-start preference is less explicit."
+    },
+    {
+      "area": "Final-day airport timing",
+      "assessment": "Improved, conservatively sparse",
+      "v1": "Assigns checkout and a vague stroll to the morning, with airport travel in the afternoon.",
+      "v2": "Chooses an early departure and places airport preparations in the afternoon without an event time.",
+      "v3": "All final-day activity blocks are empty; remarks retain the required airport transfer and ask to confirm its train schedule/window. No early departure or time block is invented. This is conservative rather than a complete timed final-day plan."
+    },
+    {
+      "area": "Evening specificity",
+      "assessment": "Improved over v2; v1 also named an area",
+      "v1": "Names Pontocho Alley for a relaxed walk, then repeats ordinary dinner in activities.",
+      "v2": "Offers generic free time around the unnamed station neighbourhood.",
+      "v3": "Names a quiet evening walk in the Gion neighbourhood near Shijo-Dori. It is locatable at area level and concrete, but optionality, route distance and access are not verified or explicit."
+    },
+    {
+      "area": "Opening/access reminder",
+      "assessment": "Unresolved",
+      "v1": "Explicitly asks to check Nijo Castle opening hours.",
+      "v2": "Omits that reminder.",
+      "v3": "Still omits a relevant opening/access confirmation note despite the new instruction. Schema success does not establish prompt compliance."
+    },
+    {
+      "area": "Original pacing instructions",
+      "assessment": "Less explicit; needs review",
+      "v1": "Uses leisurely lunch wording and includes a food/snack break.",
+      "v2": "Explicitly allows a long lunch and regular breaks.",
+      "v3": "Uses unhurried/at-your-own-pace wording but does not explicitly retain the original long-lunch and regular-break notes. The airport transfer note also does not explicitly allocate the requested extra buffer."
+    },
+    {
+      "area": "Concision and food specificity",
+      "assessment": "Shorter, with remaining generic content",
+      "v1": "Ten activity entries; ordinary lunch/dinner repeated as activities.",
+      "v2": "Five activity entries; ordinary meal duplication removed.",
+      "v3": "Three activity entries and 241 output tokens; ordinary meals stay in food. Meals remain generic rather than named venues, and final-day hotel breakfast is still a suggestion rather than a confirmed arrangement."
+    }
+  ],
+  "recommendation": "Keep v1 as default. Review v3 with the user: it improves unsupported timing and evening specificity in this sample, but misses the opening/access reminder and weakens some explicit pacing/buffer instructions. No additional call or prompt revision is authorised by this result.",
+  "limitations": [
+    "One live output per version, not a controlled repeated benchmark; quality, latency and token differences may vary.",
+    "Actual token counts are recorded, but no current pricing or monetary cost calculation was performed.",
+    "Opening hours, access, routing, walking distances, meal availability and schedules were not independently verified.",
+    "Only the Kyoto baseline has a live v3 observation; the other three representative cases remain offline-only and require separate authorisation.",
+    "The opening/access reminder and some explicit original pacing/buffer instructions are still missing. V3 is not promoted to default and #67 remains open for human review and representative evidence."
+  ]
+}

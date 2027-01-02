@@ -1,0 +1,61 @@
+{
+  "days": [
+    {
+      "date": "2027-04-03",
+      "activities": {
+        "morning": [
+          "Arrive at Kyoto Station and check into a nearby hotel.",
+          "Head out around 8 am to visit Nijo Castle, exploring the historic palace buildings and beautiful gardens."
+        ],
+        "afternoon": [
+          "Enjoy a leisurely vegetarian lunch near the castle district.",
+          "Explore Nishiki Market at your own pace, keeping an eye out for vegetarian street food options and local treats."
+        ],
+        "evening": [
+          "Take a relaxed walk through the Pontocho Alley area.",
+          "Dine at a local vegetarian-friendly restaurant."
+        ]
+      },
+      "food": {
+        "breakfast": "Breakfast at the hotel or a nearby station cafe",
+        "lunch": "Vegetarian lunch near Nijo Castle",
+        "dinner": "Vegetarian-friendly dinner in central Kyoto",
+        "others": [
+          "Afternoon tea or snack break during market exploration"
+        ]
+      },
+      "accommodations": [
+        "Midrange hotel near Kyoto Station for convenient transport access"
+      ],
+      "additional_remarks": [
+        "Confirm vegetarian ingredients with vendors at Nishiki Market.",
+        "Check opening hours for Nijo Castle in advance."
+      ]
+    },
+    {
+      "date": "2027-04-04",
+      "activities": {
+        "morning": [
+          "Enjoy an early breakfast and check out of the hotel.",
+          "Take a final gentle stroll around a nearby garden or quiet temple area."
+        ],
+        "afternoon": [
+          "Allow extra time for travel from Kyoto Station to Kansai International Airport via public transit.",
+          "Arrive at the airport for departure."
+        ],
+        "evening": []
+      },
+      "food": {
+        "breakfast": "Hotel breakfast",
+        "lunch": "Light lunch or bento at Kyoto Station or en route to the airport",
+        "dinner": null,
+        "others": []
+      },
+      "accommodations": [],
+      "additional_remarks": [
+        "Allow generous buffer time for train transfers to Kansai International Airport.",
+        "Check train schedules in advance."
+      ]
+    }
+  ]
+}

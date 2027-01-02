@@ -1,0 +1,146 @@
+{
+  "source": {
+    "recommendationId": "22222222-2222-4222-8222-222222222222",
+    "recommendationForm": {
+      "version": 1,
+      "answers": {
+        "tripName": "Gentle Singapore sample",
+        "destinations": ["Singapore"],
+        "departureDate": "2027-06-10",
+        "returnDate": "2027-06-12",
+        "travellers": 2,
+        "companions": "family",
+        "startingLocation": "City Hall area, Singapore",
+        "endingLocation": "Changi Airport, Singapore",
+        "transport": "public",
+        "interests": {
+          "nature": 9,
+          "adventure": 0,
+          "culture": 8,
+          "food": 8,
+          "shopping": 5,
+          "photography": 7,
+          "relaxation": 10,
+          "hiddenGems": 9
+        },
+        "topInterests": ["relaxation", "nature", "culture"],
+        "pace": "relaxed",
+        "adventureLevel": "easy",
+        "touristPreference": "mixture",
+        "dailySchedule": "late",
+        "freeTime": "spontaneous",
+        "styleNotes": "Start late, allow seated breaks and keep to at most one main visit per half-day. Leave afternoons flexible.",
+        "budget": "midrange",
+        "accommodation": "hotels",
+        "dailyTravelTime": "under1",
+        "walking": "minimal",
+        "visitedPlaces": "First Singapore visit.",
+        "avoidActivities": "Stairs, strenuous walks and tightly packed days.",
+        "additionalInstructions": "Prefer vegetarian meals and step-free routes. Confirm access rather than promising it. Keep the final day flexible because the flight time is not supplied."
+      }
+    },
+    "recommendations": {
+      "categories": {
+        "nature_and_scenery": [
+          {
+            "place_name": "Singapore Botanic Gardens",
+            "tags": ["gardens", "gentle pace"],
+            "description": "A garden visit where the route and access need checking before travel.",
+            "personalised_reason": "Choose a short suitable route and allow breaks rather than a long walking circuit."
+          }
+        ],
+        "food_and_drinks": [],
+        "culture_and_heritage": [
+          {
+            "place_name": "National Gallery Singapore",
+            "tags": ["art", "City Hall"],
+            "description": "An art-museum option near the City Hall area; verify the practical visit and access details.",
+            "personalised_reason": "Matches a gentle cultural visit with time for seated breaks."
+          }
+        ],
+        "attractions_and_sightseeing": [],
+        "adventure_and_activities": [],
+        "shopping_and_entertainment": [],
+        "relaxation_and_leisure": [],
+        "hidden_gems_and_local_experiences": []
+      }
+    }
+  },
+  "selection": {
+    "recommendationId": "22222222-2222-4222-8222-222222222222",
+    "selectedPlaces": [
+      {
+        "category": "culture_and_heritage",
+        "index": 0
+      },
+      {
+        "category": "nature_and_scenery",
+        "index": 0
+      }
+    ]
+  },
+  "output": {
+    "days": [
+      {
+        "date": "2027-06-10",
+        "activities": {
+          "morning": ["Start late in the City Hall area, leaving time for a seated break."],
+          "afternoon": [
+            "Visit National Gallery Singapore at a gentle pace, with access arrangements checked beforehand."
+          ],
+          "evening": []
+        },
+        "food": {
+          "breakfast": null,
+          "lunch": "Choose a vegetarian lunch in the City Hall area.",
+          "dinner": "Have dinner near your accommodation.",
+          "others": []
+        },
+        "accommodations": [
+          "Consider a midrange hotel near suitable public transport in the City Hall area."
+        ],
+        "additional_remarks": [
+          "Confirm step-free access and a suitable transfer route; accessibility has not been verified."
+        ]
+      },
+      {
+        "date": "2027-06-11",
+        "activities": {
+          "morning": [
+            "Take a short, suitable route through Singapore Botanic Gardens with regular seated breaks."
+          ],
+          "afternoon": [],
+          "evening": []
+        },
+        "food": {
+          "breakfast": "Have a relaxed breakfast near your accommodation.",
+          "lunch": "Choose a vegetarian meal near the route.",
+          "dinner": null,
+          "others": []
+        },
+        "accommodations": ["Remain in the same station-area accommodation."],
+        "additional_remarks": ["Check the garden route, access and weather before setting out."]
+      },
+      {
+        "date": "2027-06-12",
+        "activities": {
+          "morning": [],
+          "afternoon": [
+            "Keep this period available for the Changi Airport transfer once the flight time is known."
+          ],
+          "evening": []
+        },
+        "food": {
+          "breakfast": "Have breakfast near your accommodation.",
+          "lunch": null,
+          "dinner": null,
+          "others": []
+        },
+        "accommodations": [],
+        "additional_remarks": [
+          "Flight time is not supplied; arrange the airport transfer and departure-day activity window accordingly."
+        ]
+      }
+    ]
+  }
+}

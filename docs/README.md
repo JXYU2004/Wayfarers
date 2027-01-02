@@ -49,6 +49,22 @@ The [itinerary page UI](stage-3/itinerary-page-ui.md) documents the sample-only
 `/itinerary/preview` route, component inputs, responsive layout and #79 verification.
 The [itinerary UI states](stage-3/itinerary-ui-states.md) cover the controlled
 `/itinerary/preview/states` examples, callbacks and remaining live integration work.
+The [initial itinerary experiment](stage-3/initial-itinerary-experiment.md) describes
+the offline runner, baseline prompt/provider and recorded authorised live baseline.
+The [initial prompt review](stage-3/initial-itinerary-prompt-review.md) preserves v1
+and documents the v2 candidate, four offline cases and its first live comparison.
+The [v3 timing and evening review](stage-3/initial-itinerary-v3-review.md) describes
+the candidate, preserved v1/v2 evidence, offline checks and its first live comparison.
+The [v4 practical-commitments review](stage-3/initial-itinerary-v4-review.md) covers
+explicit access reminders, long lunches, breaks and airport buffers, with prior
+versions/results preserved, offline checks and the first authorised live comparison.
+The [v5 evening and break review](stage-3/initial-itinerary-v5-review.md) covers
+specific optional evening destinations and one daily break reminder while retaining
+v4's practical details, with prior evidence preserved and offline checks completed.
+Its first authorised Kyoto result and v1–v5 comparison are recorded in that guide.
+The [follow-up itinerary experiment](stage-3/follow-up-itinerary-experiment.md)
+provides minimal offline examples and an authorised, in-memory terminal chat for
+discussion, clarification and itinerary revisions.
 
 ## Database
 

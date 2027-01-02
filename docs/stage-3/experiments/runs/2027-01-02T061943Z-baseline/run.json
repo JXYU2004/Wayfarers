@@ -1,0 +1,23 @@
+{
+  "startedAt": "2027-01-02T06:19:43.429Z",
+  "finishedAt": "2027-01-02T06:19:47.296Z",
+  "revision": "10baecd59f4d74da7e49c401344377aca0bce266",
+  "includesUncommittedImplementation": true,
+  "authorisedGenerationAttempts": 1,
+  "deadlineMs": 60000,
+  "maxOutputTokens": 8192,
+  "retries": 0,
+  "exitCode": 0,
+  "signal": null,
+  "processErrorCode": null,
+  "sourceHashes": {
+    "docs/stage-3/experiments/initial-baseline.json": "d2ec74583b20a3c42090c1642cb608c30ee2caefa731cdd62d327d5cfe92fdfe",
+    "src/modules/itinerary/contract.ts": "aa58dffd409f45d6d5ec42adb580a2ef5725534f7b66b3c2411c4f196509db8e",
+    "src/modules/itinerary/prompt.ts": "52759683f07ac2836a8a2256ef83e7e017c149284ed4d45a0fcc0a8934549846",
+    "src/modules/itinerary/request.ts": "9e9afabef9b56f5472962d838bb0c514754629be3ef6396c82a89ebfdd568724",
+    "src/modules/itinerary/provider-contract.ts": "fae1742d3c9b2b80047090f432b92e6324ecfbf68c535742137a3ce84f9e1ee8",
+    "src/modules/itinerary/server.ts": "72b8bff4eba9b3c2ebe0adf1509aaafa142d6d92dc1fe90182da055b09f0a508",
+    "scripts/itinerary-fixture.ts": "7723f2bd98511c562b64800c83890d920ef6666bff77b2f949af8c9199bde7eb",
+    "scripts/itinerary-test.ts": "a8104de705d8f3cc20d427b4c8a43ce5389b4e76756476a606170f97bbd6c09a"
+  }
+}

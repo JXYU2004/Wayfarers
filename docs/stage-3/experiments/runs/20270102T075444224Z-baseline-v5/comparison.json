@@ -1,0 +1,257 @@
+{
+  "v1Run": "../2027-01-02T061943Z-baseline",
+  "v2Run": "../20270102T065316978Z-baseline-v2",
+  "v3Run": "../20270102T070913443Z-baseline-v3",
+  "v4Run": "../20270102T072020829Z-baseline-v4",
+  "v5Run": ".",
+  "sameFixture": true,
+  "sameModel": true,
+  "sameProviderSettings": true,
+  "structuralValidation": "passed",
+  "preservedHistoricalFilesUnchanged": true,
+  "measurements": {
+    "providerElapsedMs": {
+      "v1": 1926,
+      "v2": 2023,
+      "v3": 1621,
+      "v4": 2075,
+      "v5": 1687,
+      "v5VersusV1": {
+        "delta": -239,
+        "percentChange": -12.4
+      },
+      "v5VersusV2": {
+        "delta": -336,
+        "percentChange": -16.6
+      },
+      "v5VersusV3": {
+        "delta": 66,
+        "percentChange": 4.1
+      },
+      "v5VersusV4": {
+        "delta": -388,
+        "percentChange": -18.7
+      }
+    },
+    "runnerElapsedMs": {
+      "v1": 2748,
+      "v2": 2445,
+      "v3": 1954,
+      "v4": 2399,
+      "v5": 2028,
+      "v5VersusV1": {
+        "delta": -720,
+        "percentChange": -26.2
+      },
+      "v5VersusV2": {
+        "delta": -417,
+        "percentChange": -17.1
+      },
+      "v5VersusV3": {
+        "delta": 74,
+        "percentChange": 3.8
+      },
+      "v5VersusV4": {
+        "delta": -371,
+        "percentChange": -15.5
+      }
+    },
+    "inputCharacters": {
+      "v1": 5549,
+      "v2": 6977,
+      "v3": 8094,
+      "v4": 10000,
+      "v5": 10708,
+      "v5VersusV1": {
+        "delta": 5159,
+        "percentChange": 93
+      },
+      "v5VersusV2": {
+        "delta": 3731,
+        "percentChange": 53.5
+      },
+      "v5VersusV3": {
+        "delta": 2614,
+        "percentChange": 32.3
+      },
+      "v5VersusV4": {
+        "delta": 708,
+        "percentChange": 7.1
+      }
+    },
+    "inputTokens": {
+      "v1": 797,
+      "v2": 1053,
+      "v3": 1274,
+      "v4": 1626,
+      "v5": 1743,
+      "v5VersusV1": {
+        "delta": 946,
+        "percentChange": 118.7
+      },
+      "v5VersusV2": {
+        "delta": 690,
+        "percentChange": 65.5
+      },
+      "v5VersusV3": {
+        "delta": 469,
+        "percentChange": 36.8
+      },
+      "v5VersusV4": {
+        "delta": 117,
+        "percentChange": 7.2
+      }
+    },
+    "outputTokens": {
+      "v1": 524,
+      "v2": 445,
+      "v3": 241,
+      "v4": 447,
+      "v5": 274,
+      "v5VersusV1": {
+        "delta": -250,
+        "percentChange": -47.7
+      },
+      "v5VersusV2": {
+        "delta": -171,
+        "percentChange": -38.4
+      },
+      "v5VersusV3": {
+        "delta": 33,
+        "percentChange": 13.7
+      },
+      "v5VersusV4": {
+        "delta": -173,
+        "percentChange": -38.7
+      }
+    },
+    "totalTokens": {
+      "v1": 1321,
+      "v2": 1498,
+      "v3": 1515,
+      "v4": 2073,
+      "v5": 2017,
+      "v5VersusV1": {
+        "delta": 696,
+        "percentChange": 52.7
+      },
+      "v5VersusV2": {
+        "delta": 519,
+        "percentChange": 34.6
+      },
+      "v5VersusV3": {
+        "delta": 502,
+        "percentChange": 33.1
+      },
+      "v5VersusV4": {
+        "delta": -56,
+        "percentChange": -2.7
+      }
+    },
+    "activityEntries": {
+      "v1": 10,
+      "v2": 5,
+      "v3": 3,
+      "v4": 5,
+      "v5": 3,
+      "v5VersusV1": {
+        "delta": -7,
+        "percentChange": -70
+      },
+      "v5VersusV2": {
+        "delta": -2,
+        "percentChange": -40
+      },
+      "v5VersusV3": {
+        "delta": 0,
+        "percentChange": 0
+      },
+      "v5VersusV4": {
+        "delta": -2,
+        "percentChange": -40
+      }
+    }
+  },
+  "observations": [
+    {
+      "area": "Structure and original preferences",
+      "assessment": "Preserved in this sample",
+      "v1": "Two dates and both selected Nijo Castle/Nishiki Market visits appear; vegetarian meals and a station hotel area are represented.",
+      "v2": "Both dates, selected visits, vegetarian meals and station hotel area remain.",
+      "v3": "Both dates and selected visits remain; meals and hotel area reflect those preferences.",
+      "v4": "Both dates, both selected visits, vegetarian meals, midrange station hotel area and early-start preference are explicit. No schema or coverage gate was added.",
+      "v5": "Both dates and selected Nijo Castle/Nishiki Market visits remain, with vegetarian meals, a midrange Kyoto Station hotel and an early start. No schema or coverage gate was added."
+    },
+    {
+      "area": "Unsupported arrival and venue timing",
+      "assessment": "Flexible timing retained",
+      "v1": "Assumes arrival and early hotel check-in before an 8 am castle visit.",
+      "v2": "No explicit hotel check-in, but still assumes arrival and an 8 am castle start.",
+      "v3": "An unhurried start from Kyoto Station replaces arrival and fixed-time assumptions.",
+      "v4": "Uses an early, unhurried start from Kyoto Station, without an invented arrival event, check-in arrangement or castle clock time.",
+      "v5": "Uses an early, unhurried start without a fixed venue clock time, arrival event or early hotel check-in."
+    },
+    {
+      "area": "Opening/access reminders",
+      "assessment": "Main reminder retained; narrower than v4",
+      "v1": "Asks to check Nijo Castle opening hours.",
+      "v2": "No opening/access reminder.",
+      "v3": "Still no opening/access reminder.",
+      "v4": "A named-venue remark asks to confirm opening hours and access details for Nijo Castle and Nishiki Market before visiting. This is a reminder, not verified availability.",
+      "v5": "Asks to confirm Nijo Castle opening hours and admission before visiting. V4 also named Nishiki Market; that second check is absent. Access has not been independently verified."
+    },
+    {
+      "area": "Requested long lunch",
+      "assessment": "Retained",
+      "v1": "Mentions a leisurely lunch, also duplicated as an activity.",
+      "v2": "Explicit long lunch in food.lunch.",
+      "v3": "Generic vegetarian-friendly lunch without the requested long break.",
+      "v4": "food.lunch explicitly reserves a long, unhurried vegetarian lunch near Nishiki Market; ordinary lunch is not duplicated in activities.",
+      "v5": "food.lunch reserves a long, unhurried vegetarian lunch near the central market area; no ordinary meal is duplicated as an activity."
+    },
+    {
+      "area": "Requested regular breaks",
+      "assessment": "Repetition reduced",
+      "v1": "Includes leisurely pacing and a food/snack break, rather than clearly scheduled regular rest breaks.",
+      "v2": "A remark explicitly allows regular breaks.",
+      "v3": "Unhurried/at-your-own-pace wording without explicit regular breaks.",
+      "v4": "Morning and afternoon each have a separate short rest-break activity entry. The commitment is visible, although the two lines are repetitive.",
+      "v5": "One day-level remark explicitly allows regular rest breaks. No standalone morning/afternoon break-reminder activities remain."
+    },
+    {
+      "area": "Airport buffer and final-day timing",
+      "assessment": "Buffer and flexible timing retained",
+      "v1": "Includes generous airport buffer advice but assigns morning checkout/stroll and afternoon airport travel without supplied event times.",
+      "v2": "Includes extra travel time but chooses an unsupported early airport departure.",
+      "v3": "Empty final-day activity blocks and transfer/window confirmation in remarks, but extra buffer is not explicit.",
+      "v4": "Empty final-day activity blocks remain; a remark explicitly allows a generous extra airport travel buffer and confirms the window/train schedule. No numeric buffer, fixed departure or transfer block is invented.",
+      "v5": "Final-day activity arrays remain empty; a remark explicitly allows a generous extra buffer for airport transfers/delays and confirms the Kansai travel window, without a numeric buffer or departure time."
+    },
+    {
+      "area": "Evening specificity",
+      "assessment": "Specificity and optionality restored",
+      "v1": "Names Pontocho Alley for a walk, followed by ordinary dinner duplication.",
+      "v2": "Generic free time around an unnamed station neighbourhood.",
+      "v3": "Names a walk in Gion near Shijo-Dori, without explicit optionality or verified walking/route details.",
+      "v4": "Suggests a neighbourhood stroll near Kyoto Station. Naming the station improves location over v2, but this is less specific/bounded than v3's Gion/Shijo-Dori and the outing is not explicitly optional.",
+      "v5": "Explicitly optional quiet walk in Gion near Hanamikoji Street, rather than the generic station-neighbourhood reference. Route, walking suitability and access are not independently verified."
+    },
+    {
+      "area": "Concision and food detail",
+      "assessment": "Shorter than v4, with remaining generic details",
+      "v1": "Ten activity entries and 524 output tokens, including duplicated ordinary meals.",
+      "v2": "Five activity entries and 445 output tokens; ordinary meals stay in food.",
+      "v3": "Three activity entries and 241 output tokens; some explicit practical commitments were lost.",
+      "v4": "Five activity entries include two rest-break reminders, not two extra attractions; 447 output tokens. Meals remain area-based and generic. No ordinary meal activity duplication reappears.",
+      "v5": "Three activity entries and 274 output tokens. Meals are generic; the explicit vendor-ingredient confirmation from v4 is absent even though vegetarian meals are requested throughout. The lunch location is less explicit than v4's named Nishiki Market."
+    }
+  ],
+  "recommendation": "V5 meets this baseline's targeted evening/break changes while retaining the main v4 practical details and timing safeguards. Keep v1 as default, record remaining caveats and review representative cases separately. The user authorised committing, pushing and deploying this branch once ready; no main merge or prompt promotion is implied.",
+  "limitations": [
+    "One observed output per version, not a repeated benchmark; measurements do not establish consistent quality, speed or token savings.",
+    "No priced monetary-cost calculation or independent verification of travel facts, access, route/walking suitability or meal availability was performed.",
+    "V5 retains the main access/lunch/break/buffer commitments, but omits v4's Nishiki Market opening/access check and explicit vendor-ingredient confirmation. Meals remain generic.",
+    "Only Kyoto has live observations. The other three cases remain offline-only and require separate live authorisation.",
+    "V1 remains the default; #67 stays open pending representative evidence and human acceptance. Commit/push/Preview deployment approval does not authorise more Gemini calls or a default promotion."
+  ]
+}

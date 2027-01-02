@@ -1,0 +1,51 @@
+{
+  "days": [
+    {
+      "date": "2027-04-03",
+      "activities": {
+        "morning": [
+          "Begin an early, unhurried start to explore the historic buildings of Nijo Castle, Kyoto."
+        ],
+        "afternoon": [
+          "Stroll through Nishiki Market, Kyoto, to discover local stalls and culinary culture."
+        ],
+        "evening": [
+          "Optionally enjoy a quiet evening walk in the Gion district near Hanamikoji Street."
+        ]
+      },
+      "food": {
+        "breakfast": "Enjoy a vegetarian breakfast near the station hotel.",
+        "lunch": "Reserve a long, unhurried vegetarian lunch near the central market area.",
+        "dinner": "Dine on regional vegetarian dishes in downtown Kyoto.",
+        "others": [
+          "Sample local vegetarian snacks at the market."
+        ]
+      },
+      "accommodations": [
+        "Midrange hotel located near Kyoto Station."
+      ],
+      "additional_remarks": [
+        "Please confirm opening hours and admission details for Nijo Castle before visiting.",
+        "Allow regular rest breaks throughout this sightseeing day."
+      ]
+    },
+    {
+      "date": "2027-04-04",
+      "activities": {
+        "morning": [],
+        "afternoon": [],
+        "evening": []
+      },
+      "food": {
+        "breakfast": "Enjoy a final vegetarian breakfast at the hotel.",
+        "lunch": null,
+        "dinner": null,
+        "others": []
+      },
+      "accommodations": [],
+      "additional_remarks": [
+        "Allow a generous extra buffer for airport transfers and travel delays on the final day, and confirm the travel window to Kansai International Airport."
+      ]
+    }
+  ]
+}

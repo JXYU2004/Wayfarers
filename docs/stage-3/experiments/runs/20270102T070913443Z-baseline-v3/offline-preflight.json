@@ -1,0 +1,24 @@
+{
+  "event": "itinerary-experiment",
+  "caseId": "baseline",
+  "mode": "offline",
+  "model": null,
+  "promptVersion": "initial-itinerary-v3",
+  "schemaVersion": "stage-3.1",
+  "inputSize": {
+    "characters": 8094,
+    "utf8Bytes": 8094
+  },
+  "elapsedMs": 19,
+  "providerElapsedMs": null,
+  "usage": null,
+  "httpStatus": null,
+  "outcome": "fixture-validated",
+  "settings": {
+    "apiVersion": "v1beta",
+    "timeoutMs": 60000,
+    "maxOutputTokens": 8192,
+    "attempts": 1,
+    "automaticContinuation": false
+  }
+}
