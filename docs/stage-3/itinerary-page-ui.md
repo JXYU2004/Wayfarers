@@ -19,8 +19,8 @@ stack them. All dates are formatted explicitly in UTC to preserve calendar dates
 Empty activity blocks, null meals and empty accommodation/remark arrays have
 explicit fallback text. Other food stops and multiple entries are supported.
 
-Native day anchors and a skip link provide keyboard navigation. The reserved
-chat panel is labelled Coming later and has no composer or send action. Returning
+Native day anchors and a skip link provide keyboard navigation. The collapsible
+chat panel is labelled Coming later and has no active composer or send action. Returning
 to Discover uses an ordinary explicit link without prefetching its page.
 
 The page reuses the existing typography, theme variables, brand mark and icons.

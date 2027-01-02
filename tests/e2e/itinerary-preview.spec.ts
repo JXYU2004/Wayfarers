@@ -59,7 +59,7 @@ test("empty activity blocks, absent meals and empty lists have honest readable f
   expect(await page.locator("body").innerText()).not.toMatch(/\b(?:undefined|null)\b/);
 });
 
-test("day links and the reserved chat area work by keyboard without business requests", async ({
+test("day links and collapsible chat work by keyboard without business requests", async ({
   page,
 }) => {
   const requests: string[] = [];
@@ -85,13 +85,17 @@ test("day links and the reserved chat area work by keyboard without business req
   const secondDay = page.getByRole("article", { name: "Day 2", exact: true });
   await expect(secondDay).toBeFocused();
   await expect(secondDay.getByRole("heading", { name: "Day 2", exact: true })).toBeInViewport();
-  await navigation.getByRole("link", { name: /Itinerary chat/ }).focus();
+  await page.getByRole("button", { name: "Itinerary chat", exact: true }).focus();
   await page.keyboard.press("Enter");
   const chat = page.getByRole("region", { name: "Itinerary chat", exact: true });
-  await expect(chat).toBeFocused();
+  await expect(chat.getByRole("heading", { name: "Itinerary chat", exact: true })).toBeFocused();
   await expect(chat).toContainText("Chat isn’t available in this preview.");
   await expect(page.getByRole("textbox")).toHaveCount(0);
-  await expect(page.getByRole("button")).toHaveCount(0);
+  await expect(
+    chat.getByRole("button", { name: "Collapse itinerary chat", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Collapse chat", exact: true }).click();
+  await expect(chat).not.toBeVisible();
   await expect(
     page.getByRole("link", { name: "Back to Discover places", exact: true }),
   ).toHaveAttribute("href", "/recommendations");

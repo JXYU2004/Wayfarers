@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
+import { JourneyNavigation } from "@/components/navigation/JourneyNavigation";
 import type { CompletedRecommendation } from "@/modules/recommendations/read-contract";
 import {
   readProfile,
@@ -434,6 +435,9 @@ export function RecommendationExperience() {
   if (display.kind === "loading")
     return (
       <main className={styles.loading} aria-busy="true">
+        <div className={styles.loadingNavigation}>
+          <JourneyNavigation current="places" />
+        </div>
         <p role="status">Opening your discoveries…</p>
       </main>
     );

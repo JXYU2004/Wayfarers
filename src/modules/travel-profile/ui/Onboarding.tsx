@@ -8,6 +8,7 @@ import { defaultProfile, steps } from "../travel-options";
 import { profileSchema, savedProfileSchema, stepSchemas, validationErrors } from "../contract";
 import type { FieldErrors, SavedProfile, TravelProfile } from "../contract";
 import { BrandMark, Icon } from "@/components/ui/Icon";
+import { JourneyNavigation } from "@/components/navigation/JourneyNavigation";
 import { ProgressIndicator } from "./ProgressIndicator";
 import { TripDetails } from "./TripDetails";
 import { TravelInterests } from "./TravelInterests";
@@ -587,6 +588,9 @@ export function Onboarding({
               <span>How it works</span>
             </button>
           </nav>
+          <div className="survey-journey-navigation">
+            <JourneyNavigation current="preferences" />
+          </div>
         </header>
         <main className="page-container">
           <div className="page-intro">

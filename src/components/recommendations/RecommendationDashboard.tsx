@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BrandMark, Icon } from "@/components/ui/Icon";
+import { JourneyNavigation } from "@/components/navigation/JourneyNavigation";
 import { orderCategories } from "@/lib/recommendations/categories";
 import { tripPreferencesHref } from "@/lib/navigation";
 import type { RecommendationSummary } from "@/modules/recommendations/read-contract";
@@ -228,6 +229,9 @@ export function RecommendationDashboard({
       </aside>
 
       <main id="discoveries" className={styles.main} tabIndex={-1}>
+        <div className={styles.journeyNavigation}>
+          <JourneyNavigation current="places" />
+        </div>
         <header className={styles.intro}>
           <div className={styles.introCopy}>
             <h1>Discover places</h1>

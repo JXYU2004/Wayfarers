@@ -124,9 +124,12 @@ test("every sample state has the right announcement, controls and retained conte
   await selectState(page, "quota-no-reset");
   await expect(quota).toContainText("A reset time isn’t available. Please try again later.");
   await expect(quota.locator("time")).toHaveCount(0);
+  await page.getByRole("button", { name: "Itinerary chat", exact: true }).click();
   const chat = page.getByRole("region", { name: "Itinerary chat", exact: true });
   await expect(chat).toContainText("Chat isn’t available in this preview.");
-  await expect(chat.getByRole("button")).toHaveCount(0);
+  await expect(
+    chat.getByRole("button", { name: "Collapse itinerary chat", exact: true }),
+  ).toBeVisible();
   await expect(page.getByRole("textbox")).toHaveCount(0);
 });
 

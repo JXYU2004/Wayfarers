@@ -9,7 +9,7 @@ previews, excluded from indexing, and separate from any future saved-data route.
 [`ItineraryPage`](../../src/components/itinerary/ItineraryPage.tsx) accepts a
 `state: ItineraryPageState`, a display `title` and a `destination` label. It renders
 the existing [`ItineraryView`](../../src/components/itinerary/ItineraryView.tsx),
-with the approved day layout, navigation and nonfunctional future chat panel.
+with the approved day layout, navigation and collapsible future chat panel.
 It can also accept `preview` and `previewControls` for sample presentations.
 
 | State `kind`  | Other inputs                                                                          | Presentation                                                                                  |
