@@ -76,14 +76,17 @@ export type SavedSelection = z.infer<typeof savedSelectionSchema>;
 // Generation/update/chat request fields. Delivery retries keep the same actionId.
 const itineraryAction = { actionId: z.uuid() };
 
-// Generation/Update request (frontend -> backend): identify the recommendation and this action only.
+// Generation/Update request (frontend -> backend): recommendation, confirmed selection version and action ID.
 // The backend loads its saved selection and the owner's current itinerary; Generation also loads the original form.
 // No itinerary means initial generation; the same source means Update; a different source means replacement.
-// The backend captures/rechecks selectionVersion and itineraryVersion internally and enforces one itinerary per user.
+// Compare the submitted selectionVersion with the DB before admitting work; reject stale selections.
+// Capture itineraryVersion internally and recheck both versions before saving; neither is sent to AI.
 // It validates the AI output, saves it, then returns the saved result. Failure preserves the existing plan.
 export const itineraryGenerationRequestSchema = z.strictObject({
   ...itineraryAction,
   recommendationId: z.uuid(),
+  // Expected saved-list version confirmed by this browser, not an itinerary or file-format version.
+  selectionVersion: positiveVersion,
 });
 
 // AI input and future itinerary storage use full place JSON, without category/index reference wrappers.

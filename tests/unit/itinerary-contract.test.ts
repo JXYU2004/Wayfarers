@@ -24,7 +24,7 @@ const actionId = "33333333-3333-4333-8333-333333333333";
 const ownerId = "44444444-4444-4444-8444-444444444444";
 const reference = { category: "culture_and_heritage", index: 0 };
 const selection = { recommendationId, selectedPlaces: [reference] };
-const generation = { recommendationId, actionId };
+const generation = { recommendationId, selectionVersion: 4, actionId };
 const input = () => ({
   recommendationForm: {
     version: 1,
@@ -88,11 +88,16 @@ describe("selection and browser actions", () => {
     { ...generation, actionId: undefined },
     { ...generation, actionId: "invalid" },
     { ...generation, ownerId },
-    { ...generation, selectionVersion: 1 },
+    { ...generation, selectionVersion: undefined },
+    { ...generation, selectionVersion: null },
+    { ...generation, selectionVersion: 0 },
+    { ...generation, selectionVersion: -1 },
+    { ...generation, selectionVersion: 1.5 },
+    { ...generation, selectionVersion: "4" },
     { ...generation, itineraryVersion: 2 },
     { ...generation, itineraryId },
     { ...generation, recommendationForm: input().recommendationForm },
-  ])("rejects invalid IDs and caller-supplied saved state %#", (value) => {
+  ])("rejects invalid IDs/selection versions and caller-supplied itinerary state %#", (value) => {
     expect(itineraryGenerationRequestSchema.safeParse(value).success).toBe(false);
   });
 
@@ -129,6 +134,11 @@ describe("AI inputs and outputs", () => {
         itineraryGenerationInputSchema.safeParse({ ...value, selectedPlaces: [place] }).success,
       ).toBe(false);
     }
+    for (const versions of [{ selectionVersion: 4 }, { itineraryVersion: 2 }]) {
+      expect(itineraryGenerationInputSchema.safeParse({ ...value, ...versions }).success).toBe(
+        false,
+      );
+    }
     const missing = structuredClone(value);
     Reflect.deleteProperty(missing.recommendationForm.answers, "additionalInstructions");
     expect(itineraryGenerationInputSchema.safeParse(missing).success).toBe(false);
@@ -148,6 +158,8 @@ describe("AI inputs and outputs", () => {
       { recommendationForm: null },
       { selectedPlaces: input().selectedPlaces },
       { selectedPlaces: null },
+      { selectionVersion: 4 },
+      { itineraryVersion: 2 },
     ]) {
       expect(itineraryChatInputSchema.safeParse({ ...followUp, ...removedContext }).success).toBe(
         false,
@@ -178,6 +190,8 @@ describe("AI inputs and outputs", () => {
       { recommendationForm: input().recommendationForm },
       { recommendationForm: null },
       { message: "An update is not a chat message." },
+      { selectionVersion: 4 },
+      { itineraryVersion: 2 },
     ]) {
       expect(
         itinerarySelectionUpdateInputSchema.safeParse({ ...update, ...invalidContext }).success,

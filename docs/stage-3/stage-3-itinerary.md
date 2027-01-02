@@ -348,7 +348,7 @@ metadata out of presentation contracts.
 | Contract          | Established shape and behavior                                                                                                                                                                                                        |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Selection         | One recommendation UUID and category/index references, including an empty saved list. The server verifies membership and requires at least one resolved place before generation.                                                      |
-| Generation/Update action | One browser request carries the recommendation ID and action UUID. The backend loads the saved selection, source form and current itinerary, determines the operation, calls AI, validates/saves the result and returns it. Retries reuse the action UUID. |
+| Generation/Update action | One browser request carries the recommendation ID, confirmed selection version and action UUID. The backend verifies the selection version, loads current state, determines the operation, calls AI and validates/saves the result. Retries reuse the action UUID. |
 | Current itinerary | Verified owner and nullable itinerary metadata: itinerary UUID, source recommendation UUID and version. A successful absent lookup returns null; lookup failures remain failures.                                                     |
 | Itinerary         | Generation uses `itineraryGenerationResponseSchema`; selection-based Update uses `itinerarySelectionUpdateResponseSchema`. Both reuse `itinerarySchema` for the complete five-column plan, without a reply envelope. |
 | Chat action       | Itinerary UUID, intended version, action UUID and nonblank message. AI receives the current itinerary, relevant history and new message, without form/place inputs. Token/message budgets remain Stage 3.2 work. |
@@ -376,9 +376,10 @@ Stage 3.1 now requires one itinerary per user. Matching source recommendation ID
 mean Update under the existing itinerary ID; a different recommendation from
 History means Generate a new itinerary ID and replace the previous itinerary on
 success. `itineraryGenerationRequestSchema` covers all three operations with only
-the recommendation ID and action ID. The backend loads the saved selection and
-current itinerary and captures/checks their versions internally; the browser does
-not supply the operation or those versions. `currentItineraryResponseSchema` defines the owner-scoped
+the recommendation ID, confirmed selection version and action ID. The backend
+verifies that selection version, loads the current itinerary and captures/checks
+its itinerary version internally. The browser does not supply the operation or
+current itinerary version. Neither version is sent to AI. `currentItineraryResponseSchema` defines the owner-scoped
 nullable metadata used for the button comparison. These contracts define data
 shapes; one-per-user enforcement and lookup/generation operations remain 3.4–3.5 work.
 There is no standalone regenerate-from-scratch action.

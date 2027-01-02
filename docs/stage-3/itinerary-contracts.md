@@ -14,7 +14,7 @@ Database enforcement, the lookup operation and button/backend wiring remain late
 | Item | Schema                           | Contents                                                                                                                                                 | Direction          |
 | ---- | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
 | 1    | `itinerarySelectionSchema`       | One `recommendationId` and `selectedPlaces`, each containing `category` and zero-based `index`. An empty selection is valid.                             | Frontend → backend |
-| 2    | `itineraryGenerationRequestSchema` | Recommendation ID and action ID for generation or update. The backend loads saved state and decides initial generation, same-source update or replacement. | Frontend → backend |
+| 2    | `itineraryGenerationRequestSchema` | Recommendation ID, confirmed selection version and action ID for generation or update. The backend verifies the expected selection and chooses the operation from saved state. | Frontend → backend |
 | 3    | `itineraryGenerationInputSchema` | The source set's versioned `recommendationForm` and an array of complete selected-place JSON objects, without reference/place wrappers. | Backend → AI |
 | 4    | `itinerarySchema` | Shared complete itinerary content: ordered days and the five columns. Reused by AI responses, saved content and files. | Shared shape |
 | 4a | `itineraryGenerationResponseSchema` | Complete itinerary for initial/replacement generation; reuses `itinerarySchema` without a reply envelope. | AI → backend |
@@ -43,7 +43,8 @@ Stage 1's form validation and Stage 2's place/reference schemas are reused. Ther
 is no copied form definition or change to the existing recommendation contracts.
 
 The four user actions are selection, generation, update and chat. Generation and
-Update share one browser request containing only `recommendationId` and `actionId`.
+Update share one browser request containing `recommendationId`, `selectionVersion`
+and `actionId`. The selection version is the browser's last confirmed saved list.
 The backend loads the saved selection and current itinerary; Generation also
 loads the source form. It builds the appropriate AI input, validates and saves the result, then returns it. Chat
 still identifies its itinerary/version. Conversation history comes from the backend.
@@ -51,8 +52,8 @@ still identifies its itinerary/version. Conversation history comes from the back
 ## Generation, reselection and versions
 
 - Selection data may be empty under `itinerarySelectionSchema`. Generation/Update
-  requests identify the recommendation; the backend loads its saved selection,
-  captures its version and checks that the list is nonempty. The resolved AI input
+  requests identify the recommendation and expected selection version; the backend
+  verifies that the saved selection matches and is nonempty. The resolved AI input
   still requires at least one place under `itineraryGenerationInputSchema`.
   Stage 3.3.1 will save individual set-membership changes through
   `selectionChangeRequestSchema` and explicitly clears through `{ kind: "clear" }`.
@@ -66,8 +67,8 @@ still identifies its itinerary/version. Conversation history comes from the back
   is a separate UI decision, not a requirement established here.
 - The backend determines the operation from saved state: no itinerary means initial
   generation; a matching source means an update; a different source means replacement.
-  The browser supplies no operation kind, selection version or current itinerary
-  ID/version for this request. A completed replacement returns the new itinerary ID.
+  The browser supplies the confirmed selection version, but no operation kind or
+  current itinerary ID/version. A completed replacement returns the new itinerary ID.
   Parsing the request alone does not enforce ownership or one itinerary per user.
 - `currentItineraryResponseSchema` supplies the source ID for the button comparison.
   Its `itinerary` field is explicitly `null` only when a successful owner-scoped
@@ -79,8 +80,10 @@ still identifies its itinerary/version. Conversation history comes from the back
   identifies the itinerary version the user is working from; `selectionVersion`
   increases whenever the saved selection changes. The backend captures selection
   and itinerary versions during its DB reads and rechecks them before saving.
-  These counters do not describe the data format. They are not browser inputs to
-  Generation/Update; chat still submits its intended itinerary version.
+  Generation/Update includes the browser's expected `selectionVersion`; the backend
+  compares it before admission and rejects a stale list before starting a new AI call.
+  Its itinerary version remains internal; Chat submits its intended itinerary version.
+  These counters do not describe the data format and are not sent to AI.
 - `actionId` is a UUID reused for delivery retries of one logical action. A
   different UUID does not grant permission to retain a second itinerary for the user.
 - On generation or a same-source update, resolve the saved selection's indexes
@@ -96,8 +99,9 @@ still identifies its itinerary/version. Conversation history comes from the back
   enforcement, matching persisted versions and atomic saving belong to 3.3–3.8.
   A discussion reply does not advance the version; a successfully saved revision does.
 
-Generation/Update loads its authoritative inputs and expected current itinerary
-from the DB. Admission and finalization must reject changes to that captured state;
+Generation/Update first verifies the browser's expected selection version against
+the owned DB selection. It captures the current itinerary internally. Admission
+and finalization must reject changes to that state;
 UUID validation and owner uniqueness alone do not enforce this. Implementing the
 DB-read, AI-call, save-and-return flow remains Stage 3.4–3.5 work.
 
@@ -207,8 +211,8 @@ returns the action to follow and nullable itinerary/version metadata.
 | Question without a change           | Return `{ reply, itinerary: null }`; save the reply without a new itinerary version.                                                                                                                     |
 | Move an activity                    | Return a reply and complete revised itinerary, then save the next version of the same itinerary.                                                                                                         |
 | Change dates                        | Accept valid new dates/day ordering; preserve the original saved form.                                                                                                                                   |
-| Reselect places                     | Send recommendation ID and action ID. The backend finds the same source and updates the existing itinerary using fresh saved inputs. Preserve the plan if updating fails. |
-| Generate from History               | Send recommendation ID and action ID. The backend finds a different source and generates a new itinerary, replacing the old one only after success. |
+| Reselect places                     | Send recommendation ID, confirmed selection version and action ID. The backend verifies that selection and updates the same-source itinerary. Preserve the plan if updating fails. |
+| Generate from History               | Send recommendation ID, confirmed selection version and action ID. The backend verifies that selection and generates a different-source replacement, saving it only on success. |
 | Return to a superseded source set | Generate a fresh replacement using that set's original form; do not restore its old itinerary or conversation. |
 | Duplicate delivery                  | Reuse the same action's work/result. UUID validation alone does not enforce idempotence.                                                                                                                 |
 | Outdated version                    | Return `stale-version`; do not overwrite a newer accepted plan.                                                                                                                                          |
@@ -237,6 +241,23 @@ work. Selection schemas establish reference structure and permit an empty list;
 generation-input schemas require at least one resolved place.
 
 ## Verification
+
+Selection-version request amendment, 2 January 2027: checked on
+`stage-3-itinerary`, based on `c9145fb`. The shared browser Generation/Update
+request now requires a positive integer `selectionVersion`; missing, null,
+nonpositive, fractional and string versions are rejected. Version-value
+comparison against the DB remains required backend implementation work.
+
+The focused contract file passed 68 tests, all unit tests passed 908 tests across
+40 files, typecheck passed and lint passed with the same four existing hook
+warnings. The smaller total compared with the earlier working-tree run excludes
+the uncommitted #73 selection implementation, which is safely stashed on
+`stage-3.3`. Switching branches left stale generated Next.js route types pointing
+at that stashed route; regenerating `.next` type caches resolved the typecheck
+without changing application code. Browser/build/DB suites were not repeated for
+this unused-request-schema amendment. Version counters stay out of AI inputs and
+responses; the backend checks the submitted selection version and captures the
+current itinerary version for its database concurrency checks.
 
 Latest contract amendment, 2 January 2027: checked the uncommitted Stage 3.1
 contract/consumer/test changes on `stage-3.3`, based on `0ea3ea1`.
