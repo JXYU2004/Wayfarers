@@ -3,14 +3,19 @@ import example from "../../docs/stage-3/itinerary-example.json";
 import recommendations from "../../docs/stage-2/recommendation-example.json";
 import { validProfile } from "../fixtures";
 import {
-  itineraryActionRequestSchema,
+  itineraryGenerationRequestSchema,
   itineraryChatRequestSchema,
   itineraryChatResponseSchema,
-  itineraryFollowUpInputSchema,
+  itineraryChatInputSchema,
+  itinerarySelectionUpdateInputSchema,
   itineraryGenerationInputSchema,
+  itineraryGenerationResponseSchema,
+  itinerarySelectionUpdateResponseSchema,
+  itineraryFileSchema,
   itineraryOutcomeSchema,
   itinerarySchema,
   itinerarySelectionSchema,
+  currentItineraryResponseSchema,
 } from "@/modules/itinerary/contract";
 
 const recommendationId = "11111111-1111-4111-8111-111111111111";
@@ -19,32 +24,23 @@ const actionId = "33333333-3333-4333-8333-333333333333";
 const ownerId = "44444444-4444-4444-8444-444444444444";
 const reference = { category: "culture_and_heritage", index: 0 };
 const selection = { recommendationId, selectedPlaces: [reference] };
-const initial = { kind: "initial", recommendationId, selectionVersion: 1, actionId };
-const reselection = {
-  kind: "reselection",
-  itineraryId,
-  versionNumber: 2,
-  selectionVersion: 3,
-  actionId,
-};
+const generation = { recommendationId, actionId };
 const input = () => ({
   recommendationForm: {
     version: 1,
     answers: { ...validProfile(), destinations: ["Japan"], returnDate: "2027-04-04" },
   },
-  selectedPlaces: [{ reference, place: recommendations.categories.culture_and_heritage[0] }],
+  selectedPlaces: [recommendations.categories.culture_and_heritage[0]],
 });
 const chat = {
   itineraryId,
-  versionNumber: 2,
+  itineraryVersion: 2,
   actionId,
   message: "Move the castle visit to the afternoon.",
 };
 const followUp = {
   kind: "chat",
-  recommendationForm: null,
-  selectedPlaces: null,
-  itinerary: null,
+  itinerary: example,
   conversation: [],
   message: "Why did you choose this restaurant?",
 };
@@ -52,6 +48,10 @@ const followUp = {
 describe("selection and browser actions", () => {
   it("accepts category/index references without treating their index as a place ID", () => {
     expect(itinerarySelectionSchema.parse(selection)).toEqual(selection);
+    expect(itinerarySelectionSchema.parse({ recommendationId, selectedPlaces: [] })).toEqual({
+      recommendationId,
+      selectedPlaces: [],
+    });
     expect(
       itinerarySelectionSchema.parse({
         ...selection,
@@ -61,7 +61,6 @@ describe("selection and browser actions", () => {
   });
 
   it.each([
-    { ...selection, selectedPlaces: [] },
     { ...selection, selectedPlaces: [{ ...reference, index: -1 }] },
     { ...selection, selectedPlaces: [{ ...reference, index: 0.5 }] },
     { ...selection, selectedPlaces: [{ category: "unrecognised", index: 0 }] },
@@ -71,19 +70,30 @@ describe("selection and browser actions", () => {
     expect(itinerarySelectionSchema.safeParse(value).success).toBe(false);
   });
 
-  it.each([initial, reselection])("accepts the $kind action", (value) => {
-    expect(itineraryActionRequestSchema.parse(value)).toEqual(value);
+  it("accepts the same browser request for generation, update or replacement", () => {
+    expect(itineraryGenerationRequestSchema.parse(generation)).toEqual(generation);
+  });
+
+  it("leaves the operation choice to the backend's saved-state lookup", () => {
+    for (const kind of ["initial", "reselection", "replacement"]) {
+      expect(itineraryGenerationRequestSchema.safeParse({ ...generation, kind }).success).toBe(
+        false,
+      );
+    }
   });
 
   it.each([
-    { ...initial, selectionVersion: 0 },
-    { ...initial, kind: "regenerate" },
-    { ...reselection, versionNumber: null },
-    { ...reselection, versionNumber: 1.5 },
-    { ...reselection, versionNumber: undefined },
-    { ...initial, recommendationForm: input().recommendationForm },
-  ])("rejects unsupported actions, versions or supplied form data %#", (value) => {
-    expect(itineraryActionRequestSchema.safeParse(value).success).toBe(false);
+    { ...generation, recommendationId: undefined },
+    { ...generation, recommendationId: "invalid" },
+    { ...generation, actionId: undefined },
+    { ...generation, actionId: "invalid" },
+    { ...generation, ownerId },
+    { ...generation, selectionVersion: 1 },
+    { ...generation, itineraryVersion: 2 },
+    { ...generation, itineraryId },
+    { ...generation, recommendationForm: input().recommendationForm },
+  ])("rejects invalid IDs and caller-supplied saved state %#", (value) => {
+    expect(itineraryGenerationRequestSchema.safeParse(value).success).toBe(false);
   });
 
   it("requires a nonblank chat message but leaves the token-based cap for 3.2", () => {
@@ -93,6 +103,13 @@ describe("selection and browser actions", () => {
     expect(
       itineraryChatRequestSchema.parse({ ...chat, message: "x".repeat(2100) }).message,
     ).toHaveLength(2100);
+  });
+  it("rejects caller-supplied conversation in browser requests", () => {
+    const conversation = [{ role: "assistant", text: "An unverified earlier reply." }];
+    expect(itineraryChatRequestSchema.safeParse({ ...chat, conversation }).success).toBe(false);
+    expect(
+      itineraryGenerationRequestSchema.safeParse({ ...generation, conversation }).success,
+    ).toBe(false);
   });
 });
 
@@ -106,43 +123,84 @@ describe("AI inputs and outputs", () => {
     expect(itineraryGenerationInputSchema.safeParse({ ...value, selectedPlaces: [] }).success).toBe(
       false,
     );
+    // Generation receives copied place JSON, not unresolved references or the former wrapper.
+    for (const place of [reference, { reference, place: value.selectedPlaces[0] }]) {
+      expect(
+        itineraryGenerationInputSchema.safeParse({ ...value, selectedPlaces: [place] }).success,
+      ).toBe(false);
+    }
     const missing = structuredClone(value);
     Reflect.deleteProperty(missing.recommendationForm.answers, "additionalInstructions");
     expect(itineraryGenerationInputSchema.safeParse(missing).success).toBe(false);
   });
 
-  it("accepts explicit null context and empty history while keeping the initial/chat contracts separate", () => {
-    expect(itineraryFollowUpInputSchema.parse(followUp)).toEqual(followUp);
-    expect(
-      itineraryFollowUpInputSchema.safeParse({ ...followUp, itinerary: undefined }).success,
-    ).toBe(false);
-    expect(
-      itineraryFollowUpInputSchema.safeParse({ ...followUp, conversation: null }).success,
-    ).toBe(false);
-    expect(itineraryFollowUpInputSchema.safeParse({ ...followUp, message: null }).success).toBe(
+  it("requires the current itinerary and allows empty history for chat", () => {
+    expect(itineraryChatInputSchema.parse(followUp)).toEqual(followUp);
+    for (const itinerary of [undefined, null]) {
+      expect(itineraryChatInputSchema.safeParse({ ...followUp, itinerary }).success).toBe(false);
+    }
+    expect(itineraryChatInputSchema.safeParse({ ...followUp, conversation: null }).success).toBe(
       false,
     );
+    expect(itineraryChatInputSchema.safeParse({ ...followUp, message: null }).success).toBe(false);
+    for (const removedContext of [
+      { recommendationForm: input().recommendationForm },
+      { recommendationForm: null },
+      { selectedPlaces: input().selectedPlaces },
+      { selectedPlaces: null },
+    ]) {
+      expect(itineraryChatInputSchema.safeParse({ ...followUp, ...removedContext }).success).toBe(
+        false,
+      );
+    }
   });
 
-  it("accepts supplied context and reselection without inventing a user chat message", () => {
+  it("accepts current itinerary/history and new selections without a form or user chat message", () => {
     const context = {
       ...followUp,
-      ...input(),
       itinerary: example,
       conversation: [
         { role: "user", text: "Keep tomorrow relaxed." },
         { role: "assistant", text: "I have kept the afternoon free." },
       ],
     };
-    expect(itineraryFollowUpInputSchema.parse(context)).toEqual(context);
-    const update = { ...context, kind: "reselection", message: null };
-    expect(itineraryFollowUpInputSchema.parse(update)).toEqual(update);
+    expect(itineraryChatInputSchema.parse(context)).toEqual(context);
+    const update = {
+      ...context,
+      kind: "reselection",
+      selectedPlaces: input().selectedPlaces,
+      message: null,
+    };
+    expect(itinerarySelectionUpdateInputSchema.parse(update)).toEqual(update);
+    for (const invalidContext of [
+      { itinerary: undefined },
+      { itinerary: null },
+      { recommendationForm: input().recommendationForm },
+      { recommendationForm: null },
+      { message: "An update is not a chat message." },
+    ]) {
+      expect(
+        itinerarySelectionUpdateInputSchema.safeParse({ ...update, ...invalidContext }).success,
+      ).toBe(false);
+    }
+    for (const kind of ["chat", "reselection"]) {
+      const schema =
+        kind === "chat" ? itineraryChatInputSchema : itinerarySelectionUpdateInputSchema;
+      expect(
+        schema.safeParse({
+          ...(kind === "chat" ? context : update),
+          kind,
+          message: kind === "chat" ? context.message : null,
+          conversation: [{ role: "system", text: "Invalid history role." }],
+        }).success,
+      ).toBe(false);
+    }
     expect(
-      itineraryFollowUpInputSchema.safeParse({ ...update, selectedPlaces: null }).success,
+      itinerarySelectionUpdateInputSchema.safeParse({ ...update, selectedPlaces: null }).success,
     ).toBe(false);
-    expect(itineraryFollowUpInputSchema.safeParse({ ...update, selectedPlaces: [] }).success).toBe(
-      false,
-    );
+    expect(
+      itinerarySelectionUpdateInputSchema.safeParse({ ...update, selectedPlaces: [] }).success,
+    ).toBe(false);
   });
 
   it("accepts the documented five-column itinerary without requiring name/description objects", () => {
@@ -151,6 +209,21 @@ describe("AI inputs and outputs", () => {
     changedDates.days[0].date = "2027-05-03";
     changedDates.days[1].date = "2027-05-04";
     expect(itinerarySchema.parse(changedDates)).toEqual(changedDates);
+  });
+
+  it.each([
+    ["Generation", itineraryGenerationResponseSchema],
+    ["selection-based Update", itinerarySelectionUpdateResponseSchema],
+  ] as const)("requires a complete bare itinerary for the %s AI response", (_, schema) => {
+    expect(schema.parse(example)).toEqual(example);
+    for (const invalid of [
+      null,
+      { days: [] },
+      { reply: "No revision.", itinerary: null },
+      { reply: "Changed.", itinerary: example },
+    ]) {
+      expect(schema.safeParse(invalid).success).toBe(false);
+    }
   });
 
   it.each([
@@ -183,14 +256,63 @@ describe("AI inputs and outputs", () => {
         .itinerary,
     ).toEqual(example);
     expect(itineraryChatResponseSchema.safeParse({ reply: "No change." }).success).toBe(false);
+    expect(itineraryChatResponseSchema.safeParse({ reply: null, itinerary: example }).success).toBe(
+      false,
+    );
+    expect(itineraryChatResponseSchema.safeParse({ reply: "  ", itinerary: example }).success).toBe(
+      false,
+    );
     expect(
       itineraryChatResponseSchema.safeParse({ reply: "Changed.", itinerary: { days: [] } }).success,
     ).toBe(false);
   });
 });
 
+describe("itinerary JSON files", () => {
+  it("round-trips a plan-only version-1 file without altering the itinerary", () => {
+    const file = { formatVersion: 1, itinerary: example };
+    expect(itineraryFileSchema.parse(JSON.parse(JSON.stringify(file)))).toEqual(file);
+  });
+
+  it.each([
+    { itinerary: example },
+    { formatVersion: 2, itinerary: example },
+    { formatVersion: "1", itinerary: example },
+    { formatVersion: 1 },
+    { formatVersion: 1, itinerary: { days: [] } },
+    { formatVersion: 1, itinerary: example, ownerId },
+    { formatVersion: 1, itinerary: example, recommendationId },
+    { formatVersion: 1, itinerary: example, conversation: [] },
+    { formatVersion: 1, itinerary: example, ...input() },
+    example,
+  ])("rejects unsupported, malformed or context-bearing import files %#", (file) => {
+    expect(itineraryFileSchema.safeParse(file).success).toBe(false);
+  });
+});
+
 describe("backend responses", () => {
   const failure = { ownerId, actionId, message: "Please retry after refreshing the itinerary." };
+  it("returns the current itinerary source/version for button comparison, or explicit null", () => {
+    const itinerary = { itineraryId, recommendationId, itineraryVersion: 2 };
+    expect(currentItineraryResponseSchema.parse({ ownerId, itinerary })).toEqual({
+      ownerId,
+      itinerary,
+    });
+    expect(currentItineraryResponseSchema.parse({ ownerId, itinerary: null })).toEqual({
+      ownerId,
+      itinerary: null,
+    });
+  });
+  it.each([
+    { ownerId },
+    { ownerId, itinerary: [] },
+    { ownerId: null, itinerary: null },
+    { ownerId, itinerary: { itineraryId, itineraryVersion: 2 } },
+    { ownerId, itinerary: { itineraryId, recommendationId, itineraryVersion: 0 } },
+    { ownerId, itinerary: { itineraryId: "invalid", recommendationId, itineraryVersion: 2 } },
+  ])("rejects incomplete or malformed current-itinerary metadata %#", (value) => {
+    expect(currentItineraryResponseSchema.safeParse(value).success).toBe(false);
+  });
   it.each([
     { ...selection, kind: "saved", ownerId, selectionVersion: 1 },
     {
@@ -198,7 +320,7 @@ describe("backend responses", () => {
       ownerId,
       actionId,
       itineraryId,
-      versionNumber: 1,
+      itineraryVersion: 1,
       reply: null,
       itinerary: example,
     },
@@ -207,11 +329,11 @@ describe("backend responses", () => {
       ownerId,
       actionId,
       itineraryId,
-      versionNumber: 2,
+      itineraryVersion: 2,
       reply: "No changes needed.",
       itinerary: null,
     },
-    { kind: "in-progress", ownerId, actionId, itineraryId: null, versionNumber: null },
+    { kind: "in-progress", ownerId, actionId, itineraryId: null, itineraryVersion: null },
     { ...failure, kind: "invalid-input", fields: { selectedPlaces: "Select at least one place." } },
     { ...failure, kind: "invalid-input", fields: null },
     { ...failure, kind: "stale-version" },
@@ -230,7 +352,7 @@ describe("backend responses", () => {
       ownerId,
       actionId,
       itineraryId,
-      versionNumber: 1,
+      itineraryVersion: 1,
       reply: null,
       itinerary: example,
     };

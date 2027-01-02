@@ -55,6 +55,10 @@ and `selectedPlaces`. Both existing instruction fields and all other original
 answers are preserved. Output is exactly `Itinerary`; diagnostics and version
 metadata are kept outside its five-field daily structure.
 
+Current preparation resolves selection references into plain place JSON objects
+in `selectedPlaces`, without `{ reference, place }` wrappers. Archived experiment
+requests and measurements retain the earlier format used when they were recorded.
+
 ## Reusable operation and baseline prompt
 
 [`prepareInitialItineraryRequest`](../../src/modules/itinerary/request.ts) is pure

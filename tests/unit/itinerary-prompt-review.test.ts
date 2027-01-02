@@ -16,6 +16,7 @@ import {
   getInitialItineraryPrompt,
   initialItineraryPrompt,
   INITIAL_ITINERARY_PROMPT_VERSION,
+  type InitialItineraryPromptId,
 } from "@/modules/itinerary/prompt";
 import {
   measureInitialItineraryRequest,
@@ -28,6 +29,23 @@ function fixture(name: keyof typeof itineraryExperimentCases) {
   );
 }
 
+// Recorded runs used reference/place wrappers. Reconstruct that historical payload only
+// for its archived measurements; current provider inputs remain plain place JSON.
+function recordedBaselineRequest(prompt: InitialItineraryPromptId = "v1") {
+  const source = fixture("baseline");
+  const { input } = prepareItineraryFixture(source);
+  return {
+    ...prepareInitialItineraryRequest(input, prompt),
+    input: JSON.stringify({
+      ...input,
+      selectedPlaces: input.selectedPlaces.map((place, index) => ({
+        reference: source.selection.selectedPlaces[index],
+        place,
+      })),
+    }),
+  };
+}
+
 describe("versioned initial prompt review fixtures", () => {
   it("preserves the exact v1 source and default request measured in the authorised baseline", () => {
     const source = readFileSync(
@@ -38,8 +56,7 @@ describe("versioned initial prompt review fixtures", () => {
     );
     expect(INITIAL_ITINERARY_PROMPT_VERSION).toBe("initial-itinerary-v1");
     expect(getInitialItineraryPrompt().instructions).toBe(initialItineraryPrompt);
-    const { input } = prepareItineraryFixture(fixture("baseline"));
-    expect(measureInitialItineraryRequest(prepareInitialItineraryRequest(input))).toEqual(
+    expect(measureInitialItineraryRequest(recordedBaselineRequest())).toEqual(
       v1Diagnostics.inputSize,
     );
   });
@@ -51,8 +68,7 @@ describe("versioned initial prompt review fixtures", () => {
     expect(createHash("sha256").update(source).digest("hex")).toBe(
       v2Run.sourceHashes["src/modules/itinerary/prompts/initial-v2.ts"],
     );
-    const { input } = prepareItineraryFixture(fixture("baseline"));
-    expect(measureInitialItineraryRequest(prepareInitialItineraryRequest(input, "v2"))).toEqual(
+    expect(measureInitialItineraryRequest(recordedBaselineRequest("v2"))).toEqual(
       v2Diagnostics.inputSize,
     );
   });
@@ -64,8 +80,7 @@ describe("versioned initial prompt review fixtures", () => {
     expect(createHash("sha256").update(source).digest("hex")).toBe(
       v3Run.sourceHashes["src/modules/itinerary/prompts/initial-v3.ts"],
     );
-    const { input } = prepareItineraryFixture(fixture("baseline"));
-    expect(measureInitialItineraryRequest(prepareInitialItineraryRequest(input, "v3"))).toEqual(
+    expect(measureInitialItineraryRequest(recordedBaselineRequest("v3"))).toEqual(
       v3Diagnostics.inputSize,
     );
   });
@@ -77,8 +92,7 @@ describe("versioned initial prompt review fixtures", () => {
     expect(createHash("sha256").update(source).digest("hex")).toBe(
       v4Run.sourceHashes["src/modules/itinerary/prompts/initial-v4.ts"],
     );
-    const { input } = prepareItineraryFixture(fixture("baseline"));
-    expect(measureInitialItineraryRequest(prepareInitialItineraryRequest(input, "v4"))).toEqual(
+    expect(measureInitialItineraryRequest(recordedBaselineRequest("v4"))).toEqual(
       v4Diagnostics.inputSize,
     );
   });
@@ -147,10 +161,10 @@ describe("versioned initial prompt review fixtures", () => {
   it("keeps the two city-specific museum occurrences despite identical short names", () => {
     const { input } = prepareItineraryFixture(fixture("sparse-repeated-names"));
     const [tokyo, kyoto] = input.selectedPlaces;
-    expect(tokyo.place.place_name).toBe(kyoto.place.place_name);
-    expect(tokyo.reference).not.toEqual(kyoto.reference);
-    expect(tokyo.place.description).toContain("Tokyo National Museum");
-    expect(kyoto.place.description).toContain("Kyoto National Museum");
+    expect(tokyo.place_name).toBe(kyoto.place_name);
+    expect(tokyo).not.toEqual(kyoto);
+    expect(tokyo.description).toContain("Tokyo National Museum");
+    expect(kyoto.description).toContain("Kyoto National Museum");
     expect(input.selectedPlaces).toHaveLength(2);
   });
 });

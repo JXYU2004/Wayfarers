@@ -11,7 +11,7 @@ import {
 } from "@/modules/recommendations/provider-diagnostics";
 import {
   itineraryGenerationInputSchema,
-  itinerarySchema,
+  itineraryGenerationResponseSchema,
   type Itinerary,
   type ItineraryGenerationInput,
 } from "./contract";
@@ -166,7 +166,7 @@ export async function generateInitialItinerary(
     } catch {
       throw new ItineraryGenerationError("invalid-json");
     }
-    const result = itinerarySchema.safeParse(parsed);
+    const result = itineraryGenerationResponseSchema.safeParse(parsed);
     if (!result.success) throw new ItineraryGenerationError("invalid-response");
     // Inclusion and feasibility are prompt/quality observations, not coverage gates.
     return result.data;

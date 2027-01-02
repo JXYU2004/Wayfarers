@@ -20,13 +20,12 @@ describe("initial itinerary experiment preparation", () => {
     expect(itinerarySchema.parse(output)).toEqual(baseline.output);
     expect(input.recommendationForm).toEqual(baseline.source.recommendationForm);
     expect(input.selectedPlaces).toEqual(
-      baseline.selection.selectedPlaces.map((reference) => ({
-        reference,
-        place:
+      baseline.selection.selectedPlaces.map(
+        (reference) =>
           baseline.source.recommendations.categories[
             reference.category as "culture_and_heritage" | "food_and_drinks"
           ][reference.index],
-      })),
+      ),
     );
     expect(output.days.map((day) => day.date)).toEqual([
       input.recommendationForm.answers.departureDate,
@@ -98,8 +97,11 @@ describe("initial itinerary experiment preparation", () => {
     fixture.output.days[0].activities.morning = [];
     const prepared = prepareItineraryFixture(fixture);
     expect(prepared.input.selectedPlaces).toHaveLength(2);
-    expect(prepared.input.selectedPlaces[0].reference).not.toEqual(
-      prepared.input.selectedPlaces[1].reference,
+    expect(prepared.input.selectedPlaces[0]).toEqual(
+      fixture.source.recommendations.categories.culture_and_heritage[0],
+    );
+    expect(prepared.input.selectedPlaces[1]).toEqual(
+      fixture.source.recommendations.categories.food_and_drinks[0],
     );
     expect(prepared.output).toEqual(fixture.output);
   });

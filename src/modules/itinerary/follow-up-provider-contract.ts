@@ -1,12 +1,11 @@
 import { z } from "zod";
-import type { ItineraryChatResponse } from "./contract";
+import type { ItineraryChatInput, ItineraryChatResponse } from "./contract";
 import {
   itineraryInputSizeSchema,
   itineraryProviderErrorCodeSchema,
   itineraryUsageSchema,
 } from "./provider-contract";
 import { FOLLOW_UP_PROMPT_VERSION } from "./follow-up-prompt";
-import type { ItineraryChatInput } from "./follow-up-request";
 
 // Provisional experiment bounds, not measured production allowances. Revisit in 3.2.6.
 export const FOLLOW_UP_SETTINGS = Object.freeze({

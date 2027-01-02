@@ -4,8 +4,8 @@ import { prepareItineraryFixture } from "../../scripts/itinerary-fixture";
 import { createFollowUpSession } from "@/modules/itinerary/follow-up-session";
 import { ItineraryFollowUpError } from "@/modules/itinerary/follow-up-provider-contract";
 
-const { input, output } = prepareItineraryFixture(baseline);
-const seed = { ...input, itinerary: output };
+const { output } = prepareItineraryFixture(baseline);
+const seed = { itinerary: output };
 
 it("sends successful clarification history and the latest accepted plan on the next turn", async () => {
   const revised = structuredClone(output);
@@ -22,7 +22,7 @@ it("sends successful clarification history and the latest accepted plan on the n
   expect(session.snapshot().itinerary).toEqual(revised);
   await session.submit("What changed?");
   expect(generate.mock.calls[1][0]).toMatchObject({
-    recommendationForm: input.recommendationForm,
+    itinerary: output,
     conversation: [
       { role: "user", text: "Split up Saturday's activities." },
       { role: "assistant", text: "Keep the existing dates?" },
@@ -76,7 +76,6 @@ it("does not call a provider for blanks, closed sessions or oversized context", 
 
 it("isolates snapshots and provider input from session state", async () => {
   const generate = vi.fn(async (provided) => {
-    provided.recommendationForm.answers.tripName = "mutated";
     provided.itinerary.days = [];
     throw new Error("private provider details");
   });
@@ -84,7 +83,7 @@ it("isolates snapshots and provider input from session state", async () => {
   session.snapshot().itinerary.days = [];
   expect(await session.submit("Explain the plan")).toEqual({ kind: "failed", code: "provider" });
   expect(session.snapshot().itinerary).toEqual(output);
-  expect(seed.recommendationForm).toEqual(input.recommendationForm);
+  expect(seed.itinerary).toEqual(output);
 });
 
 it("prevents overlapping submissions and ignores results after session closure", async () => {

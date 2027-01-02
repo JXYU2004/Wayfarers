@@ -2,8 +2,8 @@
 
 This standalone experiment lets a developer act as a user of the trip-planning
 assistant in a terminal. It starts from the **hand-authored Kyoto sample** used
-by the initial experiment, including its original complete form, both instruction
-fields, selected places and 3–4 April 2027 itinerary. It does not read a real
+by the initial experiment, using its 3–4 April 2027 itinerary. Chat no longer sends
+the original form or selected-place JSON. It does not read a real
 user's saved trip. No website routes, database writes, application quota
 coordination, saved versions or durable messages are introduced.
 
@@ -85,20 +85,22 @@ further messages make no calls. The experiment does not save a transcript.
 ## Context, provider and diagnostics
 
 [`generateItineraryFollowUp`](../../src/modules/itinerary/follow-up-server.ts)
-is a reusable server-only operation accepting the `chat` variant of the existing
-`itineraryFollowUpInputSchema`. It returns the existing
+is a reusable server-only operation accepting `itineraryChatInputSchema` from the
+shared itinerary contract. Selection-based updates have a separate
+`itinerarySelectionUpdateInputSchema`. The operation returns the existing
 `itineraryChatResponseSchema` shape, `{ reply, itinerary }`. The runner handles
 terminal/file concerns; the operation handles input validation, request
 preparation, one Gemini attempt, response validation and safe diagnostics. Later
 Stage 3.8 callers must supply owned context and coordinate admission/persistence.
 Reselection is deliberately not implemented here; it belongs to Stage 3.2.4.
 
-The baseline sends the complete original form, selected places, current itinerary,
-all successful prior turns and the separate latest message on every call. Prior
-conversation excludes the latest message. It assumes no provider-held memory.
-Explicit null context is permitted by the shared contract; the prompt asks for
-missing essential context rather than inventing a plan. The terminal always
-starts with complete sample context. Later Stage 1 saves are never consulted.
+Current requests send the current itinerary, successful prior turns and the
+separate latest message on every call, without form/place inputs. Prior conversation
+excludes the latest message. No provider-held memory is assumed. The current
+itinerary is required; later Stage 1 saves are never consulted. The versioned v1
+prompt still describes the former form/place context and requires separate
+alignment with this contract. Recorded experiment evidence retains its original
+payload and prompt; it does not verify this new input policy.
 
 Provisional settings are a 60-second deadline, 8,192 output tokens, one attempt
 and a 65,536-byte prepared-request bound. The byte metric includes serialized

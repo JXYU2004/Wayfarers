@@ -40,10 +40,10 @@ The [implemented #45 tracking](stage-2/recommendation-requests.md) compares agai
 
 ## Stage 3: itinerary and refinement
 
-| Guide                                                               | Covers                                                                                                                                                                      |
-| ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [Itinerary roadmap](stage-3/stage-3-itinerary.md)                   | Stage 3 implementation stages, dependencies and completion criteria.                                                                                                        |
-| [Itinerary contracts and decisions](stage-3/itinerary-contracts.md) | The eight contract boundaries, null conventions, itinerary format, reselection policy and prompt-based selected-place inclusion with feasibility-driven omissions accepted. |
+| Guide                                                               | Covers                                                                                                                                                            |
+| ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Itinerary roadmap](stage-3/stage-3-itinerary.md)                   | Stage 3 implementation stages, dependencies and completion criteria.                                                                                              |
+| [Itinerary contracts and decisions](stage-3/itinerary-contracts.md) | Selection, generation, update and chat contracts, one-itinerary-per-user replacement, current-itinerary metadata, null conventions, itinerary format and prompt-based inclusion. |
 
 The [itinerary page UI](stage-3/itinerary-page-ui.md) documents the sample-only
 `/itinerary/preview` route, component inputs, responsive layout and #79 verification.
