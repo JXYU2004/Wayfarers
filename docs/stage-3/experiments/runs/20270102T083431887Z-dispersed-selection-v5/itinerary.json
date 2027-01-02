@@ -1,0 +1,51 @@
+{
+  "days": [
+    {
+      "date": "2027-04-10",
+      "activities": {
+        "morning": [
+          "Enjoy a gentle, unhurried start to the day near your Kyoto base."
+        ],
+        "afternoon": [
+          "Explore the historic grounds of Nijo Castle, Kyoto at a relaxed pace."
+        ],
+        "evening": [
+          "As an optional outing, take a quiet evening walk along the riverside segment of the Kamo River near Sanjo-dori."
+        ]
+      },
+      "food": {
+        "breakfast": "Enjoy a quiet vegetarian breakfast at your hotel.",
+        "lunch": "Reserve a long, unhurried vegetarian lunch near the castle area.",
+        "dinner": "Savor a traditional vegetarian meal in central Kyoto.",
+        "others": []
+      },
+      "accommodations": [
+        "Midrange hotel located centrally in Kyoto near transport links."
+      ],
+      "additional_remarks": [
+        "Please confirm the opening and access details for Nijo Castle before visiting.",
+        "Allow regular rest breaks throughout this sightseeing day.",
+        "Please confirm vegetarian ingredients for all food selections."
+      ]
+    },
+    {
+      "date": "2027-04-11",
+      "activities": {
+        "morning": [],
+        "afternoon": [],
+        "evening": []
+      },
+      "food": {
+        "breakfast": "Enjoy a final vegetarian breakfast at your Kyoto hotel.",
+        "lunch": null,
+        "dinner": null,
+        "others": []
+      },
+      "accommodations": [],
+      "additional_remarks": [
+        "Return to Kyoto Station for your departure, and please confirm the required transfer window.",
+        "Allow a generous extra buffer for transfers and travel delays on the final day."
+      ]
+    }
+  ]
+}

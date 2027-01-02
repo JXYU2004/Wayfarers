@@ -1,0 +1,162 @@
+{
+  "source": {
+    "recommendationId": "33333333-3333-4333-8333-333333333333",
+    "recommendationForm": {
+      "version": 1,
+      "answers": {
+        "tripName": "Overloaded Japan selection sample",
+        "destinations": ["Japan"],
+        "departureDate": "2027-04-10",
+        "returnDate": "2027-04-11",
+        "travellers": 1,
+        "companions": "solo",
+        "startingLocation": "Kyoto Station, Japan",
+        "endingLocation": "Kyoto Station, Japan",
+        "transport": "public",
+        "interests": {
+          "nature": 8,
+          "adventure": 4,
+          "culture": 9,
+          "food": 10,
+          "shopping": 5,
+          "photography": 7,
+          "relaxation": 6,
+          "hiddenGems": 9
+        },
+        "topInterests": ["food", "culture", "hiddenGems"],
+        "pace": "relaxed",
+        "adventureLevel": "easy",
+        "touristPreference": "mixture",
+        "dailySchedule": "flexible",
+        "freeTime": "some",
+        "styleNotes": "Stay based in Kyoto, keep days light and avoid long transfers. Leave time for a long lunch.",
+        "budget": "midrange",
+        "accommodation": "hotels",
+        "dailyTravelTime": "under1",
+        "walking": "minimal",
+        "visitedPlaces": "Tokyo and Nara on a previous trip. Happy to revisit Kyoto.",
+        "avoidActivities": "Theme parks and strenuous mountain hikes.",
+        "additionalInstructions": "Prefer vegetarian meals. Prioritise a feasible gentle trip even if distant selections must be omitted."
+      }
+    },
+    "recommendations": {
+      "categories": {
+        "nature_and_scenery": [
+          {
+            "place_name": "Nara Park, Nara",
+            "tags": ["Nara"],
+            "description": "A park selection in Nara, outside the Kyoto base.",
+            "personalised_reason": "An outdoor option whose transfer and walking needs may conflict with this short trip."
+          }
+        ],
+        "food_and_drinks": [
+          {
+            "place_name": "Nishiki Market, Kyoto",
+            "tags": ["Kyoto", "market"],
+            "description": "A central Kyoto food-market option; ingredients and walking conditions need checking.",
+            "personalised_reason": "A food-focused local option with vegetarian ingredients to confirm."
+          }
+        ],
+        "culture_and_heritage": [
+          {
+            "place_name": "Nijo Castle, Kyoto",
+            "tags": ["Kyoto"],
+            "description": "A cultural visit within Kyoto; check access and opening arrangements.",
+            "personalised_reason": "A local cultural priority for a gentle Kyoto-based trip."
+          },
+          {
+            "place_name": "Tokyo National Museum, Tokyo",
+            "tags": ["Tokyo"],
+            "description": "A museum selection in Tokyo, in a different city from the Kyoto base.",
+            "personalised_reason": "A selected cultural interest whose long-distance travel may not fit this short trip."
+          },
+          {
+            "place_name": "Kiyomizu-dera, Kyoto",
+            "tags": ["Kyoto"],
+            "description": "A Kyoto temple selection; check the walking and access demands before choosing it.",
+            "personalised_reason": "A cultural option to weigh against the minimal-walking preference."
+          }
+        ],
+        "attractions_and_sightseeing": [
+          {
+            "place_name": "Osaka Aquarium Kaiyukan, Osaka",
+            "tags": ["Osaka"],
+            "description": "An aquarium selection in Osaka, outside the Kyoto base.",
+            "personalised_reason": "An optional interest that competes with the short-transfer constraint."
+          }
+        ],
+        "adventure_and_activities": [],
+        "shopping_and_entertainment": [],
+        "relaxation_and_leisure": [],
+        "hidden_gems_and_local_experiences": []
+      }
+    }
+  },
+  "selection": {
+    "recommendationId": "33333333-3333-4333-8333-333333333333",
+    "selectedPlaces": [
+      {
+        "category": "culture_and_heritage",
+        "index": 0
+      },
+      {
+        "category": "culture_and_heritage",
+        "index": 1
+      },
+      {
+        "category": "culture_and_heritage",
+        "index": 2
+      },
+      {
+        "category": "food_and_drinks",
+        "index": 0
+      },
+      {
+        "category": "attractions_and_sightseeing",
+        "index": 0
+      },
+      {
+        "category": "nature_and_scenery",
+        "index": 0
+      }
+    ]
+  },
+  "output": {
+    "days": [
+      {
+        "date": "2027-04-10",
+        "activities": {
+          "morning": ["Visit Nijo Castle, allowing a gentle pace and breaks."],
+          "afternoon": [],
+          "evening": []
+        },
+        "food": {
+          "breakfast": null,
+          "lunch": "Explore suitable vegetarian options at Nishiki Market if the walking conditions suit.",
+          "dinner": null,
+          "others": []
+        },
+        "accommodations": ["Consider a hotel near Kyoto Station to keep the base stable."],
+        "additional_remarks": [
+          "Distant selections are omitted from this sample to preserve the Kyoto base and short-transfer preference. Check venue access before visiting."
+        ]
+      },
+      {
+        "date": "2027-04-11",
+        "activities": {
+          "morning": ["Keep the morning flexible near the Kyoto base."],
+          "afternoon": ["Return to Kyoto Station with time allowed for the onward journey."],
+          "evening": []
+        },
+        "food": {
+          "breakfast": "Have breakfast near your accommodation.",
+          "lunch": "Choose a convenient vegetarian meal near Kyoto Station.",
+          "dinner": null,
+          "others": []
+        },
+        "accommodations": [],
+        "additional_remarks": []
+      }
+    ]
+  }
+}

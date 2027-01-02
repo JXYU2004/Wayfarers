@@ -1,8 +1,10 @@
 # Stage 3.2.2: initial itinerary prompt review (#67)
 
-Status: **one authorised Kyoto observation each for v1/v2/v3/v4/v5 is recorded;
-human review and live observations for the other three cases are pending.** This work is based on
-`stage-3.2` at `1e01943`. Offline preparation and tests do not authorise live calls.
+Status: **the user accepted v5 as the chosen prompt for #67**, with four
+representative live v5 outputs and known limitations documented as follow-up work.
+See the [accepted review](initial-itinerary-v5-acceptance-review.md) and
+[follow-up register](initial-itinerary-follow-up-work.md). Historical preparation
+below is based on `stage-3.2` at `1e01943`. Live calls require explicit approval.
 
 This guide retains the v2 preparation and first live comparison. The subsequent
 [v3 timing and evening review](initial-itinerary-v3-review.md) records that candidate
@@ -196,11 +198,14 @@ case. The user subsequently authorised offline v3 preparation to address timing
 and evening specificity, then separately approved one v3 Kyoto baseline. The
 [three-version comparison](experiments/runs/20270102T070913443Z-baseline-v3/comparison.md)
 records improved timing and a named evening walk alongside remaining access and
-explicit-pacing gaps. The other three representative cases remain offline-only;
-further Gemini calls require new authorisation. No default promotion has been made.
+explicit-pacing gaps. The other three cases were later evaluated with v5 in the
+accepted review. Further Gemini calls require new authorisation; the implicit
+legacy default remains unchanged.
 
-#67 remains open until prompt revisions and representative generated outputs
-are saved, the user accepts the concise style/detail across the examples, the
-original preferences and inclusion policy are demonstrated, and limitations plus
-latency/token observations are documented with the chosen prompt. Final resource
-settings are evaluated in #71; chat/revision work is #68 and can remain separate.
+The user has accepted v5 and its four representative examples for #67, including
+the documented planning limitations, and authorised issue closure. The original
+form/inclusion policy, saved revisions, generated examples and measured usage are
+recorded in the accepted review. Remaining quality improvements are follow-up
+work. Final resource settings remain #71 and chat/revision work remains #68.
+Future initial-generation integration should select v5 explicitly; the implicit
+legacy v1 default remains unchanged by this acceptance/documentation update.

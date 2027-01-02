@@ -1,0 +1,24 @@
+{
+  "event": "itinerary-experiment",
+  "caseId": "relaxed-access",
+  "mode": "offline",
+  "model": null,
+  "promptVersion": "initial-itinerary-v5",
+  "schemaVersion": "stage-3.1",
+  "inputSize": {
+    "characters": 10878,
+    "utf8Bytes": 10878
+  },
+  "elapsedMs": 4,
+  "providerElapsedMs": null,
+  "usage": null,
+  "httpStatus": null,
+  "outcome": "fixture-validated",
+  "settings": {
+    "apiVersion": "v1beta",
+    "timeoutMs": 60000,
+    "maxOutputTokens": 8192,
+    "attempts": 1,
+    "automaticContinuation": false
+  }
+}

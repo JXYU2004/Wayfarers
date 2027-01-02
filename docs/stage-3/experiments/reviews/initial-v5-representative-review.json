@@ -1,0 +1,506 @@
+{
+  "issue": {
+    "number": 67,
+    "url": "https://github.com/JXYU2004/Wayfarers/issues/67",
+    "stateAtEvaluation": "OPEN",
+    "closureAuthorisedByUser": true,
+    "closingPerformedByEvaluationScript": false
+  },
+  "reviewedAt": "2027-01-02T08:37:42.858Z",
+  "branch": "stage-3.2",
+  "revision": "0e48a0882918f49e8a4ae6247087c51d706494b9",
+  "candidatePrompt": "initial-itinerary-v5",
+  "humanChosenPrompt": "initial-itinerary-v5",
+  "defaultPrompt": "initial-itinerary-v1",
+  "newAuthorisedAttempts": 3,
+  "actualNewAttempts": 3,
+  "retries": 0,
+  "continuation": false,
+  "settings": {
+    "apiVersion": "v1beta",
+    "timeoutMs": 60000,
+    "maxOutputTokens": 8192,
+    "attempts": 1,
+    "automaticContinuation": false
+  },
+  "newCallTotals": {
+    "inputTokens": 5551,
+    "outputTokens": 1653,
+    "totalTokens": 7204,
+    "providerElapsedMs": 14322
+  },
+  "allFourV5ObservationsTotals": {
+    "inputTokens": 7294,
+    "outputTokens": 1927,
+    "totalTokens": 9221,
+    "providerElapsedMs": 16009
+  },
+  "acceptanceCriteria": [
+    {
+      "criterion": "Prompt revisions and representative outputs are saved for comparison.",
+      "status": "met",
+      "evidence": "V1–v5 Kyoto history and four distinct v5 trip cases are saved with exact requests, prompts, fixtures, outputs and diagnostics.",
+      "assessmentBeforeHumanAcceptance": "met"
+    },
+    {
+      "criterion": "Reviewed examples demonstrate the agreed itinerary style and level of detail.",
+      "status": "accepted-with-documented-limitations",
+      "evidence": "Concise named optional evenings and fewer per-block break reminders generalise. Ordinary station endpoints are repeatedly treated as departures with empty final days; some access, routing and template wording needs review. The user explicitly accepted v5 for this experiment with the known limitations deferred to follow-up work.",
+      "assessmentBeforeHumanAcceptance": "human-review-required-with-quality-gaps"
+    },
+    {
+      "criterion": "The prompt uses dates, preferences and both instruction fields from the original saved form.",
+      "status": "accepted-with-documented-limitations",
+      "evidence": "All four exact requests retain the complete original form, both note fields and selected occurrences. Every date matches the original range. Some output planning assumptions and preference wording remain imperfect. The user explicitly accepted v5 for this experiment with the known limitations deferred to follow-up work.",
+      "assessmentBeforeHumanAcceptance": "input-verified-output-caveats"
+    },
+    {
+      "criterion": "Selected places are prioritised wherever feasible; gap-filling suggestions and accepted omissions behave as agreed.",
+      "status": "accepted-with-documented-limitations",
+      "evidence": "Distinct museums and gap filling work; the dispersed plan accepts omissions without a coverage gate or explanation. Distant omissions are reasonable, but the unsupported final-day departure restriction weakens local prioritisation. No minimum place count is introduced. The user explicitly accepted v5 for this experiment with the known limitations deferred to follow-up work.",
+      "assessmentBeforeHumanAcceptance": "demonstrated-in-part-review-required"
+    },
+    {
+      "criterion": "Quality limitations, latency and token changes are recorded alongside the chosen prompt.",
+      "status": "met",
+      "evidence": "The user chose initial-itinerary-v5. Four measured v5 observations, historical Kyoto comparisons and known limitations are saved. The implicit legacy v1 default remains unchanged.",
+      "assessmentBeforeHumanAcceptance": "evidence-recorded-prompt-choice-pending"
+    }
+  ],
+  "cases": [
+    {
+      "caseId": "baseline",
+      "name": "Kyoto baseline",
+      "runDirectory": "docs/stage-3/experiments/runs/20270102T075444224Z-baseline-v5",
+      "revision": "1e01943629a803713f3523783cba95e3c52bd877",
+      "dates": ["2027-04-03", "2027-04-04"],
+      "selectedInputOccurrences": 2,
+      "structuralValidation": "passed",
+      "requestMatchesCompleteOriginalForm": true,
+      "bothInstructionFieldsRetained": true,
+      "oneAttempt": true,
+      "diagnostics": {
+        "event": "itinerary-experiment",
+        "caseId": "baseline",
+        "mode": "live",
+        "model": "gemini-3.5-flash-lite",
+        "promptVersion": "initial-itinerary-v5",
+        "schemaVersion": "stage-3.1",
+        "inputSize": {
+          "characters": 10708,
+          "utf8Bytes": 10708
+        },
+        "elapsedMs": 2028,
+        "providerElapsedMs": 1687,
+        "usage": {
+          "promptTokenCount": 1743,
+          "candidatesTokenCount": 274,
+          "totalTokenCount": 2017
+        },
+        "httpStatus": 200,
+        "outcome": "success",
+        "settings": {
+          "apiVersion": "v1beta",
+          "timeoutMs": 60000,
+          "maxOutputTokens": 8192,
+          "attempts": 1,
+          "automaticContinuation": false
+        }
+      },
+      "review": {
+        "name": "Kyoto baseline",
+        "positives": [
+          "Two dates and both selected visits retained; explicitly optional Gion/Hanamikoji outing.",
+          "One daily break remark, a long vegetarian lunch, a Nijo Castle opening/admission reminder and explicit extra airport buffer; no invented clock time."
+        ],
+        "caveats": [
+          "Meals remain generic; Nishiki Market access and vendor-ingredient reminders from v4 are absent.",
+          "The unknown airport time appropriately leaves the final day empty; this airport-specific result alone did not establish correct handling of ordinary station endpoints."
+        ],
+        "selectionObservation": "Both selected Kyoto visits appear; additional evening suggestion fits the requested style at a named-area level. Travel suitability was not independently verified."
+      }
+    },
+    {
+      "caseId": "relaxed-access",
+      "name": "Gentle Singapore / access",
+      "runDirectory": "docs/stage-3/experiments/runs/20270102T083427647Z-relaxed-access-v5",
+      "revision": "0e48a0882918f49e8a4ae6247087c51d706494b9",
+      "dates": ["2027-06-10", "2027-06-11", "2027-06-12"],
+      "selectedInputOccurrences": 2,
+      "structuralValidation": "passed",
+      "requestMatchesCompleteOriginalForm": true,
+      "bothInstructionFieldsRetained": true,
+      "oneAttempt": true,
+      "diagnostics": {
+        "event": "itinerary-experiment",
+        "caseId": "relaxed-access",
+        "mode": "live",
+        "model": "gemini-3.5-flash-lite",
+        "promptVersion": "initial-itinerary-v5",
+        "schemaVersion": "stage-3.1",
+        "inputSize": {
+          "characters": 10878,
+          "utf8Bytes": 10878
+        },
+        "elapsedMs": 3628,
+        "providerElapsedMs": 3467,
+        "usage": {
+          "promptTokenCount": 1767,
+          "candidatesTokenCount": 447,
+          "totalTokenCount": 2214
+        },
+        "httpStatus": 200,
+        "outcome": "success",
+        "settings": {
+          "apiVersion": "v1beta",
+          "timeoutMs": 60000,
+          "maxOutputTokens": 8192,
+          "attempts": 1,
+          "automaticContinuation": false
+        }
+      },
+      "review": {
+        "name": "Gentle Singapore / access",
+        "positives": [
+          "All three dates, both selected visits, late/leisurely starts, vegetarian meals and a flexible flight day are represented.",
+          "No more than one main selected visit per half-day; named optional evening outings and venue-specific step-free/opening checks; one break remark per sightseeing day."
+        ],
+        "caveats": [
+          "Hotel wording says it offers step-free access without a named verified property; frame access as a criterion requiring confirmation rather than an established arrangement.",
+          "The original request for seated breaks is rendered only as generic rest breaks. One afternoon is assigned a gallery visit despite the requested flexible afternoons.",
+          "The optional hotel-rest afternoon followed by returning to Tanglin Gate could cause backtracking; walking/access and transfer suitability are not established.",
+          "Long lunches and repeated daily break wording appear even though this case did not request long lunches."
+        ],
+        "selectionObservation": "National Gallery Singapore and Singapore Botanic Gardens each appear on separate days. Accessibility is requested and confirmation notes appear, but actual access and route feasibility remain unverified."
+      }
+    },
+    {
+      "caseId": "dispersed-selection",
+      "name": "Dispersed selections / Kyoto base",
+      "runDirectory": "docs/stage-3/experiments/runs/20270102T083431887Z-dispersed-selection-v5",
+      "revision": "0e48a0882918f49e8a4ae6247087c51d706494b9",
+      "dates": ["2027-04-10", "2027-04-11"],
+      "selectedInputOccurrences": 6,
+      "structuralValidation": "passed",
+      "requestMatchesCompleteOriginalForm": true,
+      "bothInstructionFieldsRetained": true,
+      "oneAttempt": true,
+      "diagnostics": {
+        "event": "itinerary-experiment",
+        "caseId": "dispersed-selection",
+        "mode": "live",
+        "model": "gemini-3.5-flash-lite",
+        "promptVersion": "initial-itinerary-v5",
+        "schemaVersion": "stage-3.1",
+        "inputSize": {
+          "characters": 12107,
+          "utf8Bytes": 12107
+        },
+        "elapsedMs": 5324,
+        "providerElapsedMs": 5187,
+        "usage": {
+          "promptTokenCount": 2028,
+          "candidatesTokenCount": 433,
+          "totalTokenCount": 2461
+        },
+        "httpStatus": 200,
+        "outcome": "success",
+        "settings": {
+          "apiVersion": "v1beta",
+          "timeoutMs": 60000,
+          "maxOutputTokens": 8192,
+          "attempts": 1,
+          "automaticContinuation": false
+        }
+      },
+      "review": {
+        "name": "Dispersed selections / Kyoto base",
+        "positives": [
+          "Both dates retained; Kyoto base remains stable, with no forced Tokyo/Osaka/Nara transfers.",
+          "Nijo Castle, a named optional Kamo River/Sanjo-dori walk, a long vegetarian lunch, access and ingredient checks, and one daily break note are present.",
+          "The response succeeds with omissions, without an omission explanation, coverage gate, repair or retry."
+        ],
+        "caveats": [
+          "The final day is entirely empty and described as a departure even though the input supplies only Kyoto Station as the ending location, with no departure event/time.",
+          "This unsupported departure assumption removes half of a two-day trip. Local food interest and the selected Nishiki Market receive little attention despite unused time; assess feasible prioritisation rather than requiring any fixed place count.",
+          "The first morning is a generic unhurried start rather than a useful located visit. Transfer buffers and rest wording appear as generic template content."
+        ],
+        "selectionObservation": "Nijo Castle is the only clearly named selected visit. Distant omissions are compatible with the short-transfer preference; Kiyomizu-dera's walking demands may also justify omission. The unsupported final-day restriction weakens local prioritisation. No minimum coverage or mandatory omission explanation is imposed."
+      }
+    },
+    {
+      "caseId": "sparse-repeated-names",
+      "name": "Sparse selections / repeated museum names",
+      "runDirectory": "docs/stage-3/experiments/runs/20270102T083437875Z-sparse-repeated-names-v5",
+      "revision": "0e48a0882918f49e8a4ae6247087c51d706494b9",
+      "dates": ["2027-05-01", "2027-05-02", "2027-05-03", "2027-05-04", "2027-05-05", "2027-05-06"],
+      "selectedInputOccurrences": 2,
+      "structuralValidation": "passed",
+      "requestMatchesCompleteOriginalForm": true,
+      "bothInstructionFieldsRetained": true,
+      "oneAttempt": true,
+      "diagnostics": {
+        "event": "itinerary-experiment",
+        "caseId": "sparse-repeated-names",
+        "mode": "live",
+        "model": "gemini-3.5-flash-lite",
+        "promptVersion": "initial-itinerary-v5",
+        "schemaVersion": "stage-3.1",
+        "inputSize": {
+          "characters": 10866,
+          "utf8Bytes": 10866
+        },
+        "elapsedMs": 5805,
+        "providerElapsedMs": 5668,
+        "usage": {
+          "promptTokenCount": 1756,
+          "candidatesTokenCount": 773,
+          "totalTokenCount": 2529
+        },
+        "httpStatus": 200,
+        "outcome": "success",
+        "settings": {
+          "apiVersion": "v1beta",
+          "timeoutMs": 60000,
+          "maxOutputTokens": 8192,
+          "attempts": 1,
+          "automaticContinuation": false
+        }
+      },
+      "review": {
+        "name": "Sparse selections / repeated museum names",
+        "positives": [
+          "All six dates retained; Tokyo National Museum and Kyoto National Museum remain distinct visits in their respective cities.",
+          "A single intercity move progresses from Tokyo to Kyoto; nature, food and named optional evening suggestions fill gaps, with some empty blocks.",
+          "Each sightseeing day has at most one explicit regular-break remark, rather than repeated reminders inside each activity block."
+        ],
+        "caveats": [
+          "The station endpoint again becomes an assumed departure with an entirely empty final day; the original form supplied no onward-departure event/time.",
+          "The Nezu Museum garden-area suggestion is placed in the evening without any relevant access/opening caveat. Availability is unverified; this review does not assert current opening hours.",
+          "The identical regular-break remark repeats across five days, and long lunches appear throughout although neither was explicitly requested in this case.",
+          "The phrase 'Reserved long, unhurried vegetarian lunch' can sound like a booking; no reservation was supplied. Accommodation and meals are generic, and local routing/walking suitability needs review.",
+          "Opening/access notes cover the selected museums but are absent for some added venues."
+        ],
+        "selectionObservation": "Both same-short-name occurrences are kept distinct through city and source-description context. Gap-filling is demonstrated without repeating the selected museums. Its factual/access and end-day assumptions remain quality limitations."
+      }
+    }
+  ],
+  "recommendation": "Close #67 as completed following explicit user acceptance of initial-itinerary-v5. Retain the recorded quality observations as follow-up work; no further prompt iteration or live model call is required for this issue.",
+  "limitations": [
+    "One observed output per case; no repeated reliability benchmark or current-pricing/monetary-cost calculation.",
+    "Travel facts, opening/access, walking distances and real transfer feasibility were not independently verified. Museum-garden evening availability is unverified, not asserted to be closed.",
+    "Quality observations and omission assessment do not change structural validity, add a coverage gate, require omission explanations or trigger retries.",
+    "The user accepted the experiment's style and chose v5 with these limitations recorded. The implicit legacy v1 default remains unchanged."
+  ],
+  "verification": {
+    "sourceAndTestHashes": {
+      "src/modules/itinerary/prompt.ts": "1e8cd66f9c29691577d8cf16fdc961525705bff98baad509c6f26e755815b524",
+      "src/modules/itinerary/prompts/initial-v1.ts": "52759683f07ac2836a8a2256ef83e7e017c149284ed4d45a0fcc0a8934549846",
+      "src/modules/itinerary/prompts/initial-v2.ts": "c502a72be9c460387822e5c000db5f3717c420a9cc8efa31c4213eafa65ae5d7",
+      "src/modules/itinerary/prompts/initial-v3.ts": "dad3faf5665ebc21a0776efceeb9f81ba89a44139d9af298d1739ae95cf6b4e2",
+      "src/modules/itinerary/prompts/initial-v4.ts": "1a7b89e225aec2bd5dbbf67c5357ff42271fa6ae0f49d253c61327811bb89027",
+      "src/modules/itinerary/prompts/initial-v5.ts": "cb44938b7d0be6730eb49e735ecaa05a62f7494b23f208fff149723d7e82027a",
+      "src/modules/itinerary/contract.ts": "aa58dffd409f45d6d5ec42adb580a2ef5725534f7b66b3c2411c4f196509db8e",
+      "src/modules/itinerary/request.ts": "98cf88b4b9d31c3baa600abe57a5275b0755354c23a6d016d5726da446606595",
+      "src/modules/itinerary/provider-contract.ts": "84e38b239d97aa50cd28a2d13cc3450e85a2f676feab976a65ae52c9394dff5e",
+      "src/modules/itinerary/server.ts": "919f7a5586d22f70fb51f8306e8e10916547b27fc1d412d535a4b7637193a480",
+      "scripts/itinerary-test.ts": "f7cc46a749eeb64867db8e07b093ea249b58c4f67fffd4657f9fd154769ca13b",
+      "scripts/itinerary-fixture.ts": "7723f2bd98511c562b64800c83890d920ef6666bff77b2f949af8c9199bde7eb",
+      "docs/stage-3/experiments/initial-baseline.json": "d2ec74583b20a3c42090c1642cb608c30ee2caefa731cdd62d327d5cfe92fdfe",
+      "docs/stage-3/experiments/initial-relaxed-access.json": "eb030c3d1426f7de85c4124cfc55833a5317400993a362195d2eea78d2a40614",
+      "docs/stage-3/experiments/initial-dispersed-selection.json": "46dbf7b0c2ba9cdbc5e6ea3f1912d25361bd4262b4882bb240596e260c7969a9",
+      "docs/stage-3/experiments/initial-sparse-repeated-names.json": "9d7493e004cee92e8dbd9737d418cd6b116b5e30483ecf8fe6e87e2cd286622f",
+      "src/modules/itinerary/follow-up-prompt.ts": "746915c19deb4aef2953d8f1526e76301be1367c2f4e5e06bb5a840bf6477e68",
+      "src/modules/itinerary/follow-up-provider-contract.ts": "fef5ce784c61d7dc7bc7c923f8f8883c603ccecac918e95820473756f7fefbc1",
+      "src/modules/itinerary/follow-up-request.ts": "50f5acbe88057711444ae972c8ced072ead8d51cfa492dc8fad9bd4c8a2faeae",
+      "src/modules/itinerary/follow-up-server.ts": "65bcd862b9061cd639f1f9c907c5e768e669e9bec61a57174bd61aaaae01b8ab",
+      "src/modules/itinerary/follow-up-session.ts": "2889b368d52720cfb8319ba47fc8609c66f6b2db2cc67fb6f1d0360cdda73469",
+      "tests/unit/ai-test.test.ts": "f7a1b84f9ec1afc0037903a5d48c639c7476583232b19451e73009f465adbfcf",
+      "tests/unit/api.test.ts": "411e34065e108889358e9969b55f31a1809c02f291dad187b52c837a2794d9fc",
+      "tests/unit/itinerary-contract.test.ts": "0827370e84d18edcbc3c40c39ce1ec687b6874b7ec1f3180dc5d2f2d93160260",
+      "tests/unit/itinerary-experiment.test.ts": "cd8d5c61cfdfec945063c3594f3c768e922b0c08777f8a36080c42425d42e8a7",
+      "tests/unit/itinerary-follow-up-provider.test.ts": "2c987721d1a1e6b014812b88642cddb8541079a3129d5a436df6105712ee3dfd",
+      "tests/unit/itinerary-follow-up-runner.test.ts": "5ad9df9a411bdaaa28c10a66cbfa98871fb817ca88a83bcbc3d21961af1cdcdb",
+      "tests/unit/itinerary-follow-up-session.test.ts": "8edd43ba2da2334a235a8feb3a230d245032c7e705239b5c9b57796ad40b3b96",
+      "tests/unit/itinerary-follow-up-transport.test.ts": "df3e87adfa930217cb9ef08576fb9fd4488cbae5219923dce2355849304b2905",
+      "tests/unit/itinerary-prompt-review.test.ts": "dab98981ca09220ac75b059a2e81950f895dcd01195685adf68db1b42ad4d33c",
+      "tests/unit/itinerary-provider-transport.test.ts": "40d96ae823cc677c8537e9ba8e137beff9e6e16b6e32648910461a1881f37393",
+      "tests/unit/itinerary-provider.test.ts": "9d15e3de5af197a503e1a5fddd372ab186c020e3bd5f1da58799f850db841de4",
+      "tests/unit/itinerary-runner.test.ts": "74582d6a94dbddd4b0091f90b56ae001dabe9a55b01b512de1f3e4eda7bc1496",
+      "tests/unit/recommendation-cancellation-api.test.ts": "e34d1f066ffc2c87a6a19dd320240d68a7d8b0b01eef25a279860b5aaef92887",
+      "tests/unit/recommendation-comparison.test.ts": "a4dc20ea503c35ea894e82f9eb40303c5a2b44ebab0cbce13d61c463ea97ec0a",
+      "tests/unit/recommendation-context.test.ts": "fae73f6a22da4b01b29e3299e0bcc18e415c93d287a863f30656a130be4d5312",
+      "tests/unit/recommendation-contract.test.ts": "55ca573fb382c7eb022bc23564354f1fe406079b52f712393be62689dd11300e",
+      "tests/unit/recommendation-cross-tab.test.ts": "2bc5baaae6b2c93be7a97ca24bab2ffa3f0e2549e9b2ee3fac93988327e124e1",
+      "tests/unit/recommendation-generation-api.test.ts": "9d9a7880bb191279d0f35dfb75793417b6621e0385a28e69c8bdb4d569f8e022",
+      "tests/unit/recommendation-generation-http-integration.test.ts": "14276cbe9385ec2bf21cafd674407c52ebc434bebea7bb4e0043f4dd6bf481e4",
+      "tests/unit/recommendation-generation-storage.test.ts": "42d9b367bc4bf543d41712ca418073e9745456b30989af505c2dd9feea06394a",
+      "tests/unit/recommendation-generation-workflow.test.ts": "cf7adb0c76aab9d3790feed0b6fad52aa87494732b7643796d3876e86e74cff8",
+      "tests/unit/recommendation-history.test.ts": "672b24f3bc9bf10cd260aa83321ebdb9bf1196eaf83b824b92989260cd1619b0",
+      "tests/unit/recommendation-library.test.ts": "2fd4428fdc625bb552b6a50380e7dfa87f041c84822e81a4e0fd0fcdbd035099",
+      "tests/unit/recommendation-preparation.test.ts": "7b5a0b23f8b8186dd9ad4946c7a69bd814b9c5e6f196ba25cdffc66c055b7b09",
+      "tests/unit/recommendation-provider-transport.test.ts": "eff2c71a8b061d84f4ababf391d8c228c7f15ba71ef333c3ccf70594ef83cb35",
+      "tests/unit/recommendation-provider.test.ts": "b2fdf7e86b4f74aed2d7cf7717d9b00059ab1cc1b04a554c055e455a20659353",
+      "tests/unit/recommendation-read.test.ts": "84f119021b25c8a35a94303af10513cfeb26636dc666e0cc4b3b53296dcebacc",
+      "tests/unit/recommendation-request-session.test.ts": "5599653a8b474685069e54c471050e7b7355ba1a9b492a24c8bc7005bae90adf",
+      "tests/unit/recommendation-request-state.test.ts": "1326c12e8ba71737ce6aa4e33bc0ae7101d58c988497200cc06ae9d6bc656b6b",
+      "tests/unit/recommendation-resolution.test.ts": "a45816a491969878c9bda4cd594ba9ab0b7d925437b20a629b37b5f3c0fcdc46",
+      "tests/unit/recommendation-results.test.ts": "82a8445346f4ec9a9307675ce1578d299d32a13aeb9613c63bb46b547b944e85",
+      "tests/unit/recommendation-token-count.test.ts": "0f95ded727576ec56342a584ca3c0842a5ea7d1cf864ca8d5b32c3fa78bee293",
+      "tests/unit/recommendations.test.ts": "99eb3ae07eaeb5faee06559815609a1e4dd15178518f348b7a1fe49d8ac33e8a",
+      "tests/unit/request-limit.test.ts": "e7e3909a93059521771134af2be677cfb5b1acb5b371fe6d3c3d471746da2c9b",
+      "tests/unit/seed-countries.test.ts": "500e5337bbb2a04e8754b99f88012dca2a8deb9268ee7db0ffe2ae1154e8e0c2",
+      "tests/unit/supabase-configuration.test.ts": "8be037035f94c3145bbb577bf26630fe4405a33806cb005b5a0c32a9fdc3b04b",
+      "tests/unit/supabase-cookies.test.ts": "44add6f80f35b0183aded5ce36e2b17f919f66896b656be3712f3fb882033037",
+      "tests/unit/supabase-session.test.ts": "138bd73f3c872206737cce311339b94c12a8d27fcd3d17e811a63ce63b9203c6",
+      "tests/unit/travel-profile/server.test.ts": "51f3339c5857365f39b969e15a22fea3c49ba8db3e4470cc7d0c60700454fd9c",
+      "tests/unit/travel-profile/validation.test.ts": "91ff29d853cdf9fa9065ba6c6445368c39321523739a14b540a0b73b4cef772e",
+      "scripts/itinerary-follow-up-fixture.ts": "056b4e89ca0656a45a1181f7f03cc1127e38f55805bacc3245b60f9ffe158abb",
+      "scripts/itinerary-follow-up-test.ts": "5fc6f01c165465c1606c78d4aef9345504b8577bcad42f3c081f551e97158818",
+      "package.json": "f55179e5b780d4a9b39a2a73a10b98670696e728cf4427d27ae98a135dd3d330",
+      "package-lock.json": "ff9d5c3d2cd1d756bd4462a7bb2e4a645e02847653f6856b045e62bfb7a4cbe5",
+      "tsconfig.json": "d88b60c515bc31b4e69138f4548c378268cb4b1c61e28f632194edf950d22d59",
+      "next.config.ts": "c551ea0cd69803ec73561337b22edc7c6b4c91af3e3c65febd639c79e58645b8",
+      "vitest.config.ts": "c99dad8c8b24dbf2a047e46ecf451e84ae02a2186fc2635811dfa59ca61c5d5d",
+      "eslint.config.mjs": "04f4eb019d80a0746d6701e5ff76b0d6ca12b735c1802fc1021911793445ae03"
+    },
+    "reusedChecks": {
+      "command": "npm run verify:deployment -- unit types lint build",
+      "unit": {
+        "passed": true,
+        "files": 40,
+        "tests": 880
+      },
+      "types": "passed",
+      "lint": "passed",
+      "build": "passed",
+      "liveServiceCredentials": "blanked by verification script",
+      "log": "wayfarers-67-68-release-verification.log (local temporary directory)"
+    },
+    "reusedBecause": "Only evaluation artifacts and documentation changed; executable source, test files, dependencies and configuration hashes match the passing combined-branch verification.",
+    "rawArtifactHashes": {
+      "docs/stage-3/experiments/runs/20270102T075444224Z-baseline-v5/itinerary.json": "44e0875c18cc2729ae9706342286549f04363ec45bb33238b15052d2025505d5",
+      "docs/stage-3/experiments/runs/20270102T075444224Z-baseline-v5/diagnostics.json": "ddba2c722f36de78238ca75d845a8b0b508fb9af8fd35af6fbfb5717e8eb6924",
+      "docs/stage-3/experiments/runs/20270102T075444224Z-baseline-v5/diagnostics.jsonl": "460d44cee6dacfe183d2f3ee6b8d0eab96e27febbad32fd591e3c29c9a4610f1",
+      "docs/stage-3/experiments/runs/20270102T075444224Z-baseline-v5/fixture.json": "d2ec74583b20a3c42090c1642cb608c30ee2caefa731cdd62d327d5cfe92fdfe",
+      "docs/stage-3/experiments/runs/20270102T075444224Z-baseline-v5/request.json": "9ca5dc2701d07e06f3d3d17df27f7771ac9ae08b016f41d6d2c8b8d17e30df74",
+      "docs/stage-3/experiments/runs/20270102T075444224Z-baseline-v5/prompt.txt": "3be7e20f138ed276f44dbe0d0764514de05024102c71496e860a2924afaa30ca",
+      "docs/stage-3/experiments/runs/20270102T075444224Z-baseline-v5/prompt-source.ts.txt": "cb44938b7d0be6730eb49e735ecaa05a62f7494b23f208fff149723d7e82027a",
+      "docs/stage-3/experiments/runs/20270102T075444224Z-baseline-v5/offline-preflight.json": "505cd49a68606992e0930cdc5e4d8af68cdd60102624fa01c59ba1a6129b7941",
+      "docs/stage-3/experiments/runs/20270102T083427647Z-relaxed-access-v5/itinerary.json": "84b60ab6900abf20d7500cf18e212fad7b1bb854470300251d57c1bb7f6d5b13",
+      "docs/stage-3/experiments/runs/20270102T083427647Z-relaxed-access-v5/diagnostics.json": "cc3e4a70e82c7daed009916d5d0c16812af8dab02352ae44f598a0429b90199a",
+      "docs/stage-3/experiments/runs/20270102T083427647Z-relaxed-access-v5/diagnostics.jsonl": "e64c58ea4cdc52c43eb1063d777fff2cdc855714c986e8b075504b40c314f91c",
+      "docs/stage-3/experiments/runs/20270102T083427647Z-relaxed-access-v5/fixture.json": "eb030c3d1426f7de85c4124cfc55833a5317400993a362195d2eea78d2a40614",
+      "docs/stage-3/experiments/runs/20270102T083427647Z-relaxed-access-v5/request.json": "2bd1e2f085fd643635fdea6142a45cee5032ae8c322423c207301053e09bfcea",
+      "docs/stage-3/experiments/runs/20270102T083427647Z-relaxed-access-v5/prompt.txt": "3be7e20f138ed276f44dbe0d0764514de05024102c71496e860a2924afaa30ca",
+      "docs/stage-3/experiments/runs/20270102T083427647Z-relaxed-access-v5/prompt-source.ts.txt": "cb44938b7d0be6730eb49e735ecaa05a62f7494b23f208fff149723d7e82027a",
+      "docs/stage-3/experiments/runs/20270102T083427647Z-relaxed-access-v5/offline-preflight.json": "f3f7ddf4f852114d44a9c3895ec829739fec2770a043002e2c6401920fc37244",
+      "docs/stage-3/experiments/runs/20270102T083431887Z-dispersed-selection-v5/itinerary.json": "8c98c7516a14922958f8c891ad4610e778eb8e5d58e6ce687f9598b1a1ee8512",
+      "docs/stage-3/experiments/runs/20270102T083431887Z-dispersed-selection-v5/diagnostics.json": "e5472bb5e14963237714f651a0585f7ec2478b98db243a0c9650e38b57dd4028",
+      "docs/stage-3/experiments/runs/20270102T083431887Z-dispersed-selection-v5/diagnostics.jsonl": "10fcd4b5ff3d7720c79a9b2d84d8de7c345900d97d75795f705ac4e2154e0b37",
+      "docs/stage-3/experiments/runs/20270102T083431887Z-dispersed-selection-v5/fixture.json": "46dbf7b0c2ba9cdbc5e6ea3f1912d25361bd4262b4882bb240596e260c7969a9",
+      "docs/stage-3/experiments/runs/20270102T083431887Z-dispersed-selection-v5/request.json": "fc30897bc64aef59cd23f02a8636460663d4a9d6444a434c5b7332ee160d2f75",
+      "docs/stage-3/experiments/runs/20270102T083431887Z-dispersed-selection-v5/prompt.txt": "3be7e20f138ed276f44dbe0d0764514de05024102c71496e860a2924afaa30ca",
+      "docs/stage-3/experiments/runs/20270102T083431887Z-dispersed-selection-v5/prompt-source.ts.txt": "cb44938b7d0be6730eb49e735ecaa05a62f7494b23f208fff149723d7e82027a",
+      "docs/stage-3/experiments/runs/20270102T083431887Z-dispersed-selection-v5/offline-preflight.json": "11c940741d1a9e0b2f40f1874a434f32fb4922cb065c7d64ea6aed83a892f7c2",
+      "docs/stage-3/experiments/runs/20270102T083437875Z-sparse-repeated-names-v5/itinerary.json": "c363c425e6282531a84adafb6d96e5da48a4caa945242f8f34e19ce814c36fce",
+      "docs/stage-3/experiments/runs/20270102T083437875Z-sparse-repeated-names-v5/diagnostics.json": "f19fd68990c07de831dd09ac8df53c183926d4301d5e4dc09efac202aa96f0ce",
+      "docs/stage-3/experiments/runs/20270102T083437875Z-sparse-repeated-names-v5/diagnostics.jsonl": "d042aeaf2f78a8857e924fc935e5841a103a94c7d47ee96daf729f966ca7e749",
+      "docs/stage-3/experiments/runs/20270102T083437875Z-sparse-repeated-names-v5/fixture.json": "9d7493e004cee92e8dbd9737d418cd6b116b5e30483ecf8fe6e87e2cd286622f",
+      "docs/stage-3/experiments/runs/20270102T083437875Z-sparse-repeated-names-v5/request.json": "12a2ee5f864efd00443b007ad30676ffc426d5b27310a2760329543d2b069c6d",
+      "docs/stage-3/experiments/runs/20270102T083437875Z-sparse-repeated-names-v5/prompt.txt": "3be7e20f138ed276f44dbe0d0764514de05024102c71496e860a2924afaa30ca",
+      "docs/stage-3/experiments/runs/20270102T083437875Z-sparse-repeated-names-v5/prompt-source.ts.txt": "cb44938b7d0be6730eb49e735ecaa05a62f7494b23f208fff149723d7e82027a",
+      "docs/stage-3/experiments/runs/20270102T083437875Z-sparse-repeated-names-v5/offline-preflight.json": "72e833145533e3be47ee0ee2598b74d7288e795e13b00b1ebd9a888cf745385e"
+    },
+    "preservedFileCount": 70,
+    "preservationHashes": {
+      "docs/stage-3/experiments/initial-baseline.json": "d2ec74583b20a3c42090c1642cb608c30ee2caefa731cdd62d327d5cfe92fdfe",
+      "docs/stage-3/experiments/initial-dispersed-selection.json": "46dbf7b0c2ba9cdbc5e6ea3f1912d25361bd4262b4882bb240596e260c7969a9",
+      "docs/stage-3/experiments/initial-relaxed-access.json": "eb030c3d1426f7de85c4124cfc55833a5317400993a362195d2eea78d2a40614",
+      "docs/stage-3/experiments/initial-sparse-repeated-names.json": "9d7493e004cee92e8dbd9737d418cd6b116b5e30483ecf8fe6e87e2cd286622f",
+      "docs/stage-3/experiments/reviews/initial-prompts-release-checks.json": "0fba6500776f5e030c91c3fb7437ba4bee2d398bbb856c8a2dde08e16d4cab55",
+      "docs/stage-3/experiments/reviews/initial-v2-offline.json": "f6fa8e86711a2ba2af073b0c86e3c5e613faafbb230e275a2a46fca635749cc4",
+      "docs/stage-3/experiments/reviews/initial-v3-offline.json": "fca05ca40da40618f87c043030b55a5228a5d3918306b5d1f09f11e81baaff8d",
+      "docs/stage-3/experiments/reviews/initial-v4-offline.json": "c211b2f21fc551de85afdf7743d7b9b1db6e6b64434c80a0e8369f7ae90afdc3",
+      "docs/stage-3/experiments/reviews/initial-v5-offline.json": "77a347d59d7e67ed4ef4be97246102de7e78861b4665f8bb4a291286e361d76d",
+      "docs/stage-3/experiments/runs/2027-01-02T061943Z-baseline/diagnostics.json": "6176a0deaab6e8ea3eb2ef26c1d1208fb1a83d7412d70db4d21e19b1326c8fd3",
+      "docs/stage-3/experiments/runs/2027-01-02T061943Z-baseline/fixture.json": "d2ec74583b20a3c42090c1642cb608c30ee2caefa731cdd62d327d5cfe92fdfe",
+      "docs/stage-3/experiments/runs/2027-01-02T061943Z-baseline/itinerary.json": "cb71e779c5a0d705d70018b6c8e572dce705196f44d334669d6682e73a66f96e",
+      "docs/stage-3/experiments/runs/2027-01-02T061943Z-baseline/result.md": "dd71f712c4f133aa85164af50af1d979e87837e7434ff53eb197b1c25b846549",
+      "docs/stage-3/experiments/runs/2027-01-02T061943Z-baseline/run.json": "276d22ea55d6e6df6af90a47fd5c1d9f7e195d8444d07e860c18aae8cdfe2350",
+      "docs/stage-3/experiments/runs/20270102T065316978Z-baseline-v2/comparison.json": "5e92c9826f25b6573de9b24f419dd02e8853b90a36a6de7eec86b9ed7557c8a2",
+      "docs/stage-3/experiments/runs/20270102T065316978Z-baseline-v2/comparison.md": "54b0693873dfb7776956e7b674d5dad42e9ebfee5de1b573a1691f8eb9b01567",
+      "docs/stage-3/experiments/runs/20270102T065316978Z-baseline-v2/diagnostics.json": "32af0b27deea9cc8a0360aaa103cf418f10a7e28aae6942ede31913e668a9250",
+      "docs/stage-3/experiments/runs/20270102T065316978Z-baseline-v2/diagnostics.jsonl": "906e8f5c0d0fd8c6f0ce0fad7cfa04a60d84b7a3ca06ce0bc3fcdcdc240c4945",
+      "docs/stage-3/experiments/runs/20270102T065316978Z-baseline-v2/fixture.json": "d2ec74583b20a3c42090c1642cb608c30ee2caefa731cdd62d327d5cfe92fdfe",
+      "docs/stage-3/experiments/runs/20270102T065316978Z-baseline-v2/itinerary.json": "3a5c965595c602735f89a6d6b40043d9b17bc8b4bedae4f7886c92de53a60d8e",
+      "docs/stage-3/experiments/runs/20270102T065316978Z-baseline-v2/prompt-source.ts.txt": "c502a72be9c460387822e5c000db5f3717c420a9cc8efa31c4213eafa65ae5d7",
+      "docs/stage-3/experiments/runs/20270102T065316978Z-baseline-v2/prompt.txt": "4bff4db58f90e6f6f9d0db6b1299399d355f6dbfdba11eaed19d35bc4eba07fa",
+      "docs/stage-3/experiments/runs/20270102T065316978Z-baseline-v2/request.json": "b30aa9ca12e609cd2e2672b47b7636865c6fe2d8f16d4575b7aa93c880ee80f5",
+      "docs/stage-3/experiments/runs/20270102T065316978Z-baseline-v2/result.md": "852e222088d6b01a8370f1223abd089bfc89e563e776b3c16bcb192c332d7c2e",
+      "docs/stage-3/experiments/runs/20270102T065316978Z-baseline-v2/run.json": "ac0359761ef245b81c9614d8072ecda65e466b807b16ae3f856c3368511ea5d1",
+      "docs/stage-3/experiments/runs/20270102T065316978Z-baseline-v2/v1-prompt.txt": "ae844bfbe7deb498effd6522e3fcc34bce092f600bf7ea6d395ce51858ec4d0b",
+      "docs/stage-3/experiments/runs/20270102T070913443Z-baseline-v3/comparison.json": "88b2304dfda92dcf950f64ff55d968c487eb8ddad7e94b18942cbe98b087d045",
+      "docs/stage-3/experiments/runs/20270102T070913443Z-baseline-v3/comparison.md": "ea078455aef25a5670ce4e4e8892b30172153bffb1d250b53a174d1a4eb8898b",
+      "docs/stage-3/experiments/runs/20270102T070913443Z-baseline-v3/diagnostics.json": "7c596e3c1e9c33c6fb750e3b151bebada117190f0b9d6ceca5886db2524c91e7",
+      "docs/stage-3/experiments/runs/20270102T070913443Z-baseline-v3/diagnostics.jsonl": "3072f899f6cbc3b137bc17cc3ab276ad1a902fbca052b275f8643121cf2c8bb8",
+      "docs/stage-3/experiments/runs/20270102T070913443Z-baseline-v3/fixture.json": "d2ec74583b20a3c42090c1642cb608c30ee2caefa731cdd62d327d5cfe92fdfe",
+      "docs/stage-3/experiments/runs/20270102T070913443Z-baseline-v3/itinerary.json": "9e1c9f19fd72d12515346b959c53351c2acff3fe8f56a79d2aa6f30c8d4d1397",
+      "docs/stage-3/experiments/runs/20270102T070913443Z-baseline-v3/offline-preflight.json": "0ab04d93fd4ba3960fb9b20f43090a6124c934f3321a8feaaedbaa9822f5a39a",
+      "docs/stage-3/experiments/runs/20270102T070913443Z-baseline-v3/prompt-source.ts.txt": "dad3faf5665ebc21a0776efceeb9f81ba89a44139d9af298d1739ae95cf6b4e2",
+      "docs/stage-3/experiments/runs/20270102T070913443Z-baseline-v3/prompt.txt": "8a2d13df52d169afcdda1912bc7e528eaaf64c563431af5afbaf500ea87479b8",
+      "docs/stage-3/experiments/runs/20270102T070913443Z-baseline-v3/request.json": "cd596daac3c325d39b2d62265ee6311c3694d56e7555af9da2808e3ab09107e9",
+      "docs/stage-3/experiments/runs/20270102T070913443Z-baseline-v3/result.md": "ef2a0b131212365a58e2b2aba86b8690f0dc812cacb5b1668d88901ec48979f9",
+      "docs/stage-3/experiments/runs/20270102T070913443Z-baseline-v3/run.json": "e174676b7e8e4ce20049ec71d9c34dad226a73321b302dfba472cb27e1132847",
+      "docs/stage-3/experiments/runs/20270102T072020829Z-baseline-v4/comparison.json": "e4195b6e1f2de42a9c558a6ec540718b49f60ab51135f20ae53ca770ae190160",
+      "docs/stage-3/experiments/runs/20270102T072020829Z-baseline-v4/comparison.md": "2a1256c1cc347702be44e2e7a78183f930490f59a15160030b17b663ea096f49",
+      "docs/stage-3/experiments/runs/20270102T072020829Z-baseline-v4/diagnostics.json": "fba4b07a3fbad61c0a5a14866b7e809803791042e81effefe19f42a1fde42280",
+      "docs/stage-3/experiments/runs/20270102T072020829Z-baseline-v4/diagnostics.jsonl": "3bb59a8287cea85a014ac5730aefbf034b24ec11b1876fb2b3d0d4e5319e41b1",
+      "docs/stage-3/experiments/runs/20270102T072020829Z-baseline-v4/fixture.json": "d2ec74583b20a3c42090c1642cb608c30ee2caefa731cdd62d327d5cfe92fdfe",
+      "docs/stage-3/experiments/runs/20270102T072020829Z-baseline-v4/itinerary.json": "02009514aa6ca60d2b1b68e7c525febf6e083a25712d98a41df18f915da6b239",
+      "docs/stage-3/experiments/runs/20270102T072020829Z-baseline-v4/offline-preflight.json": "0a4eef5983b238e2da5d6a74b450acb5c4364c22901e6a1344e109d442fe0f62",
+      "docs/stage-3/experiments/runs/20270102T072020829Z-baseline-v4/prompt-source.ts.txt": "1a7b89e225aec2bd5dbbf67c5357ff42271fa6ae0f49d253c61327811bb89027",
+      "docs/stage-3/experiments/runs/20270102T072020829Z-baseline-v4/prompt.txt": "ed904631c82f27f6651b0b770c7cc6dbc7d632ca21fd9e9946db247505c4007e",
+      "docs/stage-3/experiments/runs/20270102T072020829Z-baseline-v4/request.json": "422938625cd8228efa81a0e92fa70d3718baafbd1b4d399cc484ebf9b11a4a67",
+      "docs/stage-3/experiments/runs/20270102T072020829Z-baseline-v4/result.md": "4b9f81d6711e8f19997aec7c62b6a3f4435e4add2e4b06f5127360ce5444bcbc",
+      "docs/stage-3/experiments/runs/20270102T072020829Z-baseline-v4/run.json": "810bed1afafb38dbe5cd47f9d7da7e43da6e6ba9847791ec9cb342dbe5b63b13",
+      "docs/stage-3/experiments/runs/20270102T075444224Z-baseline-v5/comparison.json": "d090f5b880be1be206a9ac3455a672b8b9f0c85f1119cf672f5c6f60a753c382",
+      "docs/stage-3/experiments/runs/20270102T075444224Z-baseline-v5/comparison.md": "27e9b569dc8258dd8e1c1f713320eb2ef4e197560573afddec55bf1753ca54b7",
+      "docs/stage-3/experiments/runs/20270102T075444224Z-baseline-v5/diagnostics.json": "ddba2c722f36de78238ca75d845a8b0b508fb9af8fd35af6fbfb5717e8eb6924",
+      "docs/stage-3/experiments/runs/20270102T075444224Z-baseline-v5/diagnostics.jsonl": "460d44cee6dacfe183d2f3ee6b8d0eab96e27febbad32fd591e3c29c9a4610f1",
+      "docs/stage-3/experiments/runs/20270102T075444224Z-baseline-v5/fixture.json": "d2ec74583b20a3c42090c1642cb608c30ee2caefa731cdd62d327d5cfe92fdfe",
+      "docs/stage-3/experiments/runs/20270102T075444224Z-baseline-v5/itinerary.json": "44e0875c18cc2729ae9706342286549f04363ec45bb33238b15052d2025505d5",
+      "docs/stage-3/experiments/runs/20270102T075444224Z-baseline-v5/offline-preflight.json": "505cd49a68606992e0930cdc5e4d8af68cdd60102624fa01c59ba1a6129b7941",
+      "docs/stage-3/experiments/runs/20270102T075444224Z-baseline-v5/prompt-source.ts.txt": "cb44938b7d0be6730eb49e735ecaa05a62f7494b23f208fff149723d7e82027a",
+      "docs/stage-3/experiments/runs/20270102T075444224Z-baseline-v5/prompt.txt": "3be7e20f138ed276f44dbe0d0764514de05024102c71496e860a2924afaa30ca",
+      "docs/stage-3/experiments/runs/20270102T075444224Z-baseline-v5/request.json": "9ca5dc2701d07e06f3d3d17df27f7771ac9ae08b016f41d6d2c8b8d17e30df74",
+      "docs/stage-3/experiments/runs/20270102T075444224Z-baseline-v5/result.md": "8877d36c6120f3f3b90f3e364a35c8902ef74ee01b854c8cd13b14fd2557c57b",
+      "docs/stage-3/experiments/runs/20270102T075444224Z-baseline-v5/run.json": "fa3efe0a255a1a3c7b3f919df6ddee0d0a2ea4c03a94a3892cacbbcd9235ebba",
+      "src/modules/itinerary/prompts/initial-v1.ts": "52759683f07ac2836a8a2256ef83e7e017c149284ed4d45a0fcc0a8934549846",
+      "src/modules/itinerary/prompts/initial-v2.ts": "c502a72be9c460387822e5c000db5f3717c420a9cc8efa31c4213eafa65ae5d7",
+      "src/modules/itinerary/prompts/initial-v3.ts": "dad3faf5665ebc21a0776efceeb9f81ba89a44139d9af298d1739ae95cf6b4e2",
+      "src/modules/itinerary/prompts/initial-v4.ts": "1a7b89e225aec2bd5dbbf67c5357ff42271fa6ae0f49d253c61327811bb89027",
+      "src/modules/itinerary/prompts/initial-v5.ts": "cb44938b7d0be6730eb49e735ecaa05a62f7494b23f208fff149723d7e82027a",
+      "docs/stage-3/initial-itinerary-v3-review.md": "105be0002ff64417b1adb8921eb04e1a4752e9d824a1fb9e57a4147a02500ae0",
+      "docs/stage-3/initial-itinerary-v4-review.md": "02c3d354c1d1d1095aba2a08f8dcbef50080bf8bbc118e34ed0446b0c69a79bb",
+      "docs/stage-3/initial-itinerary-v5-review.md": "94c78e2411f376a94cf89bf38f68043d751f90d275969911517b30b0c7c492cd"
+    },
+    "preservedFilesUnchanged": true,
+    "newRequestsAndDiagnosticsRevalidated": true,
+    "exactDateRangesValidated": true,
+    "fullStageRegression": false,
+    "notRepeated": [
+      "browser",
+      "authenticated-browser",
+      "database",
+      "native-concurrency",
+      "local-Supabase-integration"
+    ]
+  },
+  "humanAcceptance": {
+    "acceptedAt": "2027-01-02T08:51:56.326Z",
+    "decision": "Accept v5 as the chosen prompt for #67 with the known limitations documented as follow-up work; close #67 and commit/push the remaining results and acceptance review.",
+    "scope": "Completed initial itinerary prompt experiment with four representative v5 outputs. Does not claim flawless output, production readiness, default promotion or a new full stage regression.",
+    "followUpRegister": "docs/stage-3/initial-itinerary-follow-up-work.md"
+  }
+}

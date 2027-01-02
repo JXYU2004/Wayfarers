@@ -1,0 +1,153 @@
+{
+  "days": [
+    {
+      "date": "2027-05-01",
+      "activities": {
+        "morning": [
+          "Begin exploring the starting area near Tokyo Station, Japan with an unhurried walk."
+        ],
+        "afternoon": [
+          "Visit the National Museum in Tokyo to view the Tokyo National Museum collections."
+        ],
+        "evening": [
+          "Optionally enjoy an evening stroll around the Ueno Park ponds near the museum."
+        ]
+      },
+      "food": {
+        "breakfast": "Light vegetarian breakfast at the hotel",
+        "lunch": "Reserved long, unhurried vegetarian lunch near Ueno",
+        "dinner": "Quiet vegetarian dinner near the hotel",
+        "others": []
+      },
+      "accommodations": [
+        "Midrange hotel in Tokyo offering comfortable vegetarian-friendly options"
+      ],
+      "additional_remarks": [
+        "Please confirm opening and access details for the National Museum before visiting.",
+        "Allow regular rest breaks across this sightseeing day."
+      ]
+    },
+    {
+      "date": "2027-05-02",
+      "activities": {
+        "morning": [
+          "Explore nature and gardens at Shinjuku Gyoen National Garden."
+        ],
+        "afternoon": [
+          "Enjoy an unhurried walk through the Meiji Jingu shrine forested grounds."
+        ],
+        "evening": [
+          "Optionally take an evening stroll through the gardens surrounding the Nezu Museum area."
+        ]
+      },
+      "food": {
+        "breakfast": "Vegetarian breakfast at the hotel",
+        "lunch": "Reserved long, unhurried vegetarian lunch near Harajuku",
+        "dinner": "Vegetarian dinner featuring local Tokyo produce",
+        "others": []
+      },
+      "accommodations": [
+        "Midrange hotel in Tokyo"
+      ],
+      "additional_remarks": [
+        "Allow regular rest breaks across this sightseeing day."
+      ]
+    },
+    {
+      "date": "2027-05-03",
+      "activities": {
+        "morning": [
+          "Take a flexible morning walk along the Sumida River promenade."
+        ],
+        "afternoon": [
+          "Discover traditional crafts in the Yanaka district."
+        ],
+        "evening": []
+      },
+      "food": {
+        "breakfast": "Vegetarian breakfast at the hotel",
+        "lunch": "Reserved long, unhurried vegetarian lunch in Yanaka",
+        "dinner": "Vegetarian dinner in central Tokyo",
+        "others": []
+      },
+      "accommodations": [
+        "Midrange hotel in Tokyo"
+      ],
+      "additional_remarks": [
+        "Allow regular rest breaks across this sightseeing day."
+      ]
+    },
+    {
+      "date": "2027-05-04",
+      "activities": {
+        "morning": [
+          "Travel to Kyoto and settle into the new base."
+        ],
+        "afternoon": [
+          "Explore the Higashiyama historic district streets."
+        ],
+        "evening": [
+          "Optionally enjoy an evening walk along the Gion Shirakawa canal segment."
+        ]
+      },
+      "food": {
+        "breakfast": "Vegetarian breakfast before departure",
+        "lunch": "Reserved long, unhurried vegetarian lunch en route to Kyoto",
+        "dinner": "Traditional vegetarian shojin ryori dinner in Kyoto",
+        "others": []
+      },
+      "accommodations": [
+        "Midrange hotel in Kyoto"
+      ],
+      "additional_remarks": [
+        "Confirm train schedule for the intercity transfer to Kyoto.",
+        "Allow regular rest breaks across this sightseeing day."
+      ]
+    },
+    {
+      "date": "2027-05-05",
+      "activities": {
+        "morning": [
+          "Walk through the Philosopher's Path nature trail."
+        ],
+        "afternoon": [
+          "Visit the National Museum in Kyoto to view the Kyoto National Museum exhibitions."
+        ],
+        "evening": [
+          "Optionally take an evening stroll through the Maruyama Park garden paths."
+        ]
+      },
+      "food": {
+        "breakfast": "Vegetarian breakfast at the hotel",
+        "lunch": "Reserved long, unhurried vegetarian lunch near Higashiyama",
+        "dinner": "Vegetarian dinner near Kyoto Station",
+        "others": []
+      },
+      "accommodations": [
+        "Midrange hotel in Kyoto"
+      ],
+      "additional_remarks": [
+        "Please confirm opening and access details for the National Museum before visiting.",
+        "Allow regular rest breaks across this sightseeing day."
+      ]
+    },
+    {
+      "date": "2027-05-06",
+      "activities": {
+        "morning": [],
+        "afternoon": [],
+        "evening": []
+      },
+      "food": {
+        "breakfast": "Vegetarian breakfast at the hotel",
+        "lunch": null,
+        "dinner": null,
+        "others": []
+      },
+      "accommodations": [],
+      "additional_remarks": [
+        "Ensure a generous extra buffer for transfers and delays when heading toward Kyoto Station, Japan, and confirm the exact travel window before departure."
+      ]
+    }
+  ]
+}

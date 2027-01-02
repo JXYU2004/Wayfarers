@@ -62,6 +62,10 @@ The [v5 evening and break review](stage-3/initial-itinerary-v5-review.md) covers
 specific optional evening destinations and one daily break reminder while retaining
 v4's practical details, with prior evidence preserved and offline checks completed.
 Its first authorised Kyoto result and v1–v5 comparison are recorded in that guide.
+The [v5 representative acceptance review](stage-3/initial-itinerary-v5-acceptance-review.md)
+adds the three remaining live cases, measured usage and the #67 criteria review
+with v5 accepted by the user. Its known limitations are recorded in the
+[initial-itinerary follow-up register](stage-3/initial-itinerary-follow-up-work.md).
 The [follow-up itinerary experiment](stage-3/follow-up-itinerary-experiment.md)
 provides minimal offline examples and an authorised, in-memory terminal chat for
 discussion, clarification and itinerary revisions.

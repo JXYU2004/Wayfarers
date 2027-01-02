@@ -1,0 +1,77 @@
+{
+  "days": [
+    {
+      "date": "2027-06-10",
+      "activities": {
+        "morning": [
+          "Enjoy a late, unhurried start near the City Hall area."
+        ],
+        "afternoon": [
+          "Take a gentle stroll to explore the galleries at National Gallery Singapore."
+        ],
+        "evening": [
+          "Optional relaxed evening walk around the scenic waterfront area near Esplanade Park."
+        ]
+      },
+      "food": {
+        "breakfast": "Local cafe near City Hall featuring vegetarian breakfast options.",
+        "lunch": "Reserve a long, unhurried vegetarian lunch near the museum.",
+        "dinner": "Vegetarian dinner at a restaurant in the Marina Centre area.",
+        "others": []
+      },
+      "accommodations": [
+        "Mid-range hotel in the City Hall area offering step-free access and comfortable amenities."
+      ],
+      "additional_remarks": [
+        "Please confirm opening and step-free access details for National Gallery Singapore before visiting.",
+        "Allow regular rest breaks throughout the day to maintain a relaxed pace."
+      ]
+    },
+    {
+      "date": "2027-06-11",
+      "activities": {
+        "morning": [
+          "Have a leisurely start and head to the Singapore Botanic Gardens for a short, scenic walk."
+        ],
+        "afternoon": [
+          "Keep the afternoon flexible for spontaneous relaxation or quiet rest at the hotel."
+        ],
+        "evening": [
+          "Optional peaceful evening outing to enjoy the ambiance around Tanglin Gate near the gardens."
+        ]
+      },
+      "food": {
+        "breakfast": "Hotel breakfast or a quiet vegetarian cafe near the hotel.",
+        "lunch": "Reserve a long, unhurried vegetarian lunch near the gardens.",
+        "dinner": "Quiet vegetarian dinner near Orchard Road.",
+        "others": []
+      },
+      "accommodations": [
+        "Mid-range hotel in the City Hall area."
+      ],
+      "additional_remarks": [
+        "Please confirm opening and step-free access details for Singapore Botanic Gardens before visiting.",
+        "Allow regular rest breaks throughout the day to maintain a relaxed pace."
+      ]
+    },
+    {
+      "date": "2027-06-12",
+      "activities": {
+        "morning": [],
+        "afternoon": [],
+        "evening": []
+      },
+      "food": {
+        "breakfast": "Relaxed vegetarian breakfast at the hotel.",
+        "lunch": null,
+        "dinner": null,
+        "others": []
+      },
+      "accommodations": [],
+      "additional_remarks": [
+        "Keep the final day flexible because the flight time from Changi Airport is not supplied.",
+        "Allow a generous extra buffer for transfers and delays, and confirm the travel window before departure."
+      ]
+    }
+  ]
+}
