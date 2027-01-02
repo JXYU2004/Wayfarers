@@ -39,10 +39,16 @@ where the user can discuss the plan and request changes.
 
 ## Agreed product scope
 
-- Each itinerary originates from one recommendation set: one complete generated
+- Each generated itinerary originates from one recommendation set: one complete generated
   collection across its categories. All user-selected places must belong to that
-  same set; selections cannot combine separate recommendation generations. Stage
-  3.1 defines one itinerary per set, with reselection creating a new version of it.
+  same set; selections cannot combine separate recommendation generations.
+- Keep at most one saved itinerary per user. Reselection from its current source
+  set updates that itinerary and retains its conversation. Generating from another
+  set creates a fresh itinerary/context and replaces the prior itinerary only
+  after successful validation and persistence. Failed replacement preserves the
+  prior plan. Recommendation generation and selection edits alone do not replace
+  it. This 2 January 2027 decision supersedes one-itinerary-per-set wording;
+  previous itineraries are not retained as a trip history.
 - Save the complete form answers used for each recommendation generation with
   that recommendation set. Keep those historical answers unchanged when the
   owner's current form changes.
@@ -72,6 +78,9 @@ where the user can discuss the plan and request changes.
   dates provide starting context and are not an immutable restriction on chat revisions.
 - Deliver and verify initial selection, generation, display and refresh before
   integrating the live chatbot workflow.
+- Provide JSON export/import on the itinerary page in Stage 3.6.3. Agree a
+  versioned file contract first; importing must preserve the one-saved-itinerary
+  rule and must not make an AI call.
 
 Each saved itinerary retains its own generation inputs and selected places. Chatbot
 work uses that itinerary's context, current revision and relevant conversation,
@@ -85,12 +94,16 @@ the original recommendation or itinerary input snapshots.
 2. Choose **Generate itinerary** without entering additional instructions.
 3. Generate using that set's original complete form answers, validate and save the
    result with its own input snapshot, including AI suggestions where useful,
-   then display it on a dedicated itinerary page.
+   then display it on a dedicated itinerary page. Reselection from the current
+   source updates the existing itinerary; generation from a different source
+   replaces it only on success, with no previous trip retained.
 4. Use the page's chatbot to ask questions, discuss the itinerary or request changes.
 5. Save conversation replies and any validated resulting revision. A successfully
    saved revision automatically becomes current, preserving previous versions.
-6. Refresh or return to retrieve saved selections, itinerary and conversation
+6. Refresh or return to retrieve saved selections, the current itinerary and conversation
    without repeating an AI call merely to display them.
+7. Export the current itinerary as JSON, or validate and import a JSON file to
+   replace the current itinerary without an AI call.
 
 To apply changed Stage 1 preferences, follow the form → recommendations → new
 itinerary flow. To adjust an existing itinerary, use its chatbot; dates may change
@@ -110,7 +123,7 @@ must not be treated as already implemented behavior.
 | [3.3: Place selection and persistence](#stage-33-place-selection-and-persistence)                                         | 3.1.                                                                           | Selection controls, a Generate button, and owner-scoped persistence of selections.                                    |
 | [3.4: Itinerary and conversation storage](#stage-34-itinerary-and-conversation-storage)                                   | 3.0's saved-profile interface and 3.1; confirm output assumptions against 3.2. | Store owned copies of generation inputs, itineraries, revisions and chatbot history.                                  |
 | [3.5: Initial generation backend](#stage-35-initial-generation-backend)                                                   | 3.0 profile retrieval, 3.2 initial provider, 3.3 selections and 3.4 storage.   | Generate from the source set's original form; apply the inclusion prompt, coordinate quota, validate output and save. |
-| [3.6: Dedicated itinerary page and initial milestone](#stage-36-dedicated-itinerary-page-and-initial-milestone)           | 3.1 for UI design; 3.3–3.5 for the working milestone.                          | Display the saved itinerary on its own page and verify selection → generation → display → refresh.                    |
+| [3.6: Dedicated itinerary page and initial milestone](#stage-36-dedicated-itinerary-page-and-initial-milestone)           | 3.1 for UI/file contracts; 3.3–3.5 for the working milestone.                 | Display the saved itinerary, add JSON export/import in 3.6.3, and verify generation, replacement and refresh.          |
 | [3.7: Chatbot discussion and refinement UI](#stage-37-chatbot-discussion-and-refinement-ui)                               | 3.1 and the 3.6 page; 3.8 for live wiring.                                     | Add a clear chatbot for discussion, change requests, replies and revision status.                                     |
 | [3.8: Chatbot and refinement backend integration](#stage-38-chatbot-and-refinement-backend-integration)                   | 3.2 chatbot provider, 3.4 storage and 3.5 generation/accounting foundation.    | Handle discussion and validated revisions, persisting messages and applying the agreed revision policy.               |
 | [3.9: Integrated verification](#stage-39-integrated-verification)                                                         | 3.0 and the connected work in 3.3–3.8.                                         | Verify the complete itinerary/chatbot journey, including persistence and recovery.                                    |
@@ -292,6 +305,13 @@ Define the shared input/output shapes before parallel implementation:
 - The identities/versions needed to associate work and responses with the correct
   owner and inputs. Stage 2's recommendation request ID alone does not identify a
   changed Stage 3 selection or chatbot request.
+- A replacement action's expected current itinerary identity/version, including
+  the absence of an existing itinerary, so stale work cannot replace a newer plan.
+  This amendment is required before 3.4–3.5; the existing initial action has no
+  replacement guard. Provider experiment inputs/outputs need no change for this rule.
+- A versioned JSON export/import envelope and import action for 3.6.3. Agree the
+  included plan/context fields, validation and import replacement semantics before
+  storage integration. File identities must never establish ownership.
 
 Reuse existing place identities and public profile interfaces. Decide how repeated
 occurrences of one place are handled rather than assuming names are unique. Do not
@@ -342,8 +362,9 @@ base revision. Each example should identify the source inputs, expected response
 kind, saved revision effect and what the user sees. They define expected behavior
 for 3.2's evaluation and 3.6–3.8's integration.
 
-Stage 3.1 defines one itinerary per recommendation set: reselection updates it
-through a new version, and there is no standalone regenerate-from-scratch action.
+The updated policy is one saved itinerary per user: reselection from its current
+source updates it through a new version; a different source produces a fresh
+itinerary that replaces it on success. There is no standalone regenerate-from-scratch action.
 Selected-place inclusion is guided by prompts, subject to feasibility, rather than
 a hard acceptance gate. Do not infer a historical-version restoration UI from
 retaining revisions. These decisions introduce no pinning, initial extra
@@ -515,7 +536,14 @@ Provide database storage and owner-scoped operations for:
   the itinerary.
 - The single source recommendation set identity. Preserve its provenance if the
   source set is evicted; itinerary retrieval must use the saved inputs and output.
+  Imported plans use the agreed portability contract to record available context
+  and provenance without fabricating an owned recommendation source.
 - Completed itinerary output and its identity/creation metadata.
+- Enforced owner-level uniqueness for the one saved itinerary, with atomic
+  replacement from a different source or an accepted import. Remove the
+  superseded itinerary's content, revisions and conversation on replacement;
+  retain only operational/accounting records required by the agreed lifecycle.
+  Revisions of the current itinerary remain supported.
 - Revisions and their relationship to the itinerary and base revision.
 - User chatbot messages and associated assistant replies/revision results,
   including discussion that does not change the itinerary.
@@ -538,6 +566,10 @@ eviction must not delete a saved itinerary or its recorded inputs.
 
 Agree retention and deletion behavior explicitly. Stage 2's three-completed-set
 LRU does not automatically define itinerary or conversation retention.
+Keep the previous itinerary readable until replacement commits. Guard admission
+and finalization against the expected current identity/version; a late generation,
+reselection or chat result must not overwrite or recreate superseded content.
+New recommendations alone never trigger itinerary cleanup.
 
 ### Records and storage invariants
 
@@ -547,7 +579,7 @@ stage after the 3.1 contract and 3.2 output have been checked.
 
 | Record responsibility | Required relationship or invariant                                                                                                                                                        |
 | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Itinerary             | Verified owner, single source set provenance, original input snapshot, creation metadata and current revision identity.                                                                   |
+| Itinerary             | At most one saved itinerary per verified owner; source provenance, original input snapshot, creation metadata and current revision identity. Atomic replacement must reject a stale expected-current identity/version. |
 | Revision              | One owned itinerary, a base/parent revision when applicable, validated complete output, ordering metadata and the work/message that produced it. Accepted historical output is immutable. |
 | Conversation message  | One owned itinerary, stable ordering, user/assistant role and association with the intended revision and work. Discussion replies need no generated revision.                             |
 | Work attempt          | Initial/chat action identity, admitted inputs/base revision, status and expiry/accounting references needed to follow, finalize or recover that exact attempt.                            |
@@ -623,15 +655,21 @@ interact with active work before enabling those interactions.
 
 Identify work using the verified owner, source set, confirmed selection version
 and initial-generation action. Repeated delivery of the same action follows its
-existing attempt or saved result. Stage 3.1 defines one itinerary per source set,
-with reselection updating that itinerary rather than a standalone fresh-generation
-action. Apply that policy rather than creating another initial itinerary for a new action UUID.
+existing attempt or saved result. The updated policy permits one saved itinerary
+per user. For its current source, reselection updates that itinerary rather than
+creating another initial itinerary for a new action UUID. A different source
+starts a fresh replacement with an expected-current identity/version guard.
+Preserve the old itinerary while generating, then atomically replace it and its
+conversation only after successful validation and persistence. A previously used
+source has no old itinerary to restore after replacement.
 Neither a recommendation request ID nor matching place names is sufficient to
 identify this Stage 3 action.
 
 During preparation, retrieve and validate the full source snapshot and confirmed
 places. Before admission, recheck that the action still targets those inputs and
-the required source data remains available. Atomically claim work and reserve
+the required source data remains available, and that the expected current
+itinerary still matches. Recheck that identity/version when finalizing; late work
+must not supersede another accepted replacement. Atomically claim work and reserve
 allowance, then call the provider outside the transaction. Competing callers must
 resolve the same admitted work instead of making additional provider calls.
 
@@ -730,9 +768,33 @@ accepted plan with infeasible selected places omitted. Record desktop, tablet an
 mobile checks, quota/failure recovery and any unresolved deployment prerequisites.
 This is the first complete delivery checkpoint before live chatbot integration.
 
+### Stage 3.6.3: JSON export and import
+
+Add this slice after the existing 3.6.1/3.6.2 UI-only work, using the 3.1 file
+contract amendment and 3.4 storage operations. It requires real saved-data
+integration; preview controls alone do not complete import/export.
+
+- Export the current saved itinerary in a documented, versioned JSON envelope.
+  Keep this envelope separate from the AI output schema. Settle which original
+  requirements/selected-place context is included before promising later chat
+  continuity; conversation restoration is a separate explicit format decision.
+- Validate imported file version, size and contents before changing saved state.
+  Show the proposed plan and make the replacement action explicit. An accepted
+  import replaces the verified user's one saved itinerary through a guarded,
+  atomic save. A cancelled/invalid import or failed save leaves the current plan
+  intact. File-supplied identities never grant ownership or source access.
+- Export/import makes no AI call, does not consume generation allowance, and does
+  not save a new Stage 1 form or alter recommendation sets. Refresh retrieves the
+  accepted imported plan without generation. Do not silently populate missing
+  context from the latest Form or assume that a file restores provider memory.
+- Verify export/import round-trip, unsupported versions, malformed/oversized
+  files, owner isolation, replacement races and preservation after failed saves.
+  Cover desktop/mobile and keyboard-accessible file controls.
+
 **Completion:** Milestone 1 works end to end on desktop, tablet and mobile. The
 dedicated page displays the saved itinerary after refresh, with clear generation
-progress/failure handling. A live chatbot is not required to complete this milestone.
+progress/failure handling and JSON export/import. A live chatbot is not required
+to complete this milestone.
 
 ## Stage 3.7: Chatbot discussion and refinement UI
 
@@ -867,7 +929,9 @@ do not invalidate the revision. An omission-only coverage check or retry is not
 part of acceptance; preserve the normal output validation and work/version checks.
 
 Commit the accepted reply, any revision and current-revision advancement through
-3.4's operations, guarded by the work identity and expected base revision. Return
+3.4's operations, guarded by the work identity and expected base revision. A
+concurrent replacement must also invalidate late chat/reselection work rather
+than allow a write to recreate the superseded itinerary. Return
 the persisted result rather than an unsaved provider result. Finalize and account
 for the attempt even when the provider consumed tokens but returned invalid output
 or persistence failed, following the allowance policy used in 3.5.
@@ -915,10 +979,17 @@ Verify the complete user journey and the important boundaries:
 - Selection persistence and separation from bookmarks and Form saving.
 - One source recommendation set per itinerary, selections across its categories,
   and rejection of selections combined from separate sets.
+- At most one saved itinerary per user: same-source reselection updates it;
+  different-source generation replaces it and its conversation only on success.
+  New recommendations alone do not remove it. Failed or stale replacements and
+  late chat/reselection results cannot destroy or recreate superseded content.
 - Initial generation without extra instructions, matched input snapshots, the
   selected-place inclusion prompt and acceptance of feasibility-driven omissions.
   AI suggestions can fill gaps in the plan.
 - The dedicated itinerary page and morning/afternoon/evening structure.
+- Versioned JSON export/import round-trip, validation and owner-scoped atomic
+  replacement, with no AI call or generation allowance charge. Invalid/cancelled
+  imports and failed saves preserve the current itinerary.
 - Saved itinerary, revision and chatbot conversation retrieval after refresh.
 - Discussion without itinerary changes, automatic adoption of validated saved
   revisions, preservation of previous versions, one active chatbot request per
@@ -937,6 +1008,8 @@ Verify the complete user journey and the important boundaries:
 | Selection                    | Confirmed selection survives refresh; source switching does not merge sets; pending or failed writes cannot generate from a different selection unnoticed.                                                         | Storage/API checks and browser interactions across two sets and two owners.                  |
 | Initial generation           | Exact original profile, selected occurrences and inclusion instruction reach the provider; feasibility-driven omissions are accepted, malformed output fails, and duplicate delivery creates one admitted attempt. | Controlled provider/coordinator checks plus database admission/finalization concurrency.     |
 | Initial page                 | Direct navigation and refresh retrieve the requested itinerary; loading, missing, quota and retry states remain distinct; older readable output is preserved.                                                      | Browser journey and desktop/tablet/mobile accessibility checks.                              |
+| Itinerary replacement        | One saved itinerary per owner; same-source updates retain identity/chat; different-source success replaces both; stale or failed work preserves current content. | Owner uniqueness and atomicity checks, real database concurrency and cross-tab browser checks. |
+| JSON portability             | Export/import preserves the agreed file fields, validates version/size/shape, establishes current-owner access and replaces atomically without a model call. | Contract checks, failed-save rollback and browser round-trip/invalid-file checks. |
 | Chat discussion              | Questions/clarifications save messages without advancing the revision; refreshing does not repeat the call.                                                                                                        | Provider-result validation, storage associations and browser conversation reads.             |
 | Chat revisions               | Activity/date changes become current after successful saving; original input snapshots and Stage 1 Form stay unchanged.                                                                                            | Contract/semantic checks, transaction checks and an end-to-end revision journey.             |
 | Competing/recovered work     | Two tabs cannot admit simultaneous chat turns; stale bases, expired work and late responses cannot overwrite or duplicate accepted results.                                                                        | Real database concurrency, controlled transport failures and cross-tab browser checks.       |
@@ -988,5 +1061,8 @@ rules, while the existing Stage 1 and Stage 2 flows remain functional.
 - **3.2/3.5:** Provider/context/output budgets and whether allowance is shared
   with Stage 2; no Stage 3 numerical limits are fixed by this outline.
 - **3.4:** Itinerary/revision/conversation retention and the records kept for
-  unsuccessful attempts.
+  unsuccessful attempts, within the agreed one-saved-itinerary-per-user rule.
+- **3.1/3.4/3.6.3:** Versioned JSON file fields, available imported context and
+  whether conversation is included. Import replaces the current saved itinerary;
+  it does not restore a separate trip history or establish ownership from a file.
 - **3.5/3.8:** Edits, concurrent actions and cancellation during generation or chat.
