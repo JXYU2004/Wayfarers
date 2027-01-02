@@ -51,6 +51,9 @@ The [itinerary UI states](stage-3/itinerary-ui-states.md) cover the controlled
 `/itinerary/preview/states` examples, callbacks and remaining live integration work.
 The [initial itinerary experiment](stage-3/initial-itinerary-experiment.md) describes
 the offline runner, baseline prompt/provider and recorded authorised live baseline.
+The [follow-up itinerary experiment](stage-3/follow-up-itinerary-experiment.md)
+provides minimal offline examples and an authorised, in-memory terminal chat for
+discussion, clarification and itinerary revisions.
 
 ## Database
 
